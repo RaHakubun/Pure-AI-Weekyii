@@ -6,6 +6,7 @@ import Charts
 struct PendingWeekCard: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.themeSkin) private var skin
     @State private var displayMode: OutlookDisplayMode = .highlights
     @ScaledMetric(relativeTo: .caption) private var outlookBodyMinHeight: CGFloat = 78
 
@@ -51,13 +52,19 @@ struct PendingWeekCard: View {
                             .font(.system(size: 11, weight: .medium))
                             .foregroundColor(.textTertiary)
                     }
+                    .padding(.leading, skin.isQuenya ? 18 : 0)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("pendingWeekCard_\(week.weekId)")
 
+                let panelRadius: CGFloat = (skin.card?.cornerRadius ?? 12) <= 6
+                    ? (skin.radii?.small ?? 2)
+                    : WeekRadius.scaled(10)
+                let barRadius: CGFloat = skin.row?.barCornerRadius ?? 1.5
+
                 HStack(alignment: .top, spacing: WeekSpacing.sm) {
-                    RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                    RoundedRectangle(cornerRadius: barRadius, style: .continuous)
                         .fill(toneColor)
                         .frame(width: 3)
                         .padding(.vertical, 2)
@@ -121,21 +128,54 @@ struct PendingWeekCard: View {
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 9)
-                .background(forecastPanelFill, in: .rect(cornerRadius: WeekRadius.scaled(10)))
+                .background(forecastPanelFill, in: .rect(cornerRadius: panelRadius))
                 .overlay(
-                    RoundedRectangle(cornerRadius: WeekRadius.scaled(10))
-                        .stroke(forecastPanelBorder, lineWidth: 1)
+                    RoundedRectangle(cornerRadius: panelRadius)
+                        .stroke(forecastPanelBorder, lineWidth: forecastPanelBorderWidth)
                         .allowsHitTesting(false)
                 )
             }
+        }
+        .overlay(alignment: .topLeading) {
+            if skin.isQuenya {
+                BookmarkRibbonShape()
+                    .fill(quenyaSealColor)
+                    .overlay(alignment: .top) {
+                        Rectangle().fill(Color.black.opacity(0.2)).frame(height: 1.5)
+                    }
+                    .frame(width: 11, height: 22)
+                    .padding(.leading, 14)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    private var quenyaSealColor: Color {
+        switch outlook.tone {
+        case .relaxed, .steady:
+            return Color(hex: colorScheme == .dark ? "#3B7053" : "#2D5A42")
+        case .frontLooseBackTight, .midweekCongestion:
+            return Color(hex: colorScheme == .dark ? "#C87032" : "#B55E22")
+        case .deadlineRush, .overloadWarning:
+            return Color(hex: colorScheme == .dark ? "#B84237" : "#9E2F26")
         }
     }
 
     private var forecastHeader: some View {
         HStack(spacing: 5) {
-            Text(outlook.tone.displayName)
-                .font(.caption2.weight(.bold))
-                .foregroundStyle(toneColor)
+            if skin.isQuenya {
+                Text(outlook.tone.displayName)
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(Color(hex: "#FFF8EB"))
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(quenyaSealColor, in: Capsule())
+            } else {
+                Text(outlook.tone.displayName)
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(toneColor)
+            }
             Text(WeekOutlookText.title)
                 .font(.caption2)
                 .foregroundStyle(Color.textTertiary)
@@ -151,6 +191,15 @@ struct PendingWeekCard: View {
         }
     }
 
+    private var isAngularSkin: Bool { (skin.card?.cornerRadius ?? 12) <= 6 }
+
+    private var pickerShape: RoundedRectangle {
+        RoundedRectangle(
+            cornerRadius: isAngularSkin ? (skin.radii?.small ?? 2) : 999,
+            style: .continuous
+        )
+    }
+
     /// Compact two-way switch. The system `.segmented` picker is 32 pt tall,
     /// which out-weighs the caption text it sits next to; this draws at ~23 pt.
     private var modePicker: some View {
@@ -159,7 +208,12 @@ struct PendingWeekCard: View {
             modeSegment(.trend, title: String(localized: "pending.week.outlook.trend", defaultValue: "轨迹"))
         }
         .padding(2)
-        .background(Color.textTertiary.opacity(0.12), in: .capsule)
+        .background(Color.textTertiary.opacity(0.12), in: pickerShape)
+        .overlay {
+            if isAngularSkin, let card = skin.card {
+                pickerShape.strokeBorder(card.border.color.opacity(0.55), lineWidth: 1)
+            }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("pendingWeekOutlookPicker_\(week.weekId)")
     }
@@ -178,12 +232,12 @@ struct PendingWeekCard: View {
                     if isOn {
                         // Paper-coloured thumb in light, a lifted white in dark:
                         // backgroundPrimary would sink into the dark panel.
-                        Capsule()
+                        pickerShape
                             .fill(colorScheme == .dark ? Color.white.opacity(0.14) : Color.backgroundPrimary)
-                            .shadow(color: .black.opacity(colorScheme == .dark ? 0 : 0.10), radius: 1, y: 0.5)
+                            .shadow(color: .black.opacity(colorScheme == .dark || !skin.softShadows ? 0 : 0.10), radius: 1, y: 0.5)
                     }
                 }
-                .contentShape(.capsule)
+                .contentShape(pickerShape)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isOn ? .isSelected : [])
@@ -261,11 +315,18 @@ struct PendingWeekCard: View {
             : Color.backgroundTertiary.opacity(0.5)
     }
 
-    // 面板边框：中性，不带 tone 色
+    // 面板边框：中性，不带 tone 色；方角皮肤对齐卡片描边语言
     private var forecastPanelBorder: Color {
-        colorScheme == .dark
+        if isAngularSkin, let card = skin.card {
+            return card.border.color.opacity(0.55)
+        }
+        return colorScheme == .dark
             ? Color.textTertiary.opacity(0.18)
             : Color.textTertiary.opacity(0.12)
+    }
+
+    private var forecastPanelBorderWidth: CGFloat {
+        isAngularSkin ? min(skin.card?.borderWidth ?? 1, 1.5) : 1
     }
 
     /// Weekday column of the key task rows; scales with Dynamic Type.
@@ -298,7 +359,7 @@ struct PendingWeekCard: View {
                 .padding(.horizontal, 6)
                 .padding(.vertical, 1)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    RoundedRectangle(cornerRadius: WeekRadius.scaled(6), style: .continuous)
                         .stroke(reasonColor.opacity(0.35), lineWidth: 1)
                 )
                 .layoutPriority(1)
@@ -306,6 +367,16 @@ struct PendingWeekCard: View {
     }
 
     private func reasonTint(_ reason: PendingViewModel.WeekOutlookKeyTask.Reason) -> Color {
+        if skin.isQuenya {
+            switch reason {
+            case .deadline:
+                return Color(hex: colorScheme == .dark ? "#D6705E" : "#9E2F26")
+            case .projectDue:
+                return Color(hex: colorScheme == .dark ? "#D49562" : "#AD6432")
+            case .project, .steps:
+                return .textSecondary
+            }
+        }
         switch reason {
         case .deadline:
             return .taskDDL
@@ -335,6 +406,7 @@ private struct WeekOutlookTrend: View {
     let days: [PendingViewModel.WeekOutlookDay]
     let tint: Color
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.themeSkin) private var skin
     @ScaledMetric(relativeTo: .caption2) private var chartHeight: CGFloat = 62
 
     private var chartMaximum: Double {
@@ -380,7 +452,11 @@ private struct WeekOutlookTrend: View {
                                                         startPoint: .top, endPoint: .bottom))
                     LineMark(x: .value("Day", index), y: .value("Tasks", day.taskCount))
                         .foregroundStyle(tint)
-                        .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                        .lineStyle(
+                            skin.isQuenya
+                                ? StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round, dash: [4, 3])
+                                : StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round)
+                        )
                     PointMark(x: .value("Day", index), y: .value("Tasks", day.taskCount))
                         .foregroundStyle(tint)
                         .symbolSize(28)

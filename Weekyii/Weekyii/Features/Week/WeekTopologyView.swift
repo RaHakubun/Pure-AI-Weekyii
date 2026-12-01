@@ -858,7 +858,7 @@ struct WeekTopologyFullScreenView: View {
         }
         .padding(.horizontal, WeekSpacing.base)
         .padding(.bottom, WeekSpacing.sm)
-        .background(Color.backgroundPrimary.ignoresSafeArea())
+        .weekSceneBackground(.meridianDome)
         .overlay(alignment: .topTrailing) {
             if showsLegend {
                 WeekTopologyLegend()

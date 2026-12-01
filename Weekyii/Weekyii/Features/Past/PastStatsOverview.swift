@@ -52,7 +52,7 @@ private struct CompactStat: View {
     
     var body: some View {
         VStack(alignment: .leading, spacing: WeekSpacing.xs) {
-            Image(systemName: icon)
+            ThemedSymbol(systemName: icon, size: 15)
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundColor(color)
             

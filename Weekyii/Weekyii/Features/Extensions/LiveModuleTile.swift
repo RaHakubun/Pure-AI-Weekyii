@@ -18,6 +18,8 @@ struct LiveModuleTile<Item: Identifiable, Content: View, EmptyContent: View>: Vi
     var minHeight: CGFloat = 0
     /// 拉伸卡：容器高度 = max(minHeight, 当前内容自然高度)，内容永不被裁切。
     var stretches: Bool = false
+    /// 填满父容器剩余高度（用于单屏 Bento 布局，高度恒定不抖动）。
+    var fillsAvailableHeight: Bool = false
     let tint: (Item) -> Color
     let emptyTint: Color
     var quenyaMotif: QuenyaHubMotif? = nil
@@ -28,6 +30,7 @@ struct LiveModuleTile<Item: Identifiable, Content: View, EmptyContent: View>: Vi
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.weekyiiReduceMotion) private var appReduceMotion
     @Environment(\.themeSkin) private var skin
+    @Environment(\.themePaletteIdentity) private var paletteIdentity
     @Environment(\.colorScheme) private var colorScheme
     @State private var selectedIndex = 0
     @State private var rotationQueue: [Int] = []
@@ -84,42 +87,346 @@ struct LiveModuleTile<Item: Identifiable, Content: View, EmptyContent: View>: Vi
             }
     }
 
-    /// 红皮书把模块瓦片画成书页上的一块（与 WeekCard 相同的皮肤），
+    /// 红皮书把模块瓦片画成中土四境多材质书封/饰板，
     /// 其他主题保持原来的圆角卡片与内容色描边。
     @ViewBuilder
     private var tileSurface: some View {
         if skin.isQuenya, let card = skin.card {
-            shapedFaces
-                .background {
-                    if let quenyaMotif {
-                        QuenyaHubDecoration(motif: quenyaMotif)
-                    }
-                }
-                .themedSurface(card)
+            quenyaRealmTileSurface(card: card)
         } else if skin.glyphs == .cat, let card = skin.card {
-            // 猫猫：软垫卡片用模块自己的颜色淡淡染一层，不加色条。
-            shapedFaces.themedSurface(
-                card,
-                tint: currentTint,
-                tintOpacity: colorScheme == .dark ? 0.10 : 0.09
-            )
+            // 猫猫：阳光软垫材质，三段暖调渐变 + 左上日光高光 + 柔化斜切描边。
+            catPlushTileSurface(card: card)
         } else if skin.glyphs == .lotr, let card = skin.card {
             // The selected basalt design uses one quiet surface across modules.
             shapedFaces.themedSurface(card)
+        } else if let card = skin.card {
+            // Personalised skins (brutal, neon, paper, terminal) keep their own surface.
+            shapedFaces.themedSurface(
+                card,
+                tint: card.tintsWithAccent ? (card.hidesAccentBar ? currentTint : currentTint.weekPaperDye) : nil,
+                tintOpacity: (colorScheme == .dark ? 0.16 : 0.18) * 0.55
+            )
         } else {
+            // Classic themes: clean elevated Bento card surface with subtle hairline
+            // border and layered soft shadow, letting internal content carry color.
+            let _ = paletteIdentity
+            let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
             shapedFaces
-                // A quiet wash gives the content contrast; the small header
-                // icons, rather than a large ornament, identify each module.
-                .extensionAccentSurface(currentTint, strength: 0.55)
+                .background(Color.backgroundSecondary, in: shape)
+                .clipShape(shape)
+                .overlay {
+                    shape
+                        .strokeBorder(
+                            colorScheme == .dark
+                                ? Color.white.opacity(0.08)
+                                : Color.textPrimary.opacity(0.06),
+                            lineWidth: 0.75
+                        )
+                        .allowsHitTesting(false)
+                }
+                .weekSoftShadow(
+                    color: Color.black.opacity(colorScheme == .dark ? 0.24 : 0.035),
+                    radius: 2,
+                    y: 1
+                )
+                .weekSoftShadow(
+                    color: Color.black.opacity(colorScheme == .dark ? 0.30 : 0.065),
+                    radius: 14,
+                    y: 6
+                )
+        }
+    }
+
+    @ViewBuilder
+    private func catPlushTileSurface(card: ThemeSurfaceSkin) -> some View {
+        let isDark = colorScheme == .dark
+        let cornerRadius = max(card.cornerRadius, 22)
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let baseTop = isDark ? Color(hex: "#352922") : Color(hex: "#FFFDF9")
+        let baseBottom = isDark ? Color(hex: "#271E19") : Color(hex: "#FAF0E4")
+        let rimHighlight = isDark ? Color(hex: "#B58D70") : Color(hex: "#FFFFFF")
+        let rimMid = isDark ? Color(hex: "#8E6D56") : Color(hex: "#E6D2BE")
+        let rimShadow = isDark ? Color(hex: "#4D392C") : Color(hex: "#D6BDA6")
+
+        shapedFaces
+            .background {
+                ZStack {
+                    LinearGradient(
+                        colors: [baseTop, baseBottom],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+
+                    // Soft module-color cushion dye
+                    LinearGradient(
+                        colors: [
+                            currentTint.opacity(isDark ? 0.13 : 0.11),
+                            currentTint.opacity(isDark ? 0.05 : 0.04)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+
+                    // Warm sunlit catch-light from top-leading corner
+                    RadialGradient(
+                        colors: [
+                            Color.white.opacity(isDark ? 0.065 : 0.65),
+                            .clear
+                        ],
+                        center: .topLeading,
+                        startRadius: 4,
+                        endRadius: 210
+                    )
+                }
+            }
+            .clipShape(shape)
+            .overlay {
+                // Beveled soft cushion rim
+                shape.strokeBorder(
+                    LinearGradient(
+                        colors: [
+                            rimHighlight.opacity(isDark ? 0.55 : 0.90),
+                            rimMid.opacity(isDark ? 0.50 : 0.72),
+                            rimShadow.opacity(isDark ? 0.40 : 0.62)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1.0
+                )
+                .allowsHitTesting(false)
+            }
+            .overlay {
+                // Subtle stitched inner cushion seam
+                RoundedRectangle(cornerRadius: max(0, cornerRadius - 4.5), style: .continuous)
+                    .strokeBorder(currentTint.opacity(isDark ? 0.14 : 0.11), lineWidth: 0.5)
+                    .padding(4.5)
+                    .allowsHitTesting(false)
+            }
+            .shadow(
+                color: Color(hex: isDark ? "#000000" : "#7A4A2A").opacity(isDark ? 0.40 : 0.09),
+                radius: isDark ? 12 : 11,
+                x: 0,
+                y: 5
+            )
+            .shadow(
+                color: Color(hex: isDark ? "#000000" : "#7A4A2A").opacity(isDark ? 0.22 : 0.04),
+                radius: 2,
+                x: 0,
+                y: 1
+            )
+    }
+
+    @ViewBuilder
+    private func quenyaRealmTileSurface(card: ThemeSurfaceSkin) -> some View {
+        let isDark = colorScheme == .dark
+        let spec = quenyaTileMaterialSpec(isDark: isDark)
+        let cornerRadius = max(card.cornerRadius, 18)
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+
+        shapedFaces
+            .background {
+                if let quenyaMotif {
+                    QuenyaHubDecoration(motif: quenyaMotif, tintOverride: spec.border)
+                }
+            }
+            .background {
+                ZStack {
+                    // Rich 3-stop dimensional leather / illuminated vellum base
+                    LinearGradient(
+                        colors: spec.fills,
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+
+                    // Subtle top-leading warm specular sheen for curved tactile depth
+                    RadialGradient(
+                        colors: [
+                            spec.sheen.opacity(isDark ? 0.12 : 0.48),
+                            .clear
+                        ],
+                        center: .topLeading,
+                        startRadius: 4,
+                        endRadius: 210
+                    )
+
+                    // Fine calfskin grain (softened so it reads tactile, never rough)
+                    if isDark {
+                        LeatherGrain()
+                            .opacity(0.42)
+                    }
+
+                    // Smoothly clipped book-spine shading along the leading edge
+                    HStack(spacing: 0) {
+                        LinearGradient(
+                            colors: [
+                                spec.spine.opacity(isDark ? 0.34 : 0.18),
+                                spec.spine.opacity(0)
+                            ],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                        .frame(width: 12)
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
+            .clipShape(shape)
+            .overlay {
+                // Beveled metallic gilt rim: brighter at top-left catch-light, deeper at bottom-right
+                shape.strokeBorder(
+                    LinearGradient(
+                        colors: [
+                            spec.borderHighlight.opacity(isDark ? 0.78 : 0.85),
+                            spec.border.opacity(isDark ? 0.52 : 0.58),
+                            spec.borderShadow.opacity(isDark ? 0.36 : 0.42)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1.0
+                )
+                .allowsHitTesting(false)
+            }
+            .overlay {
+                // Whisper-thin recessed inner gold-leaf tooling line
+                RoundedRectangle(cornerRadius: max(0, cornerRadius - 4.5), style: .continuous)
+                    .strokeBorder(spec.innerRule, lineWidth: 0.5)
+                    .padding(4.5)
+                    .allowsHitTesting(false)
+            }
+            .shadow(
+                color: Color.black.opacity(isDark ? 0.44 : 0.08),
+                radius: isDark ? 12 : 10,
+                x: 0,
+                y: 5
+            )
+            .shadow(
+                color: Color.black.opacity(isDark ? 0.28 : 0.04),
+                radius: 2,
+                x: 0,
+                y: 1
+            )
+    }
+
+    private struct QuenyaTileMaterialSpec {
+        let fills: [Color]
+        let sheen: Color
+        let borderHighlight: Color
+        let border: Color
+        let borderShadow: Color
+        let innerRule: Color
+        let spine: Color
+    }
+
+    private func quenyaTileMaterialSpec(isDark: Bool) -> QuenyaTileMaterialSpec {
+        switch quenyaMotif {
+        case .inscription:
+            // 西境红皮书 · 习惯
+            return isDark
+                ? QuenyaTileMaterialSpec(
+                    fills: [Color(hex: "#4B1E1A"), Color(hex: "#361411"), Color(hex: "#260D0B")],
+                    sheen: Color(hex: "#F2C691"),
+                    borderHighlight: Color(hex: "#DFB874"),
+                    border: Color(hex: "#A88147"),
+                    borderShadow: Color(hex: "#5E3824"),
+                    innerRule: Color(hex: "#DBB66D").opacity(0.18),
+                    spine: Color(hex: "#B5453A")
+                )
+                : QuenyaTileMaterialSpec(
+                    fills: [Color(hex: "#FCF5EE"), Color(hex: "#F7EAE0"), Color(hex: "#F0DDD0")],
+                    sheen: Color(hex: "#FFFFFF"),
+                    borderHighlight: Color(hex: "#D4A383"),
+                    border: Color(hex: "#B57E64"),
+                    borderShadow: Color(hex: "#8F5A46"),
+                    innerRule: Color(hex: "#8F2F26").opacity(0.14),
+                    spine: Color(hex: "#8F2F26")
+                )
+        case .tree:
+            // 洛丝罗瑞恩森绿 · 项目
+            return isDark
+                ? QuenyaTileMaterialSpec(
+                    fills: [Color(hex: "#203A2D"), Color(hex: "#162A20"), Color(hex: "#0F1D16")],
+                    sheen: Color(hex: "#C5E2C8"),
+                    borderHighlight: Color(hex: "#B9CE9E"),
+                    border: Color(hex: "#7E9C72"),
+                    borderShadow: Color(hex: "#3A5440"),
+                    innerRule: Color(hex: "#A6B88C").opacity(0.18),
+                    spine: Color(hex: "#4A805D")
+                )
+                : QuenyaTileMaterialSpec(
+                    fills: [Color(hex: "#F6F8F0"), Color(hex: "#EDF2E4"), Color(hex: "#E1EAD8")],
+                    sheen: Color(hex: "#FFFFFF"),
+                    borderHighlight: Color(hex: "#A6BF96"),
+                    border: Color(hex: "#7A946E"),
+                    borderShadow: Color(hex: "#566F4D"),
+                    innerRule: Color(hex: "#3E6B4E").opacity(0.14),
+                    spine: Color(hex: "#3E6B4E")
+                )
+        case .rings:
+            // 末日锻炉赤铜 · 悬置
+            return isDark
+                ? QuenyaTileMaterialSpec(
+                    fills: [Color(hex: "#462A1B"), Color(hex: "#331D12"), Color(hex: "#24130B")],
+                    sheen: Color(hex: "#F5C48E"),
+                    borderHighlight: Color(hex: "#E4A86B"),
+                    border: Color(hex: "#B87A44"),
+                    borderShadow: Color(hex: "#633B20"),
+                    innerRule: Color(hex: "#E5B58C").opacity(0.18),
+                    spine: Color(hex: "#C76D2C")
+                )
+                : QuenyaTileMaterialSpec(
+                    fills: [Color(hex: "#FDF5EA"), Color(hex: "#F8EAD8"), Color(hex: "#F1DCC5")],
+                    sheen: Color(hex: "#FFFFFF"),
+                    borderHighlight: Color(hex: "#D6A372"),
+                    border: Color(hex: "#BA8052"),
+                    borderShadow: Color(hex: "#915E38"),
+                    innerRule: Color(hex: "#B55E22").opacity(0.14),
+                    spine: Color(hex: "#B55E22")
+                )
+        case .star, .none:
+            // 刚铎玄铁古金 · 灵光/默认
+            return isDark
+                ? QuenyaTileMaterialSpec(
+                    fills: [Color(hex: "#2D2722"), Color(hex: "#211D19"), Color(hex: "#181512")],
+                    sheen: Color(hex: "#F0D59E"),
+                    borderHighlight: Color(hex: "#E2BE78"),
+                    border: Color(hex: "#AD8D53"),
+                    borderShadow: Color(hex: "#5B4A32"),
+                    innerRule: Color(hex: "#DBB66D").opacity(0.18),
+                    spine: Color(hex: "#B8924C")
+                )
+                : QuenyaTileMaterialSpec(
+                    fills: [Color(hex: "#F9F4EA"), Color(hex: "#F2E9D7"), Color(hex: "#E8DAC2")],
+                    sheen: Color(hex: "#FFFFFF"),
+                    borderHighlight: Color(hex: "#D4BD8E"),
+                    border: Color(hex: "#B69D70"),
+                    borderShadow: Color(hex: "#8A724B"),
+                    innerRule: Color(hex: "#80602E").opacity(0.14),
+                    spine: Color(hex: "#80602E")
+                )
         }
     }
 
     @ViewBuilder
     private var shapedFaces: some View {
         if let aspectRatio {
-            faceStack
-                .frame(maxWidth: .infinity)
+            // Color.clear locks the exact aspect-ratio box so sibling grid tiles
+            // never diverge in height due to differing child intrinsic sizes.
+            Color.clear
                 .aspectRatio(aspectRatio, contentMode: .fit)
+                .overlay {
+                    faceStack
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+        } else if fillsAvailableHeight {
+            faceStack
+                .frame(
+                    maxWidth: .infinity,
+                    minHeight: minHeight,
+                    maxHeight: .infinity,
+                    alignment: .topLeading
+                )
         } else {
             // 拉伸卡用 topLeading 保持原 ProjectEmptyLiveTile 的顶对齐；其余沿用原 Surface 的 .leading。
             faceStack
@@ -148,6 +455,7 @@ struct LiveModuleTile<Item: Identifiable, Content: View, EmptyContent: View>: Vi
                     .transition(faceTransition)
             }
         }
+        .clipped()
     }
 
     /// 隐藏副本测量当前面的自然高度，保证拉伸 frame 永不小于内容。
@@ -218,7 +526,7 @@ struct LiveModuleTile<Item: Identifiable, Content: View, EmptyContent: View>: Vi
             return true
         }
 
-        withAnimation(.easeInOut(duration: 0.4)) {
+        withAnimation(.spring(response: 0.46, dampingFraction: 0.90)) {
             selectedIndex = nextIndex
         }
         return true
@@ -247,29 +555,31 @@ private struct HubTileNaturalHeightKey: PreferenceKey {
 /// bounds, never reserves space, and is excluded from touch and accessibility.
 private struct QuenyaHubDecoration: View {
     let motif: QuenyaHubMotif
+    var tintOverride: Color? = nil
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let baseInk = tintOverride ?? Color.weekyiiPrimary
         GeometryReader { proxy in
             switch motif {
             case .star:
                 QuenyaEightPointStar()
-                    .stroke(Color.weekyiiPrimary.opacity(0.11), lineWidth: 0.8)
+                    .stroke(baseInk.opacity(colorScheme == .dark ? 0.22 : 0.16), lineWidth: 0.85)
                     .frame(width: 24, height: 24)
                     .position(x: proxy.size.width - 22, y: 48)
             case .rings:
                 ZStack {
-                    Circle().stroke(lineWidth: 0.8)
-                    Circle().inset(by: 7).stroke(lineWidth: 0.8)
+                    Circle().stroke(lineWidth: 0.85)
+                    Circle().inset(by: 7).stroke(lineWidth: 0.85)
                 }
-                .foregroundStyle(Color.weekyiiPrimary.opacity(0.10))
+                .foregroundStyle(baseInk.opacity(colorScheme == .dark ? 0.22 : 0.16))
                 .frame(width: 24, height: 24)
                 .position(x: proxy.size.width - 22, y: 48)
             case .inscription:
                 if proxy.size.width >= 240 {
                     Text("\u{E02E}\u{E046}\u{E022}\u{E046}\u{E010} \u{E024}\u{E02C}\u{E044}\u{E022}\u{E040} \u{E022}\u{E02C}\u{E04C}\u{E011}\u{E046}\u{E010}\u{E051} \u{E02E}\u{E04A}\u{E011}\u{E046}\u{E00C}\u{E044}\u{E02E}\u{E046}\u{E022}\u{E015}\u{E04A}")
                         .font(.custom("AlcarinTengwar-Regular", size: 13))
-                        .foregroundStyle(Color.weekyiiPrimary.opacity(0.12))
+                        .foregroundStyle(baseInk.opacity(colorScheme == .dark ? 0.22 : 0.16))
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
                         .frame(width: 132, alignment: .trailing)
@@ -280,8 +590,8 @@ private struct QuenyaHubDecoration: View {
                     .renderingMode(.template)
                     .resizable()
                     .scaledToFit()
-                    .foregroundStyle(colorScheme == .dark ? Color.white : Color.weekyiiPrimary)
-                    .opacity(0.08)
+                    .foregroundStyle(colorScheme == .dark ? baseInk : baseInk)
+                    .opacity(colorScheme == .dark ? 0.14 : 0.12)
                     .frame(width: min(proxy.size.width * 0.18, 56), height: 68)
                     .position(x: proxy.size.width - 35, y: min(proxy.size.height * 0.56, 150))
             }

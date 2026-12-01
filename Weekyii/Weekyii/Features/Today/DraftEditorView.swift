@@ -14,6 +14,7 @@ struct DraftEditorView: View {
     let onPostponeTask: (TaskItem) -> Void
     var onToggleLock: (() -> Void)? = nil
 
+    @Environment(\.themeSkin) private var skin
     @State private var errorMessage: String?
     @State private var localEditMode: EditMode = .inactive
     /// 每行实测高度。`List` 没有固有高度，只能用测量值给它一个恰好的框，
@@ -97,19 +98,44 @@ struct DraftEditorView: View {
         }
     }
 
+    private var isAngularSkin: Bool { (skin.card?.cornerRadius ?? 12) <= 6 }
+
+    private var controlCornerRadius: CGFloat {
+        if isAngularSkin, let card = skin.card {
+            return card.cornerRadius
+        }
+        return 18
+    }
+
+    private var controlHardShadow: ThemeShadowSkin? {
+        guard isAngularSkin, let shadow = skin.card?.shadow, shadow.radius == 0 else { return nil }
+        return shadow
+    }
+
     private var temperatureToggle: some View {
         let isThawed = day.isDraftZoneUnlocked
         let coldColor = Color(red: 0.15, green: 0.58, blue: 0.78)
         let warmColor = Color(red: 0.94, green: 0.43, blue: 0.20)
         let stateColor = isThawed ? warmColor : coldColor
+        let shape = RoundedRectangle(cornerRadius: controlCornerRadius, style: .continuous)
 
         return Button {
             onToggleLock?()
         } label: {
             ZStack {
-                Circle()
+                shape
                     .fill(stateColor)
                     .frame(width: 36, height: 36)
+                    .overlay {
+                        if isAngularSkin, let card = skin.card {
+                            shape.strokeBorder(card.border.color, lineWidth: min(card.borderWidth, 2))
+                        }
+                    }
+                    .background {
+                        if let controlHardShadow {
+                            shape.fill(controlHardShadow.color.color).offset(x: 2, y: 2)
+                        }
+                    }
                     .weekSoftShadow(
                         color: stateColor.opacity(0.28),
                         radius: 4,
@@ -294,15 +320,26 @@ struct DraftEditorView: View {
         isEnabled: Bool,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
+        let shape = RoundedRectangle(cornerRadius: controlCornerRadius, style: .continuous)
+        return Button(action: action) {
             Image(systemName: systemName)
                 .font(.system(size: 15, weight: .bold))
                 .foregroundStyle(isEnabled ? Color.weekyiiOnPrimary : Color.white)
                 .frame(width: 36, height: 36)
                 .background(
-                    Circle()
+                    shape
                         .fill(isEnabled ? Color.weekyiiPrimary : Color.textSecondary.opacity(0.55))
                 )
+                .overlay {
+                    if isAngularSkin, let card = skin.card {
+                        shape.strokeBorder(card.border.color, lineWidth: min(card.borderWidth, 2))
+                    }
+                }
+                .background {
+                    if let controlHardShadow, isEnabled {
+                        shape.fill(controlHardShadow.color.color).offset(x: 2, y: 2)
+                    }
+                }
                 .weekSoftShadow(
                     color: (isEnabled ? Color.weekyiiPrimary : Color.textSecondary).opacity(0.22),
                     radius: 4,

@@ -14,6 +14,7 @@ struct ProjectDetailView: View {
     @State private var expandedTaskIDs: Set<UUID> = []
     @State private var errorMessage: String?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.themeSkin) private var skin
 
     /// 详情页为浅色底，项目色全部走前景/描边用途，亮色系压暗后才可读。
     private var projectColor: Color { Color.weekyiiEmphasis(hex: project.color) }
@@ -43,7 +44,7 @@ struct ProjectDetailView: View {
             }
             .weekPadding(WeekSpacing.base)
         }
-        .background(Color.backgroundPrimary)
+        .weekSceneBackground(.nebulaConstellations)
         .navigationTitle(snapshot.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbarContent }
@@ -217,12 +218,15 @@ struct ProjectDetailView: View {
                         }
                     }
                     Spacer(minLength: 0)
+                    let statusCorner: CGFloat = (skin.card?.cornerRadius ?? 12) <= 6 ? WeekRadius.small : 999
+                    let statusShape = RoundedRectangle(cornerRadius: statusCorner, style: .continuous)
                     Text(snapshot.status.displayName)
                         .font(.captionBold)
-                        .foregroundStyle(projectColor)
+                        .foregroundStyle(Color.weekyiiOnFeature)
                         .padding(.horizontal, WeekSpacing.sm)
                         .padding(.vertical, WeekSpacing.xs)
-                        .background(Capsule().fill(Color.white))
+                        .background(statusShape.fill(Color.weekyiiOnFeature.opacity(0.18)))
+                        .overlay(statusShape.strokeBorder(Color.weekyiiOnFeature.opacity(0.35), lineWidth: 1))
                 }
                 Rectangle().fill(Color.weekyiiOnFeature.opacity(0.25)).frame(height: 1)
                 HStack {

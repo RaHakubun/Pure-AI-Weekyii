@@ -58,7 +58,7 @@ struct PendingWeekDetailView: View {
             }
             .weekPadding(WeekSpacing.base)
         }
-        .background(Color.backgroundPrimary)
+        .weekSceneBackground(.navigationChart)
         .navigationTitle(week.relativeWeekLabel())
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { draftToolbar }

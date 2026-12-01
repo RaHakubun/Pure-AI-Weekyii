@@ -658,9 +658,19 @@ struct SettingsView: View {
             }
 
             Section {
-                ForEach(WeekTheme.vipThemes) { theme in
-                    themeRow(theme)
+                VIPThemeGalleryGrid(
+                    themes: WeekTheme.vipThemes,
+                    selectedTheme: settings.selectedTheme,
+                    hasVIPAccess: settings.hasVIPAccess
+                ) { theme in
+                    guard canSelect(theme) else {
+                        paywallFeature = .themes
+                        return
+                    }
+                    settings.selectedThemeRaw = theme.rawValue
                 }
+                .listRowInsets(EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12))
+                .listRowBackground(Color.clear)
             } header: {
                 HStack(spacing: 6) {
                     Text(String(localized: "settings.theme.vip.header", defaultValue: "VIP 主题"))
@@ -2586,10 +2596,9 @@ private struct CatSettingsNavigationBarModifier: ViewModifier {
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if skin.glyphs == .cat {
+        if skin.hasSceneBackdrop {
             content
-                .toolbarBackground(Color.backgroundPrimary, for: .navigationBar)
-                .toolbarBackground(.visible, for: .navigationBar)
+                .toolbarBackground(.hidden, for: .navigationBar)
         } else {
             content
         }
@@ -2688,6 +2697,10 @@ private struct ThemePaletteMark: View {
         switch theme {
         case .lotr, .ring:
             lotrMark
+        case .quenya:
+            quenyaMark
+        case .astrolabe:
+            astrolabeMark
         case .brutal:
             brutalMark
         case .neon:
@@ -2733,6 +2746,30 @@ private struct ThemePaletteMark: View {
                 .frame(width: 20, height: 20)
         }
         .frame(width: 30, height: 30)
+    }
+
+    /// Parchment gold | hearth shadow, with the engraved One Ring centered.
+    private var quenyaMark: some View {
+        ZStack {
+            splitBase(Color(hex: "#C49A58"), Color(hex: "#29201A"))
+
+            LotrGlyphView(glyph: .ring)
+                .frame(width: 18, height: 18)
+                .foregroundStyle(Color(hex: "#F8EEDB"))
+                .shadow(color: Color(hex: "#DBB66D").opacity(0.55), radius: 2)
+        }
+    }
+
+    /// Prussian lapis | burnished brass, with the Polaris compass star centered.
+    private var astrolabeMark: some View {
+        ZStack {
+            splitBase(Color(hex: "#1B3B6F"), Color(hex: "#C9973E"))
+
+            AstrolabeGlyphView(glyph: .northStar)
+                .frame(width: 18, height: 18)
+                .foregroundStyle(Color(hex: "#FAFCFF"))
+                .shadow(color: Color(hex: "#0D1B36").opacity(0.45), radius: 2)
+        }
     }
 
     /// Antique gold | shadow black, with a small gold ring in the lower-right.
@@ -2892,6 +2929,164 @@ private struct DogEarCutShape: Shape {
             path.addLine(to: CGPoint(x: rect.minX - outset, y: rect.maxY + outset))
             path.closeSubpath()
         }
+    }
+}
+
+private struct VIPThemeGalleryGrid: View {
+    let themes: [WeekTheme]
+    let selectedTheme: WeekTheme
+    let hasVIPAccess: Bool
+    let onSelect: (WeekTheme) -> Void
+
+    private let columns = [
+        GridItem(.flexible(), spacing: 12),
+        GridItem(.flexible(), spacing: 12)
+    ]
+
+    var body: some View {
+        LazyVGrid(columns: columns, spacing: 12) {
+            ForEach(themes) { theme in
+                VIPThemeGalleryCard(
+                    theme: theme,
+                    isSelected: selectedTheme == theme,
+                    hasVIPAccess: hasVIPAccess,
+                    onTap: { onSelect(theme) }
+                )
+            }
+        }
+    }
+}
+
+private struct VIPThemeGalleryCard: View {
+    let theme: WeekTheme
+    let isSelected: Bool
+    let hasVIPAccess: Bool
+    let onTap: () -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let isDark = colorScheme == .dark
+        let palette = theme.palette(for: .system, systemIsDark: isDark)
+        let cardSkin = theme.skin
+        let cornerRadius = min(cardSkin.card?.cornerRadius ?? 14, 16)
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let artworkRadius = max(0, min(cornerRadius - 4, 12))
+        let artworkShape = RoundedRectangle(cornerRadius: artworkRadius, style: .continuous)
+        let primaryColor = Color(hex: palette.primary)
+        let borderColor = cardSkin.card.map {
+            Color(hex: isDark ? $0.border.dark : $0.border.light)
+        } ?? Color(hex: palette.textTertiary).opacity(0.25)
+        let borderWidth = min(cardSkin.card?.borderWidth ?? 1, 2)
+        let hardShadow = (cardSkin.card?.shadow?.radius == 0) ? cardSkin.card?.shadow : nil
+
+        Button(action: onTap) {
+            VStack(alignment: .leading, spacing: 8) {
+                ThemeStatusArtwork(theme: theme, renderingMode: .staticImage)
+                    .frame(height: 68)
+                    .clipShape(artworkShape)
+                    .overlay {
+                        artworkShape.strokeBorder(borderColor, lineWidth: min(borderWidth, 1.5))
+                    }
+
+                miniTaskPreview(palette: palette, skin: cardSkin, isDark: isDark)
+
+                HStack(spacing: 6) {
+                    Text(theme.displayName)
+                        .font(cardTitleFont(for: cardSkin))
+                        .foregroundStyle(Color(hex: palette.textPrimary))
+                        .lineLimit(1)
+
+                    Spacer(minLength: 0)
+
+                    if isSelected {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(primaryColor)
+                    } else if !hasVIPAccess {
+                        Image(systemName: "lock.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Color(hex: palette.textTertiary))
+                    }
+                }
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(hex: palette.backgroundPrimary), in: shape)
+            .overlay {
+                shape.strokeBorder(
+                    isSelected ? primaryColor : borderColor,
+                    lineWidth: isSelected ? max(2, borderWidth) : borderWidth
+                )
+            }
+            .background {
+                if let hardShadow {
+                    shape
+                        .fill(Color(hex: isDark ? hardShadow.color.dark : hardShadow.color.light))
+                        .offset(x: 3, y: 3)
+                }
+            }
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("vipThemeCard_\(theme.rawValue)")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private func miniTaskPreview(palette: WeekThemePalette, skin: ThemeSkin, isDark: Bool) -> some View {
+        let rowRadius = min(skin.row?.surface.cornerRadius ?? 8, 10)
+        let rowShape = RoundedRectangle(cornerRadius: rowRadius, style: .continuous)
+        let rowBorder = skin.row.map {
+            Color(hex: isDark ? $0.surface.border.dark : $0.surface.border.light)
+        } ?? Color(hex: palette.textTertiary).opacity(0.2)
+        let primaryColor = Color(hex: palette.primary)
+        let secondaryColor = Color(hex: palette.backgroundSecondary)
+
+        return HStack(spacing: 6) {
+            if skin.glyphs == .cat {
+                CatGlyphView(glyph: .paw)
+                    .frame(width: 11, height: 11)
+                    .foregroundStyle(primaryColor)
+            } else if skin.drawsMiddleEarthGlyphs {
+                LotrGlyphView(glyph: .ring)
+                    .frame(width: 11, height: 11)
+                    .foregroundStyle(primaryColor)
+            } else if skin.glyphs == .astrolabe {
+                AstrolabeGlyphView(glyph: .northStar)
+                    .frame(width: 11, height: 11)
+                    .foregroundStyle(primaryColor)
+            } else {
+                RoundedRectangle(cornerRadius: min(rowRadius, 1.5))
+                    .fill(primaryColor)
+                    .frame(width: 3, height: 12)
+            }
+
+            Text(String(localized: "vip.gallery.sample", defaultValue: "专注当下"))
+                .font(.system(size: 11, weight: .medium, design: skin.typography.bodyDesign))
+                .foregroundStyle(Color(hex: palette.textPrimary))
+                .lineLimit(1)
+
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(secondaryColor, in: rowShape)
+        .overlay {
+            rowShape.strokeBorder(rowBorder, lineWidth: 0.75)
+        }
+    }
+
+    private func cardTitleFont(for skin: ThemeSkin) -> Font {
+        if skin.isQuenya {
+            return .custom("Cinzel-Regular", size: 15)
+        }
+        if skin.glyphs == .cat {
+            return .system(size: 15, weight: .heavy, design: .rounded)
+        }
+        if skin.typography.titleDesign == .monospaced {
+            return .system(size: 14, weight: .bold, design: .monospaced)
+        }
+        return .system(size: 15, weight: skin.typography.titleWeight ?? .semibold, design: skin.typography.titleDesign)
     }
 }
 
@@ -3489,19 +3684,20 @@ struct SettingsIcon: View {
     /// a grid of saturated tiles. Filled symbols fall back to their outline so
     /// every stamp has the same weight as the line work around it.
     private func stamped(_ chip: ThemeIconSkin) -> some View {
-        let ink = skin.glyphs == .lotr ? Color.weekyiiPrimary : (themedColor ?? color)
+        let ink = chip.ink?.color
+            ?? ((chip.usesPrimaryInk || skin.glyphs == .lotr) ? Color.weekyiiPrimary : (themedColor ?? color))
+        let shape = RoundedRectangle(cornerRadius: chip.cornerRadius, style: .continuous)
         return ZStack {
             if chip.tintsFill {
                 // A soft wash of the row's own tint behind a glyph in that tint (猫猫).
-                RoundedRectangle(cornerRadius: chip.cornerRadius, style: .continuous)
-                    .fill(ink.opacity(0.14))
+                shape.fill(ink.opacity(0.14))
             } else if let fill = chip.fill {
-                RoundedRectangle(cornerRadius: chip.cornerRadius, style: .continuous)
-                    .fill(fill.color)
+                shape.fill(fill.color)
             }
-            if let border = chip.border {
-                RoundedRectangle(cornerRadius: chip.cornerRadius, style: .continuous)
-                    .strokeBorder(border.color, lineWidth: chip.borderWidth)
+            if chip.tintsBorder {
+                shape.strokeBorder(ink.opacity(0.65), lineWidth: chip.borderWidth)
+            } else if let border = chip.border {
+                shape.strokeBorder(border.color, lineWidth: chip.borderWidth)
             }
             if skin.glyphs == .cat, let glyph = CatGlyph(systemName: icon) {
                 CatGlyphView(glyph: glyph)
@@ -3511,6 +3707,10 @@ struct SettingsIcon: View {
                 LotrGlyphView(glyph: glyph)
                     .frame(width: 17, height: 17)
                     .foregroundStyle(ink)
+            } else if skin.glyphs == .astrolabe, let glyph = AstrolabeGlyph(systemName: icon) {
+                AstrolabeGlyphView(glyph: glyph)
+                    .frame(width: 17, height: 17)
+                    .foregroundStyle(ink)
             } else {
                 Image(systemName: chip.tintsFill ? icon : outlineName)
                     .font(.system(size: 14, weight: chip.tintsFill ? .semibold : .medium))
@@ -3518,6 +3718,13 @@ struct SettingsIcon: View {
             }
         }
         .frame(width: 28, height: 28)
+        .background {
+            if let hardShadow = chip.hardShadow {
+                shape
+                    .fill(hardShadow.color)
+                    .offset(x: 2, y: 2)
+            }
+        }
     }
 
     /// `tag.fill` → `tag`, but only when the outline really exists.
@@ -3795,7 +4002,7 @@ private struct AboutWeekyiiPage: View {
             .padding(.top, WeekSpacing.base)
             .padding(.bottom, WeekSpacing.xxxl)
         }
-        .background(Color.backgroundPrimary.ignoresSafeArea())
+        .weekSceneBackground(.horologyVault)
         .navigationTitle(String(localized: "settings.about.title", defaultValue: "关于 Weekyii"))
         .navigationBarTitleDisplayMode(.inline)
     }

@@ -44,6 +44,7 @@ struct KillTimeEditor: View {
     var rangeAnchorMinutes: Int? = nil
     let onChange: (Int, Int) -> Void
     var onEditingChanged: ((Bool) -> Void)? = nil
+    var animationsActive: Bool = true
     @Environment(\.themeSkin) private var skin
 
     // MARK: - Computed Properties
@@ -116,6 +117,12 @@ struct KillTimeEditor: View {
             // 滑动条（含上下刻度尺）
             if isEditable {
                 if sliderBounds.lowerBound < sliderBounds.upperBound {
+                    let previewDeadline = composeDate(hour: hour, minute: minute)
+                    let liveFireIntensity = KillTimeFlameBackground.visualIntensity(
+                        deadline: previewDeadline,
+                        at: now,
+                        selectableRange: selectableRange
+                    )
                     KillTimeSlider(
                         value: Double(clampedSelectedTimeInMinutes),
                         lowerBound: sliderBounds.lowerBound,
@@ -124,7 +131,9 @@ struct KillTimeEditor: View {
                             let total = Int(newValue.rounded())
                             onChange(total / 60, total % 60)
                         },
-                        onEditingChanged: onEditingChanged
+                        onEditingChanged: onEditingChanged,
+                        fireIntensity: liveFireIntensity,
+                        animationsActive: animationsActive
                     )
                     .anchorPreference(key: KillTimeLayoutAnchorKey.self, value: .bounds) {
                         KillTimeLayoutAnchors(slider: $0, time: nil)

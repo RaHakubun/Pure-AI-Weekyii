@@ -35,6 +35,7 @@ struct DayCard: View {
                     
                     Text(dayNumber)
                         .font(.titleLarge)
+                        .monospacedDigit()
                         .foregroundColor(.textPrimary)
                 }
                 

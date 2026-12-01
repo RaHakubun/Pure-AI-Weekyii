@@ -262,12 +262,14 @@ final class UserSettings: ObservableObject {
     }
     
     private let defaults: UserDefaults
+    private let syncsGlobalThemeRuntime: Bool
     
     init(
         defaults: UserDefaults = .standard,
         restoresBrowseModes: Bool = !ProcessInfo.processInfo.arguments.contains("-uiTesting")
     ) {
         self.defaults = defaults
+        self.syncsGlobalThemeRuntime = defaults === UserDefaults.standard
         self.restoresBrowseModes = restoresBrowseModes
         // Load saved values or use defaults
         self.defaultKillTimeHour = defaults.object(forKey: "defaultKillTimeHour") as? Int ?? 23
@@ -365,6 +367,10 @@ final class UserSettings: ObservableObject {
         sharedDefaults.set(selectedThemeRaw, forKey: WeekyiiWidgetBridge.selectedThemeKey)
         sharedDefaults.set(appearanceModeRaw, forKey: WeekyiiWidgetBridge.appearanceModeKey)
         sharedDefaults.set(premiumThemeUnlocked, forKey: WeekyiiWidgetBridge.premiumThemeUnlockedKey)
+
+        if syncsGlobalThemeRuntime {
+            WeekThemeRuntime.sync(theme: selectedTheme, appearanceMode: appearanceMode)
+        }
 
         syncNotificationConfiguration()
     }
@@ -547,6 +553,10 @@ final class UserSettings: ObservableObject {
         sharedDefaults.set(selectedThemeRaw, forKey: WeekyiiWidgetBridge.selectedThemeKey)
         sharedDefaults.set(appearanceModeRaw, forKey: WeekyiiWidgetBridge.appearanceModeKey)
         sharedDefaults.set(premiumThemeUnlocked, forKey: WeekyiiWidgetBridge.premiumThemeUnlockedKey)
+
+        if syncsGlobalThemeRuntime {
+            WeekThemeRuntime.sync(theme: selectedTheme, appearanceMode: appearanceMode)
+        }
 
         syncNotificationConfiguration()
 

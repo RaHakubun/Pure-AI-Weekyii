@@ -83,6 +83,8 @@
 		94982DB22F2BBB3C00CE8621 /* WeekCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94982DAD2F2BBB3C00CE8621 /* WeekCard.swift */; };
 		A7C10D3E2F9B4E51008A1F01 /* LotrGlyph.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C10D3E2F9B4E51008A1F02 /* LotrGlyph.swift */; };
 		C47A11012F9B4E51008A1C01 /* CatGlyph.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A11022F9B4E51008A1C01 /* CatGlyph.swift */; };
+		D8A570012FA0100100CE1E01 /* AstrolabeGlyph.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8A570022FA0100100CE1E01 /* AstrolabeGlyph.swift */; };
+		D8B570012FA0100100CE1E01 /* ThemeSceneBackgrounds.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8B570022FA0100100CE1E01 /* ThemeSceneBackgrounds.swift */; };
 		94982DB32F2BBB3C00CE8621 /* TaskCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94982DAB2F2BBB3C00CE8621 /* TaskCard.swift */; };
 		94982DB92F2BBB4B00CE8621 /* Typography+Weekyii.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94982DB62F2BBB4B00CE8621 /* Typography+Weekyii.swift */; };
 		94982DBA2F2BBB4B00CE8621 /* Spacing+Weekyii.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94982DB52F2BBB4B00CE8621 /* Spacing+Weekyii.swift */; };
@@ -286,6 +288,8 @@
 		94982DAD2F2BBB3C00CE8621 /* WeekCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeekCard.swift; sourceTree = "<group>"; };
 		A7C10D3E2F9B4E51008A1F02 /* LotrGlyph.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LotrGlyph.swift; sourceTree = "<group>"; };
 		C47A11022F9B4E51008A1C01 /* CatGlyph.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatGlyph.swift; sourceTree = "<group>"; };
+		D8A570022FA0100100CE1E01 /* AstrolabeGlyph.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AstrolabeGlyph.swift; sourceTree = "<group>"; };
+		D8B570022FA0100100CE1E01 /* ThemeSceneBackgrounds.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemeSceneBackgrounds.swift; sourceTree = "<group>"; };
 		94982DAE2F2BBB3C00CE8621 /* WeekLogo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeekLogo.swift; sourceTree = "<group>"; };
 		94982DB52F2BBB4B00CE8621 /* Spacing+Weekyii.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Spacing+Weekyii.swift"; sourceTree = "<group>"; };
 		94982DB62F2BBB4B00CE8621 /* Typography+Weekyii.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Typography+Weekyii.swift"; sourceTree = "<group>"; };
@@ -609,6 +613,8 @@
 				94982DAD2F2BBB3C00CE8621 /* WeekCard.swift */,
 				A7C10D3E2F9B4E51008A1F02 /* LotrGlyph.swift */,
 				C47A11022F9B4E51008A1C01 /* CatGlyph.swift */,
+				D8A570022FA0100100CE1E01 /* AstrolabeGlyph.swift */,
+				D8B570022FA0100100CE1E01 /* ThemeSceneBackgrounds.swift */,
 				94982DAE2F2BBB3C00CE8621 /* WeekLogo.swift */,
 				944E58362F2B593A00DB2DEE /* EmptyStateView.swift */,
 				944E58372F2B593A00DB2DEE /* KillTimeEditor.swift */,
@@ -1030,6 +1036,8 @@
 				94982DB22F2BBB3C00CE8621 /* WeekCard.swift in Sources */,
 				A7C10D3E2F9B4E51008A1F01 /* LotrGlyph.swift in Sources */,
 				C47A11012F9B4E51008A1C01 /* CatGlyph.swift in Sources */,
+				D8A570012FA0100100CE1E01 /* AstrolabeGlyph.swift in Sources */,
+				D8B570012FA0100100CE1E01 /* ThemeSceneBackgrounds.swift in Sources */,
 				94982DB32F2BBB3C00CE8621 /* TaskCard.swift in Sources */,
 				F2A100112F6A000100AAA001 /* ProjectTileSize.swift in Sources */,
 				F4C200112F6A200100AAA001 /* ProjectTilePresentation.swift in Sources */,
@@ -1242,7 +1250,7 @@
 				CODE_SIGN_ENTITLEMENTS = Resources/Weekyii.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = W8UNGRPC5N;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -1281,7 +1289,7 @@
 				CODE_SIGN_ENTITLEMENTS = Resources/Weekyii.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Distribution";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = W8UNGRPC5N;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -1398,7 +1406,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = WeekyiiWidget/WeekyiiWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = W8UNGRPC5N;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = WeekyiiWidget/Info.plist;
@@ -1428,7 +1436,7 @@
 				CODE_SIGN_ENTITLEMENTS = WeekyiiWidget/WeekyiiWidget.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Distribution";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = W8UNGRPC5N;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = WeekyiiWidget/Info.plist;
@@ -1517,7 +1525,7 @@
 				CODE_SIGN_ENTITLEMENTS = Resources/Weekyii.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Distribution";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = W8UNGRPC5N;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -1595,7 +1603,7 @@
 				CODE_SIGN_ENTITLEMENTS = WeekyiiWidget/WeekyiiWidget.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Distribution";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = W8UNGRPC5N;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = WeekyiiWidget/Info.plist;

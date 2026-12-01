@@ -23,14 +23,23 @@ struct WeekLogo: View {
 
     private var isLotr: Bool { skin.glyphs == .lotr }
     private var isCat: Bool { skin.glyphs == .cat }
+    private var isAstrolabe: Bool { skin.glyphs == .astrolabe }
 
     private var logoGradient: LinearGradient {
-        if isLotr {
-            // Quiet, readable antique gold in both appearances.
+        if isLotr || skin.typography.titleDesign == .monospaced || skin.typography.titleWeight == .black {
+            // Solid primary ink for engraved stone, brutalist blocks, and phosphor terminals.
             return LinearGradient(
                 colors: [Color.weekyiiPrimary, Color.weekyiiPrimary],
                 startPoint: .top,
                 endPoint: .bottom
+            )
+        }
+        if isAstrolabe {
+            // Prussian lapis to celestial cobalt in light; luminous brass to Polaris gold in dark.
+            return LinearGradient(
+                colors: [Color.weekyiiPrimary, Color.weekyiiPrimaryLight],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
             )
         }
         if isCat {
@@ -58,10 +67,20 @@ struct WeekLogo: View {
         if skin.isQuenya {
             Text("Weekyii")
                 .font(.custom("Cinzel-Regular", size: size.fontSize * 1.05))
+        } else if isAstrolabe {
+            Text("Weekyii")
+                .font(.system(size: size.fontSize * 1.02, weight: .semibold, design: .serif))
+                .tracking(size.fontSize * 0.045)
         } else if isCat {
             // A round, upright wordmark; the ears sit on the W.
             Text("Weekyii")
                 .font(.system(size: size.fontSize * 1.05, weight: .heavy, design: .rounded))
+        } else if skin.typography.titleDesign == .monospaced {
+            Text("Weekyii")
+                .font(.system(size: size.fontSize * 0.96, weight: .bold, design: .monospaced))
+        } else if skin.typography.titleDesign == .default {
+            Text("Weekyii")
+                .font(.system(size: size.fontSize * 1.02, weight: skin.typography.titleWeight ?? .bold, design: .default))
         } else {
             Text("Weekyii")
                 .font(.system(size: size.fontSize * 1.05, weight: isLotr ? .bold : .semibold, design: .serif))
@@ -73,6 +92,7 @@ struct WeekLogo: View {
         wordmark
             .foregroundStyle(logoGradient)
             .overlay(alignment: .topLeading) { catEars }
+            .overlay(alignment: .topLeading) { astrolabeCrest }
             .weekSoftShadow(color: Color.weekyiiPrimary.opacity(0.25), radius: 10, x: 0, y: 6)
             .offset(y: animated && isAnimating ? -3 : 3)
             .animation(
@@ -99,6 +119,14 @@ extension WeekLogo {
                 .offset(y: -size.fontSize * 0.08)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
+        }
+    }
+
+    /// 星轨：倾斜黄铜星轨环与北极星掠过 "W" 左上角，零占位叠加。
+    @ViewBuilder
+    fileprivate var astrolabeCrest: some View {
+        if isAstrolabe {
+            AstrolabeOrbitCrest(fontSize: size.fontSize)
         }
     }
 }

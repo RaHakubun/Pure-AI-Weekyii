@@ -106,6 +106,11 @@ struct TaskCard: View {
             CatGlyphView(glyph: glyph)
                 .frame(width: 14, height: 14)
                 .foregroundColor(taskType.color(in: skin))
+        } else if skin.glyphs == .astrolabe,
+                  let glyph = AstrolabeGlyph(builtInType: taskType.baseKind, iconName: taskType.iconName) {
+            AstrolabeGlyphView(glyph: glyph)
+                .frame(width: 14, height: 14)
+                .foregroundColor(taskType.color(in: skin))
         } else {
             Image(systemName: taskType.iconName)
                 .foregroundColor(taskType.color)
@@ -123,6 +128,8 @@ struct TaskCard: View {
                     .font(.bodyLarge)
                     .foregroundColor(.textPrimary)
                     .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .layoutPriority(1)
 
                 Spacer()
 

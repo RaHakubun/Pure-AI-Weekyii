@@ -166,7 +166,7 @@ struct WeekOverviewView: View {
                     ProgressView()
                 }
             }
-            .background(Color.backgroundPrimary)
+            .weekSceneBackground(.meridianDome)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
@@ -365,14 +365,20 @@ struct WeekOverviewContentView: View {
 }
 
 private struct WeekTopologyEmptyState: View {
+    @Environment(\.themeSkin) private var skin
+
     var body: some View {
+        let iconRadius: CGFloat = (skin.card?.cornerRadius ?? 12) <= 6 ? WeekRadius.small : 22
         WeekCard(accentColor: .weekyiiPrimary) {
             HStack(alignment: .center, spacing: WeekSpacing.md) {
                 CatCoveredSymbol(systemName: "calendar.badge.plus", pointSize: 22)
                     .font(.title2.weight(.semibold))
                     .foregroundStyle(Color.weekyiiPrimary)
                     .frame(width: 44, height: 44)
-                    .background(Color.weekyiiPrimary.opacity(0.1), in: Circle())
+                    .background(
+                        Color.weekyiiPrimary.opacity(0.1),
+                        in: RoundedRectangle(cornerRadius: iconRadius, style: .continuous)
+                    )
 
                 VStack(alignment: .leading, spacing: WeekSpacing.xs) {
                     Text("本周还没有任务")
@@ -396,6 +402,7 @@ private struct WeekOverviewDetailSection: View {
     let week: WeekModel
     @Binding var displayMode: WeekOverviewDisplayMode
     let selectedDayID: String?
+    @Environment(\.themeSkin) private var skin
 
     private let columns = [
         GridItem(.flexible()),
@@ -406,12 +413,19 @@ private struct WeekOverviewDetailSection: View {
         week.days.sorted { $0.date < $1.date }
     }
 
+    private var isAngularSkin: Bool { (skin.card?.cornerRadius ?? 12) <= 6 }
+
+    private var cycleButtonShape: RoundedRectangle {
+        RoundedRectangle(
+            cornerRadius: isAngularSkin ? (skin.card?.cornerRadius ?? WeekRadius.small) : 23,
+            style: .continuous
+        )
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: WeekSpacing.sm) {
             HStack(alignment: .center, spacing: WeekSpacing.sm) {
-                Text("本周详情")
-                    .font(.titleSmall)
-                    .foregroundStyle(Color.textPrimary)
+                ThemedSectionTitle(title: "本周详情")
 
                 Spacer(minLength: 0)
 
@@ -423,13 +437,23 @@ private struct WeekOverviewDetailSection: View {
                         .foregroundStyle(Color.weekyiiPrimary)
                         .frame(width: 46, height: 46)
                         .background(
-                            Circle()
+                            cycleButtonShape
                                 .fill(Color.backgroundSecondary)
                         )
                         .overlay(
-                            Circle()
-                                .stroke(Color.backgroundTertiary, lineWidth: 1)
+                            cycleButtonShape
+                                .stroke(
+                                    isAngularSkin ? (skin.card?.border.color ?? Color.backgroundTertiary) : Color.backgroundTertiary,
+                                    lineWidth: isAngularSkin ? min(skin.card?.borderWidth ?? 1, 2) : 1
+                                )
                         )
+                        .background {
+                            if isAngularSkin, let shadow = skin.card?.shadow, shadow.radius == 0 {
+                                cycleButtonShape
+                                    .fill(shadow.color.color)
+                                    .offset(x: 2, y: 2)
+                            }
+                        }
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("weekOverviewModeCycleButton")
@@ -448,7 +472,7 @@ private struct WeekOverviewDetailSection: View {
                             } label: {
                                 DayCard(day: day)
                                     .overlay(
-                                        RoundedRectangle(cornerRadius: WeekRadius.large, style: .continuous)
+                                        RoundedRectangle(cornerRadius: skin.card?.cornerRadius ?? WeekRadius.large, style: .continuous)
                                             .stroke(
                                                 selectedDayID == day.dayId ? day.status.color : Color.clear,
                                                 lineWidth: 2
@@ -510,10 +534,22 @@ private struct WeekOverviewDetailSection: View {
 
 private struct WeekOverviewModeSwitcher: View {
     @Binding var displayMode: WeekOverviewDisplayMode
+    @Environment(\.themeSkin) private var skin
+
+    private var isAngularSkin: Bool { (skin.card?.cornerRadius ?? 12) <= 6 }
+
+    private var segmentShape: RoundedRectangle {
+        RoundedRectangle(
+            cornerRadius: isAngularSkin ? (skin.card?.cornerRadius ?? WeekRadius.small) : 999,
+            style: .continuous
+        )
+    }
 
     var body: some View {
         HStack(spacing: WeekSpacing.xs) {
             ForEach(WeekOverviewDisplayMode.allCases) { mode in
+                let isSelected = displayMode == mode
+                let selectedInk = skin.gildedFill?.ink.color ?? Color.weekyiiOnPrimary
                 Button {
                     displayMode = mode
                 } label: {
@@ -523,17 +559,35 @@ private struct WeekOverviewModeSwitcher: View {
                         Text(mode.title)
                             .font(.callout.weight(.semibold))
                     }
-                    .foregroundStyle(displayMode == mode ? Color.weekyiiOnPrimary : Color.textSecondary)
+                    .foregroundStyle(isSelected ? selectedInk : Color.textSecondary)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, WeekSpacing.md)
-                    .background(
-                        Capsule()
-                            .fill(displayMode == mode ? Color.weekyiiPrimary : Color.backgroundSecondary)
-                    )
-                    .overlay(
-                        Capsule()
-                            .stroke(displayMode == mode ? Color.clear : Color.backgroundTertiary, lineWidth: 1)
-                    )
+                    .background {
+                        if isSelected, let gilded = skin.gildedFill {
+                            segmentShape.fill(gilded.gradient)
+                        } else {
+                            segmentShape.fill(isSelected ? Color.weekyiiPrimary : Color.backgroundSecondary)
+                        }
+                    }
+                    .overlay {
+                        if isSelected, let gilded = skin.gildedFill {
+                            segmentShape.strokeBorder(gilded.hairline.color, lineWidth: 1)
+                        } else if let card = skin.card {
+                            segmentShape.strokeBorder(
+                                isSelected ? (isAngularSkin ? card.border.color : Color.clear) : card.border.color,
+                                lineWidth: isAngularSkin ? min(card.borderWidth, 2) : card.borderWidth
+                            )
+                        } else {
+                            segmentShape.stroke(isSelected ? Color.clear : Color.backgroundTertiary, lineWidth: 1)
+                        }
+                    }
+                    .background {
+                        if isSelected, isAngularSkin, let shadow = skin.card?.shadow, shadow.radius == 0 {
+                            segmentShape
+                                .fill(shadow.color.color)
+                                .offset(x: 2, y: 2)
+                        }
+                    }
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("weekOverviewMode_\(mode.rawValue)")
@@ -547,6 +601,7 @@ private struct WeekOverviewStripRow: View {
     let day: DayModel
     let isSelected: Bool
     private let summary: WeekOverviewDayStripSummary
+    @Environment(\.themeSkin) private var skin
 
     init(day: DayModel, isSelected: Bool = false) {
         self.day = day
@@ -560,8 +615,13 @@ private struct WeekOverviewStripRow: View {
         return formatter
     }()
 
+    private var pillShape: RoundedRectangle {
+        let radius: CGFloat = (skin.card?.cornerRadius ?? 12) <= 6 ? WeekRadius.small : 999
+        return RoundedRectangle(cornerRadius: radius, style: .continuous)
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: WeekSpacing.sm) {
+        let content = VStack(alignment: .leading, spacing: WeekSpacing.sm) {
             HStack(alignment: .center, spacing: WeekSpacing.sm) {
                 Text(Self.weekdayFormatter.string(from: day.date))
                     .font(.bodyMedium.weight(.semibold))
@@ -577,7 +637,7 @@ private struct WeekOverviewStripRow: View {
             }
 
             HStack(alignment: .top, spacing: WeekSpacing.sm) {
-                Image(systemName: summary.highlight.iconName)
+                ThemedSymbol(systemName: summary.highlight.iconName, size: 15)
                     .font(.bodyMedium.weight(.semibold))
                     .foregroundStyle(highlightTint)
                     .frame(width: 20)
@@ -606,11 +666,24 @@ private struct WeekOverviewStripRow: View {
         }
         .padding(WeekSpacing.md)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.backgroundSecondary, in: RoundedRectangle(cornerRadius: WeekRadius.medium, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: WeekRadius.medium, style: .continuous)
-                .stroke(isSelected ? day.status.color : Color.backgroundTertiary, lineWidth: isSelected ? 2 : 1)
-        )
+
+        Group {
+            if let card = skin.card {
+                content
+                    .themedSurface(card)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: card.cornerRadius, style: .continuous)
+                            .stroke(isSelected ? day.status.color : Color.clear, lineWidth: 2)
+                    )
+            } else {
+                content
+                    .background(Color.backgroundSecondary, in: RoundedRectangle(cornerRadius: WeekRadius.medium, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: WeekRadius.medium, style: .continuous)
+                            .stroke(isSelected ? day.status.color : Color.backgroundTertiary, lineWidth: isSelected ? 2 : 1)
+                    )
+            }
+        }
         .accessibilityElement(children: .combine)
     }
 
@@ -641,6 +714,6 @@ private struct WeekOverviewStripRow: View {
         .foregroundStyle(tint)
         .padding(.horizontal, WeekSpacing.sm)
         .padding(.vertical, WeekSpacing.xs)
-        .background(tint.opacity(0.12), in: Capsule())
+        .background(tint.opacity(0.12), in: pillShape)
     }
 }

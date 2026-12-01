@@ -2647,11 +2647,13 @@ final class ModelTests: XCTestCase {
 
     @MainActor
     func test_vipThemesBeginWithQuenyaAndExcludeRetiredThemes() {
-        XCTAssertEqual(WeekTheme.vipThemes, [.quenya, .brutal, .neon, .paper, .terminal, .cat])
+        XCTAssertEqual(WeekTheme.vipThemes, [.quenya, .astrolabe, .brutal, .neon, .paper, .terminal, .cat])
         XCTAssertFalse(WeekTheme.freeThemes.contains(.quenya))
+        XCTAssertFalse(WeekTheme.freeThemes.contains(.astrolabe))
         XCTAssertFalse(WeekTheme.vipThemes.contains(.lotr))
         XCTAssertFalse(WeekTheme.freeThemes.contains(.lotr))
         XCTAssertTrue(WeekTheme.quenya.requiresVIP)
+        XCTAssertTrue(WeekTheme.astrolabe.requiresVIP)
         XCTAssertTrue(WeekTheme.freeThemes.allSatisfy { !$0.requiresVIP })
         // Legacy decorative flag is kept only for decoding old theme data.
         XCTAssertEqual(WeekTheme.allCases.filter(\.isPremiumTheme), [.lotr])
@@ -4149,7 +4151,7 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(LotrGlyph(systemName: "clock.arrow.circlepath"), .redBook)
         XCTAssertEqual(LotrGlyph(systemName: "square.grid.2x2"), .phial)
         XCTAssertEqual(LotrGlyph(status: .execute), .beacon)
-        for theme in WeekTheme.allCases where ![.lotr, .cat, .ring].contains(theme) {
+        for theme in WeekTheme.allCases where ![.lotr, .cat, .ring, .quenya, .astrolabe].contains(theme) {
             XCTAssertNil(theme.skin.glyphs, "\(theme.rawValue) must keep SF Symbols")
             XCTAssertNotEqual(theme.skin.row?.themesBuiltInTypes, true)
         }
@@ -4205,7 +4207,7 @@ final class ModelTests: XCTestCase {
             XCTAssertNotEqual(theme.skin.glyphs, .cat, "\(theme.rawValue) must not draw cat glyphs")
             XCTAssertNil(theme.skin.feature?.catEars, "\(theme.rawValue) must not grow cat ears")
             XCTAssertNotEqual(theme.skin.badge?.kind, .softPill, "\(theme.rawValue) must keep its own badge")
-            if theme != .ring && theme != .lotr {
+            if theme != .ring && theme != .lotr && theme != .quenya && theme != .astrolabe {
                 XCTAssertNotEqual(theme.skin.row?.typeChip, true, "\(theme.rawValue) must keep its type bar")
             }
         }
@@ -4349,7 +4351,7 @@ final class ModelTests: XCTestCase {
     }
 
     func test_themeSkin_personalisedThemesRestyleSharedComponents() {
-        let personalised: [WeekTheme] = [.brutal, .neon, .paper, .terminal, .blueprint]
+        let personalised: [WeekTheme] = [.astrolabe, .brutal, .neon, .paper, .terminal, .blueprint]
         for theme in personalised {
             let skin = theme.skin
             XCTAssertNotEqual(skin, .classic, "\(theme.rawValue) must ship its own skin")
@@ -4392,7 +4394,7 @@ final class ModelTests: XCTestCase {
         // otherwise it is just a recolour wearing a new name.
         for theme in WeekTheme.allCases where theme.visualStyle != .classic {
             XCTAssertTrue(
-                [.brutal, .neon, .paper, .terminal, .blueprint].contains(theme),
+                [.astrolabe, .brutal, .neon, .paper, .terminal, .blueprint].contains(theme),
                 "\(theme.rawValue) changed the visual form without being a personalised theme"
             )
         }
@@ -4502,13 +4504,83 @@ final class ModelTests: XCTestCase {
         XCTAssertTrue(WeekTheme.quenya.skin.isQuenya)
         XCTAssertFalse(WeekTheme.amber.skin.isQuenya)
         XCTAssertNotNil(WeekTheme.quenya.skin.card)
+        XCTAssertNotNil(WeekTheme.quenya.skin.row)
         XCTAssertNotNil(WeekTheme.quenya.skin.feature)
+        XCTAssertNotNil(WeekTheme.quenya.skin.icon)
+        XCTAssertEqual(WeekTheme.quenya.skin.glyphs, .lotr)
+        XCTAssertTrue(WeekTheme.quenya.skin.drawsMiddleEarthGlyphs)
+        XCTAssertEqual(WeekTheme.quenya.skin.badge?.kind, .waxSeal)
+        XCTAssertNotNil(WeekTheme.quenya.skin.gildedFill)
         let light = WeekTheme.quenya.palette(for: .light, systemIsDark: false)
         let dark = WeekTheme.quenya.palette(for: .dark, systemIsDark: true)
         XCTAssertEqual(light.backgroundPrimary, "#E9DFCB")
         XCTAssertEqual(light.backgroundSecondary, "#F7F1E5")
         XCTAssertEqual(dark.backgroundPrimary, "#1B1512")
         XCTAssertEqual(dark.backgroundSecondary, "#29201A")
+    }
+
+    func test_vipThemesMeetCommercialContrastAndSkinCompleteness() {
+        func luminance(_ hex: String) -> Double {
+            let value = Int(hex.dropFirst(), radix: 16)!
+            func linear(_ component: Int) -> Double {
+                let c = Double(component) / 255
+                return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * linear((value >> 16) & 255)
+                + 0.7152 * linear((value >> 8) & 255)
+                + 0.0722 * linear(value & 255)
+        }
+        func contrast(_ a: String, _ b: String) -> Double {
+            let x = luminance(a), y = luminance(b)
+            return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+        }
+
+        for theme in WeekTheme.vipThemes {
+            let skin = theme.skin
+            XCTAssertNotNil(skin.card, "\(theme.rawValue) must define card skin")
+            XCTAssertNotNil(skin.row, "\(theme.rawValue) must define row skin")
+            XCTAssertNotNil(skin.feature, "\(theme.rawValue) must define feature skin")
+            XCTAssertNotNil(skin.badge, "\(theme.rawValue) must define badge skin")
+            XCTAssertNotNil(skin.icon, "\(theme.rawValue) must define icon skin")
+            XCTAssertNotNil(skin.onPrimary, "\(theme.rawValue) must define onPrimary")
+            XCTAssertNotNil(skin.onSuccess, "\(theme.rawValue) must define onSuccess")
+        }
+
+        let neonLight = WeekTheme.neon.palette(for: .light, systemIsDark: false)
+        XCTAssertEqual(WeekTheme.neon.skin.onPrimary?.light, "#FFFFFF")
+        XCTAssertGreaterThanOrEqual(contrast(WeekTheme.neon.skin.onPrimary!.light, neonLight.primary), 4.5)
+        XCTAssertGreaterThanOrEqual(contrast(neonLight.primary, neonLight.backgroundSecondary), 4.5)
+        XCTAssertGreaterThanOrEqual(contrast(WeekTheme.neon.skin.onSuccess!.light, neonLight.accentGreen), 4.5)
+
+        let catLight = WeekTheme.cat.palette(for: .light, systemIsDark: false)
+        XCTAssertGreaterThanOrEqual(contrast(catLight.textTertiary, catLight.backgroundSecondary), 4.0)
+        XCTAssertGreaterThanOrEqual(contrast(catLight.primary, catLight.backgroundSecondary), 4.0)
+
+        let quenyaLight = WeekTheme.quenya.palette(for: .light, systemIsDark: false)
+        XCTAssertGreaterThanOrEqual(contrast(quenyaLight.textTertiary, quenyaLight.backgroundSecondary), 4.0)
+
+        let astrolabeLight = WeekTheme.astrolabe.palette(for: .light, systemIsDark: false)
+        let astrolabeDark = WeekTheme.astrolabe.palette(for: .dark, systemIsDark: true)
+        XCTAssertGreaterThanOrEqual(contrast(astrolabeLight.primary, astrolabeLight.backgroundSecondary), 7.0)
+        XCTAssertGreaterThanOrEqual(contrast(astrolabeLight.textTertiary, astrolabeLight.backgroundSecondary), 4.5)
+        XCTAssertGreaterThanOrEqual(contrast(WeekTheme.astrolabe.skin.onPrimary!.light, astrolabeLight.primary), 7.0)
+        XCTAssertGreaterThanOrEqual(contrast(WeekTheme.astrolabe.skin.onPrimary!.dark, astrolabeDark.primary), 7.0)
+        XCTAssertEqual(AstrolabeGlyph.allCases.count, 12)
+        for glyph in AstrolabeGlyph.allCases {
+            XCTAssertFalse(glyph.steps.isEmpty, "\(glyph.rawValue) must draw vector steps")
+        }
+        XCTAssertEqual(AstrolabeGlyph(tabSystemName: "calendar"), .sextant)
+        XCTAssertEqual(AstrolabeGlyph(builtInType: .regular, iconName: TaskType.regular.iconName), .northStar)
+        XCTAssertEqual(AstrolabeGlyph(builtInType: .ddl, iconName: TaskType.ddl.iconName), .eclipse)
+        XCTAssertEqual(AstrolabeGlyph(builtInType: .leisure, iconName: TaskType.leisure.iconName), .crescent)
+    }
+
+    func test_weekThemeRuntimeOverrideWinsOverDefaults() {
+        defer { WeekThemeRuntime.clearOverrides() }
+        WeekThemeRuntime.sync(theme: .terminal, appearanceMode: .dark)
+        XCTAssertEqual(WeekTheme.activeTheme, .terminal)
+        WeekThemeRuntime.sync(theme: .cat, appearanceMode: .light)
+        XCTAssertEqual(WeekTheme.activeTheme, .cat)
     }
 
     func test_themePalette_everyThemeHasCompleteHexValuesInBothAppearances() {

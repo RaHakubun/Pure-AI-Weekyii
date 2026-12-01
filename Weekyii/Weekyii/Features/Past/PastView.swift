@@ -111,11 +111,16 @@ enum PastDayFailureRule {
 
 struct PastView: View {
     @EnvironmentObject private var userSettings: UserSettings
+    @Environment(\.themeSkin) private var skin
     @Query(sort: \WeekModel.startDate, order: .reverse) private var allWeeks: [WeekModel]
     @Query(sort: \DayModel.date, order: .reverse) private var allDays: [DayModel]
     @State private var selectedMonth = Date()
     @State private var selectedDate = Date()
     @State private var showsMonthAnalytics = false
+    @State private var analyticsExpandedAt: Date?
+    @State private var analyticsContentHeight: CGFloat = 0
+    private let analyticsHeaderID = "pastAnalyticsHeader"
+    private let analyticsExpandedID = "pastAnalyticsExpanded"
     private let analyticsService = PastAnalyticsService()
     private let calendar = Calendar(identifier: .iso8601)
 
@@ -128,31 +133,66 @@ struct PastView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: WeekSpacing.lg) {
-                    MonthPickerView(month: $selectedMonth, restriction: .pastOnly)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: WeekSpacing.lg) {
+                        monthReviewCard
 
-                    monthReviewCard
-
-                    if displayMode == .weekList {
-                        let weeks = weeksInSelectedMonth
-                        if weeks.isEmpty {
-                            emptyStateView
+                        if displayMode == .weekList {
+                            let weeks = weeksInSelectedMonth
+                            if weeks.isEmpty {
+                                emptyStateView
+                            } else {
+                                weeksList(weeks: weeks)
+                            }
                         } else {
-                            weeksList(weeks: weeks)
+                            monthOverview
                         }
-                    } else {
-                        monthOverview
-                    }
 
-                    analyticsSection
+                        analyticsHeaderButton
+                            .id(analyticsHeaderID)
+
+                        if showsMonthAnalytics {
+                            PastAnalyticsExpandedPanel(
+                                monthStats: monthStats,
+                                monthTrendData: monthTrendData,
+                                monthHeatmapData: monthHeatmapData,
+                                selectedMonth: selectedMonth,
+                                monthRange: monthRange
+                            )
+                            .id(analyticsExpandedID)
+                            .padding(.top, WeekSpacing.md - WeekSpacing.lg)
+                            .onGeometryChange(for: CGFloat.self) { geometry in
+                                geometry.size.height
+                            } action: { newHeight in
+                                analyticsContentHeight = newHeight
+                            }
+                        }
+                    }
+                    .weekPadding(WeekSpacing.base)
                 }
-                .weekPadding(WeekSpacing.base)
+                .task(id: showsMonthAnalytics) {
+                    guard showsMonthAnalytics else { return }
+                    try? await Task.sleep(for: .milliseconds(100))
+                    guard !Task.isCancelled, showsMonthAnalytics else { return }
+                    withAnimation(.spring(response: 0.42, dampingFraction: 0.88)) {
+                        proxy.scrollTo(analyticsHeaderID, anchor: .top)
+                    }
+                }
+                .onChange(of: analyticsContentHeight) { oldHeight, newHeight in
+                    guard showsMonthAnalytics,
+                          newHeight > oldHeight + 1,
+                          let expandedAt = analyticsExpandedAt,
+                          Date().timeIntervalSince(expandedAt) <= 0.4 else { return }
+                    withAnimation(.spring(response: 0.42, dampingFraction: 0.88)) {
+                        proxy.scrollTo(analyticsHeaderID, anchor: .top)
+                    }
+                }
             }
-            .background(Color.backgroundPrimary.ignoresSafeArea())
+            .weekSceneBackground(.armillaryArchive)
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Color.backgroundPrimary, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
+            .toolbarBackground(skin.hasSceneBackdrop ? .hidden : .visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .principal) {
                     WeekLogo(size: .small, animated: false)
@@ -302,6 +342,11 @@ struct PastView: View {
                     markerOptions: userSettings.pastMonthMarkerOptions
                 )
             }
+            .overlay {
+                if skin.isQuenya {
+                    QuenyaCornerFiligree(color: Color(hex: "#C49A58").opacity(0.42), inset: 7, armLength: 12)
+                }
+            }
 
             selectedDayDetailCard
         }
@@ -380,51 +425,72 @@ struct PastView: View {
         }
     }
 
-    private var analyticsSection: some View {
-        VStack(spacing: WeekSpacing.md) {
-            pastSurface(tint: .accentOrange) {
-                HStack {
-                    VStack(alignment: .leading, spacing: WeekSpacing.xxs) {
+    private var analyticsHeaderButton: some View {
+        let isQuenya = skin.isQuenya
+        let titleColor = isQuenya ? Color(hex: "#F8EEDB") : Color.textPrimary
+        let subtitleColor = isQuenya ? Color(hex: "#D9C8AE") : Color.textSecondary
+        let chevronColor: AnyShapeStyle = isQuenya
+            ? AnyShapeStyle(Color(hex: "#E2BD74"))
+            : AnyShapeStyle(Color.weekyiiGradient)
+
+        let inner = VStack(alignment: .leading, spacing: WeekSpacing.xs) {
+            HStack {
+                VStack(alignment: .leading, spacing: WeekSpacing.xxs) {
+                    if isQuenya {
                         Text("趋势与洞察")
                             .font(.titleSmall)
-                            .foregroundColor(.textPrimary)
-                        Text(String(localized: "past.analytics.subtitle", defaultValue: "趋势、热力与效率统计"))
-                            .font(.caption)
-                            .foregroundColor(.textSecondary)
+                            .foregroundStyle(titleColor)
+                    } else {
+                        ThemedSectionTitle(title: "趋势与洞察")
                     }
-
-                    Spacer()
-
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            showsMonthAnalytics.toggle()
-                        }
-                    } label: {
-                        Image(systemName: showsMonthAnalytics ? "chevron.up.circle.fill" : "chevron.down.circle.fill")
-                            .font(.system(size: 20, weight: .semibold))
-                            .foregroundStyle(Color.weekyiiGradient)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(
-                        showsMonthAnalytics
-                            ? String(localized: "past.analytics.collapse", defaultValue: "收起分析")
-                            : String(localized: "past.analytics.expand", defaultValue: "展开分析")
-                    )
+                    Text(String(localized: "past.analytics.subtitle", defaultValue: "趋势、热力与效率统计"))
+                        .font(.caption)
+                        .foregroundColor(subtitleColor)
                 }
 
-                Text("完成任务保留详情；过期任务仅保留数量。")
-                    .font(.caption2)
-                    .foregroundStyle(Color.textSecondary)
+                Spacer()
+
+                Image(systemName: showsMonthAnalytics ? "chevron.up.circle.fill" : "chevron.down.circle.fill")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(chevronColor)
             }
 
+            Text("完成任务保留详情；过期任务仅保留数量。")
+                .font(.caption2)
+                .foregroundStyle(subtitleColor)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+
+        return Button {
             if showsMonthAnalytics {
-                if let stats = monthStats {
-                    PastStatsOverview(stats: stats)
+                analyticsExpandedAt = nil
+                analyticsContentHeight = 0
+                withAnimation(.easeInOut(duration: 0.22)) {
+                    showsMonthAnalytics = false
                 }
-                MonthTrendChart(dataPoints: monthTrendData, month: selectedMonth)
-                ContributionHeatmap(data: monthHeatmapData, dateRange: monthRange)
+            } else {
+                analyticsExpandedAt = Date()
+                showsMonthAnalytics = true
+            }
+        } label: {
+            if isQuenya {
+                inner
+                    .padding(WeekSpacing.base)
+                    .quenyaRealmSurface(.bronzeArchive, cornerRadius: skin.card?.cornerRadius ?? 16)
+            } else {
+                pastSurface(tint: .accentOrange) {
+                    inner
+                }
             }
         }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("pastAnalyticsToggleButton")
+        .accessibilityLabel(
+            showsMonthAnalytics
+                ? String(localized: "past.analytics.collapse", defaultValue: "收起分析")
+                : String(localized: "past.analytics.expand", defaultValue: "展开分析")
+        )
     }
 
     private func normalizeSelectedDateForMonth() {
@@ -443,57 +509,92 @@ struct PastView: View {
 
     // MARK: - Empty State
 
+    @ViewBuilder
     private var monthReviewCard: some View {
-        pastSurface(tint: .accentGreen) {
-            VStack(alignment: .leading, spacing: WeekSpacing.md) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("本月回顾")
-                            .font(.titleSmall)
-                            .foregroundStyle(Color.textPrimary)
-                        Text(selectedMonth, format: Date.FormatStyle().year().month(.wide))
-                            .font(.caption)
-                            .foregroundStyle(Color.textSecondary)
-                    }
-                    Spacer()
-                    Image(systemName: "chart.line.uptrend.xyaxis")
-                        .foregroundStyle(Color.weekyiiPrimary)
+        let isQuenya = skin.isQuenya
+        let ivory = Color(hex: "#F8EEDB")
+        let gold = Color(hex: "#E9CA8D")
+        let muted = Color(hex: "#DFC8A6")
+
+        let cardBody = VStack(alignment: .leading, spacing: WeekSpacing.md) {
+            MonthPickerView(
+                month: $selectedMonth,
+                restriction: .pastOnly,
+                presentation: .integrated,
+                titleColor: isQuenya ? gold : nil,
+                controlColor: isQuenya ? gold : nil,
+                showsButtonBackground: !isQuenya
+            )
+
+            if let stats = monthStats {
+                HStack(spacing: WeekSpacing.md) {
+                    reviewMetric(
+                        "完成",
+                        value: "\(stats.totalCompletedTasks)",
+                        valueColor: isQuenya ? ivory : .accentGreen,
+                        labelColor: isQuenya ? muted : .textSecondary
+                    )
+                    reviewMetric(
+                        "完成率",
+                        value: stats.completionRate.formatted(.percent.precision(.fractionLength(0))),
+                        valueColor: isQuenya ? gold : .weekyiiPrimary,
+                        labelColor: isQuenya ? muted : .textSecondary
+                    )
+                    reviewMetric(
+                        "专注",
+                        value: String(format: "%.1fh", stats.totalFocusHours),
+                        valueColor: isQuenya ? ivory : .textPrimary,
+                        labelColor: isQuenya ? muted : .textSecondary
+                    )
+                    reviewMetric(
+                        "活跃",
+                        value: "\(stats.totalStartedDays)天",
+                        valueColor: isQuenya ? ivory : .weekyiiPrimary,
+                        labelColor: isQuenya ? muted : .textSecondary
+                    )
                 }
 
-                if let stats = monthStats {
-                    HStack(spacing: WeekSpacing.lg) {
-                        reviewMetric("完成", value: "\(stats.totalCompletedTasks)", color: .accentGreen)
-                        reviewMetric("完成率", value: stats.completionRate.formatted(.percent.precision(.fractionLength(0))), color: .weekyiiPrimary)
-                        reviewMetric("专注", value: String(format: "%.1fh", stats.totalFocusHours), color: .weekyiiPrimaryLight)
-                        reviewMetric("活跃", value: "\(stats.totalStartedDays)天", color: .weekyiiPrimary)
-                    }
-
-                    if let monthComparisonText {
-                        Label(monthComparisonText, systemImage: "arrow.left.arrow.right")
-                            .font(.caption)
-                            .foregroundStyle(Color.textSecondary)
-                    }
-                } else {
-                    Text("这个月还没有可以回顾的记录。")
-                        .font(.bodyMedium)
-                        .foregroundStyle(Color.textSecondary)
+                if let monthComparisonText {
+                    Label(monthComparisonText, systemImage: "arrow.left.arrow.right")
+                        .font(.caption)
+                        .foregroundStyle(isQuenya ? muted : Color.textSecondary)
                 }
+            } else {
+                Text("这个月还没有可以回顾的记录。")
+                    .font(.bodyMedium)
+                    .foregroundStyle(isQuenya ? muted : Color.textSecondary)
+            }
+        }
+
+        if isQuenya {
+            cardBody
+                .padding(WeekSpacing.base)
+                .quenyaRealmSurface(.redBook, cornerRadius: skin.card?.cornerRadius ?? 16)
+        } else {
+            pastSurface(tint: .accentGreen) {
+                cardBody
             }
         }
     }
 
-    private func reviewMetric(_ title: String, value: String, color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(title)
-                .font(.caption2)
-                .foregroundStyle(Color.textSecondary)
+    private func reviewMetric(
+        _ title: String,
+        value: String,
+        valueColor: Color,
+        labelColor: Color
+    ) -> some View {
+        VStack(alignment: .center, spacing: 3) {
             Text(value)
-                .font(.bodyMedium.weight(.semibold))
-                .foregroundStyle(color)
+                .font(.titleSmall.weight(.bold))
+                .monospacedDigit()
+                .foregroundStyle(valueColor)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
+            Text(title)
+                .font(.caption2)
+                .foregroundStyle(labelColor)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity)
     }
 
     /// 保留过去页既有卡片与信息顺序，只统一其表面材质、圆角、边界和阴影。
@@ -630,7 +731,11 @@ private struct PastMonthCalendarView: View {
     let markerOptions: PastMonthMarkerOptions
 
     private let calendar = Calendar(identifier: .iso8601)
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
+
+    private struct CalendarWeekRow: Identifiable {
+        let id: String
+        let days: [PastCalendarDay]
+    }
 
     private let weekdaySymbols: [String] = {
         var cal = Calendar(identifier: .iso8601)
@@ -676,13 +781,26 @@ private struct PastMonthCalendarView: View {
         return days
     }
 
+    private var calendarWeeks: [CalendarWeekRow] {
+        let days = calendarDays
+        return stride(from: 0, to: days.count, by: 7).map { start in
+            let slice = Array(days[start..<min(start + 7, days.count)])
+            return CalendarWeekRow(id: slice.first?.id ?? "\(start)", days: slice)
+        }
+    }
+
     var body: some View {
         VStack(spacing: WeekSpacing.sm) {
             weekdayHeader
 
-            LazyVGrid(columns: columns, spacing: 0) {
-                ForEach(calendarDays) { day in
-                    dayCell(day)
+            VStack(spacing: 0) {
+                ForEach(calendarWeeks) { week in
+                    HStack(spacing: 0) {
+                        ForEach(week.days) { day in
+                            dayCell(day)
+                                .frame(maxWidth: .infinity)
+                        }
+                    }
                 }
             }
 
@@ -696,7 +814,7 @@ private struct PastMonthCalendarView: View {
     }
 
     private var weekdayHeader: some View {
-        LazyVGrid(columns: columns, spacing: 0) {
+        HStack(spacing: 0) {
             ForEach(weekdaySymbols, id: \.self) { symbol in
                 Text(symbol)
                     .font(.caption)
@@ -774,10 +892,10 @@ private struct PastMonthCalendarView: View {
 
     private func dayNumberColor(day: PastCalendarDay, isSelected: Bool, isToday: Bool, isFutureDate: Bool) -> Color {
         if !day.isCurrentMonth {
-            return .textTertiary.opacity(0.3)
+            return .textTertiary.opacity(0.52)
         }
         if isFutureDate {
-            return .textTertiary.opacity(0.55)
+            return .textTertiary.opacity(0.68)
         }
         if isSelected {
             return .weekyiiOnPrimary
@@ -837,7 +955,17 @@ struct PastCalendarDayLabel: View {
                 ZStack {
                     switch highlight {
                     case .selected:
-                        if let gilded = skin.gildedFill {
+                        if skin.isQuenya, let gilded = skin.gildedFill {
+                            Circle()
+                                .fill(gilded.gradient)
+                                .frame(width: 36, height: 36)
+                                .overlay {
+                                    Circle()
+                                        .strokeBorder(gilded.hairline.color, lineWidth: 1)
+                                        .padding(2.5)
+                                }
+                                .shadow(color: Color(hex: "#6B4E1B").opacity(0.28), radius: 3, y: 1.5)
+                        } else if let gilded = skin.gildedFill {
                             RoundedRectangle(cornerRadius: WeekRadius.medium, style: .continuous)
                                 .fill(gilded.gradient)
                                 .overlay(
@@ -849,8 +977,14 @@ struct PastCalendarDayLabel: View {
                                 .fill(Color.weekyiiPrimary)
                         }
                     case .today:
-                        RoundedRectangle(cornerRadius: WeekRadius.medium, style: .continuous)
-                            .stroke(skin.gildedFill != nil ? Color.weekyiiGilt : Color.weekyiiPrimary, lineWidth: 1.5)
+                        if skin.isQuenya {
+                            Circle()
+                                .stroke(Color(hex: "#C49A58"), lineWidth: 1.5)
+                                .frame(width: 36, height: 36)
+                        } else {
+                            RoundedRectangle(cornerRadius: WeekRadius.medium, style: .continuous)
+                                .stroke(skin.gildedFill != nil ? Color.weekyiiGilt : Color.weekyiiPrimary, lineWidth: 1.5)
+                        }
                     case .none:
                         EmptyView()
                     }
@@ -903,10 +1037,19 @@ struct PastCompletedCountBadge: View {
 }
 
 struct PastRecordDotMark: View {
+    @Environment(\.themeSkin) private var skin
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
-        Circle()
-            .fill(Color.accentGreen)
-            .frame(width: 6, height: 6)
+        if skin.isQuenya {
+            LotrGlyphView(glyph: .whiteTree)
+                .frame(width: 10, height: 10)
+                .foregroundStyle(Color(hex: colorScheme == .dark ? "#7EC494" : "#3E6B4E"))
+        } else {
+            Circle()
+                .fill(Color.accentGreen)
+                .frame(width: 6, height: 6)
+        }
     }
 }
 
@@ -973,34 +1116,75 @@ struct PastMarkerLegend: View {
 /// (SF Symbols has no sad face). Not-started days use a muted outline.
 struct PastFailureFaceMark: View {
     let kind: PastDayFailureKind
+    @Environment(\.themeSkin) private var skin
+    @Environment(\.colorScheme) private var colorScheme
 
     private var tint: Color {
         kind == .unfinished ? .taskDDL : .textTertiary
     }
 
     var body: some View {
-        GeometryReader { proxy in
-            let size = min(proxy.size.width, proxy.size.height)
-            let line = max(size * 0.1, 1)
-            ZStack {
-                Circle()
-                    .fill(kind == .unfinished ? tint.opacity(0.18) : Color.clear)
-                Circle()
-                    .stroke(tint, lineWidth: line)
-                HStack(spacing: size * 0.22) {
-                    Circle().fill(tint).frame(width: size * 0.13, height: size * 0.13)
-                    Circle().fill(tint).frame(width: size * 0.13, height: size * 0.13)
+        if skin.isQuenya {
+            let emberColor = Color(hex: colorScheme == .dark ? "#D6705E" : "#A83B2B")
+            let mutedDiamond = Color(hex: colorScheme == .dark ? "#998672" : "#7E715E")
+            GeometryReader { proxy in
+                let side = min(proxy.size.width, proxy.size.height) * 0.56
+                Group {
+                    if kind == .unfinished {
+                        Rectangle()
+                            .fill(emberColor)
+                    } else {
+                        Rectangle()
+                            .stroke(mutedDiamond, lineWidth: 1.1)
+                    }
                 }
-                .offset(y: -size * 0.1)
-                PastFrownShape()
-                    .stroke(tint, style: StrokeStyle(lineWidth: line, lineCap: .round))
-                    .frame(width: size * 0.42, height: size * 0.16)
-                    .offset(y: size * 0.2)
+                .frame(width: side, height: side)
+                .rotationEffect(.degrees(45))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .frame(width: size, height: size)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityHidden(true)
+        } else {
+            GeometryReader { proxy in
+                let size = min(proxy.size.width, proxy.size.height)
+                let line = max(size * 0.1, 1)
+                ZStack {
+                    Circle()
+                        .fill(kind == .unfinished ? tint.opacity(0.18) : Color.clear)
+                    Circle()
+                        .stroke(tint, lineWidth: line)
+                    HStack(spacing: size * 0.22) {
+                        Circle().fill(tint).frame(width: size * 0.13, height: size * 0.13)
+                        Circle().fill(tint).frame(width: size * 0.13, height: size * 0.13)
+                    }
+                    .offset(y: -size * 0.1)
+                    PastFrownShape()
+                        .stroke(tint, style: StrokeStyle(lineWidth: line, lineCap: .round))
+                        .frame(width: size * 0.42, height: size * 0.16)
+                        .offset(y: size * 0.2)
+                }
+                .frame(width: size, height: size)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .accessibilityHidden(true)
         }
-        .accessibilityHidden(true)
+    }
+}
+
+private struct PastAnalyticsExpandedPanel: View {
+    let monthStats: PastAnalyticsService.OverviewStats?
+    let monthTrendData: [DayTaskDataPoint]
+    let monthHeatmapData: [DayHeatmapDataPoint]
+    let selectedMonth: Date
+    let monthRange: ClosedRange<Date>
+
+    var body: some View {
+        VStack(spacing: WeekSpacing.md) {
+            if let stats = monthStats {
+                PastStatsOverview(stats: stats)
+            }
+            MonthTrendChart(dataPoints: monthTrendData, month: selectedMonth)
+            ContributionHeatmap(data: monthHeatmapData, dateRange: monthRange)
+        }
     }
 }
 
@@ -1059,7 +1243,7 @@ private struct PastWeekDetailView: View {
             }
             .weekPadding(WeekSpacing.base)
         }
-        .background(Color.backgroundPrimary)
+        .weekSceneBackground(.armillaryArchive)
         .navigationTitle(week.relativeWeekLabel(referenceDate: Date()))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {

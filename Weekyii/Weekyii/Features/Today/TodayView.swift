@@ -149,6 +149,8 @@ struct TodayView: View {
     @State private var pendingPostponePreview: TodayViewModel.PostponePreview?
     @State private var showingPostponeConfirm = false
     @State private var showingPostponeWeekCreationConfirm = false
+    @State private var paywallFeature: VIPFeature?
+    @State private var pendingFlexibleUpgradeAfterPaywall = false
     
 
     var body: some View {
@@ -285,6 +287,23 @@ struct TodayView: View {
             .presentationBackground(Color.backgroundPrimary)
             .presentationCornerRadius(26)
         }
+        .sheet(item: $paywallFeature, onDismiss: {
+            if pendingFlexibleUpgradeAfterPaywall {
+                pendingFlexibleUpgradeAfterPaywall = false
+                if userSettings.hasVIPAccess,
+                   let viewModel,
+                   let day = viewModel.today,
+                   day.status == .execute,
+                   day.executionMode != .flexible {
+                    applyFocusExecutionMode(.flexible, for: day, viewModel: viewModel)
+                }
+            }
+        }) { feature in
+            NavigationStack {
+                VIPServiceView(highlightedFeature: feature, showsCloseButton: true)
+            }
+            .environment(PurchaseService.shared)
+        }
         .alert("确认后移任务", isPresented: $showingPostponeConfirm) {
             Button(String(localized: "action.cancel"), role: .cancel) {
                 clearPendingPostponeContext()
@@ -339,9 +358,10 @@ struct TodayView: View {
                         Image("QuenyaNarsil")
                             .resizable()
                             .aspectRatio(contentMode: .fit)
-                            .frame(width: bounds.width * 0.98)
+                            .frame(width: bounds.width * 0.90)
                             .scaleEffect(x: -1, y: 1)
-                            .position(x: bounds.midX, y: bounds.maxY - 8)
+                            .opacity(0.88)
+                            .position(x: bounds.midX, y: bounds.maxY + WeekSpacing.lg * 0.5)
                             .allowsHitTesting(false)
                             .accessibilityHidden(true)
                     }
@@ -470,7 +490,10 @@ struct TodayView: View {
                     }
                 }
 
-                ThemeStatusArtwork(theme: userSettings.selectedTheme)
+                ThemeStatusArtwork(
+                    theme: userSettings.selectedTheme,
+                    renderingMode: animationsActive ? .animated : .staticImage
+                )
                     .frame(maxWidth: .infinity)
                     .frame(height: 88)
                     .themeArtworkFrame(cornerRadius: WeekRadius.medium)
@@ -484,6 +507,12 @@ struct TodayView: View {
                         Text(formatDate(day.dayId))
                             .font(.subheadline)
                             .foregroundColor(.textSecondary)
+                        if todaySkin.isQuenya {
+                            Text("· sí")
+                                .font(.subheadline)
+                                .italic()
+                                .foregroundColor(.weekyiiPrimary)
+                        }
                     }
                 } else {
                     if todaySkin.isQuenya {
@@ -656,7 +685,8 @@ struct TodayView: View {
                     rangeAnchorMinutes: day.killTimeHour * 60 + day.killTimeMinute,
                     onChange: { hour, minute in
                         updateKillTimePreview(hour: hour, minute: minute, for: day)
-                    }
+                    },
+                    animationsActive: animationsActive
                 )
             }
             // Flames sit behind the content, fill the card to its edges
@@ -670,7 +700,7 @@ struct TodayView: View {
                         // WeekSpacing.lg to the card edges, so add it back.
                         let bottom = proxy.size.height + WeekSpacing.lg
                         let ceiling: KillTimeFlameCeiling? = anchors.slider.map { sliderAnchor in
-                            let trackY = proxy[sliderAnchor].minY + KillTimeSlider.trackCenterY
+                            let trackY = proxy[sliderAnchor].minY + KillTimeSlider.trackCenterY(isCat: todaySkin.glyphs == .cat)
                             let timeRect = anchors.time.map { proxy[$0] }
                             let totalWidth = proxy.size.width + WeekSpacing.lg * 2
                             return KillTimeFlameCeiling(
@@ -778,20 +808,24 @@ struct TodayView: View {
         if let focusTask = day.focusTask {
             WeekCard(useGradient: true) {
                 VStack(alignment: .leading, spacing: WeekSpacing.md) {
-                    if todaySkin.isQuenya {
-                        HStack(spacing: 4) {
-                            WeekFeatureLabel(systemImage: "target", title: String(localized: "focus.title"))
-                                .layoutPriority(1)
-                            Spacer(minLength: 4)
-                            Text("\u{E02E}\u{E046}\u{E022}\u{E046}\u{E010} \u{E024}\u{E02C}\u{E044}\u{E022}\u{E040} \u{E022}\u{E02C}\u{E04C}\u{E011}\u{E046}\u{E010}\u{E051} \u{E02E}\u{E04A}\u{E011}\u{E046}\u{E00C}\u{E044}\u{E02E}\u{E046}\u{E022}\u{E015}\u{E04A}")
-                                .font(.custom("AlcarinTengwar-Regular", size: 15))
-                                .foregroundColor(.weekyiiPrimaryLight)
+                    HStack(alignment: .center, spacing: 6) {
+                        WeekFeatureLabel(systemImage: "target", title: String(localized: "focus.title"))
+                            .layoutPriority(1)
+                        if todaySkin.isQuenya {
+                            Text("\u{E02E}\u{E046}\u{E022}\u{E046}\u{E010}")
+                                .font(.custom("AlcarinTengwar-Regular", size: 13))
+                                .foregroundColor(.weekyiiPrimaryLight.opacity(0.82))
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.5)
                                 .accessibilityHidden(true)
                         }
-                    } else {
-                        WeekFeatureLabel(systemImage: "target", title: String(localized: "focus.title"))
+                        Spacer(minLength: 4)
+                        FocusExecutionModeSwitch(
+                            mode: day.executionMode,
+                            hasVIPAccess: userSettings.hasVIPAccess,
+                            theme: userSettings.selectedTheme
+                        ) {
+                            toggleFocusExecutionMode(for: day, viewModel: viewModel)
+                        }
                     }
                     
                     HStack(alignment: .firstTextBaseline) {
@@ -821,129 +855,73 @@ struct TodayView: View {
                         }
                     }
                     
-                    HStack {
-                        if let startedAt = focusTask.startedAt {
-                            HStack(spacing: WeekSpacing.xs) {
-                                ThemedSymbol(systemName: "clock", size: 13)
-                                    .font(.caption)
-                                Text(formatTime(startedAt))
-                                    .font(.caption)
-                            }
-                            .foregroundColor(.weekyiiOnFeatureSecondary)
-                        }
-                        
-                        Spacer()
-                        
-                        Button {
-                            taskForPostpone = focusTask
-                        } label: {
-                            HStack(spacing: WeekSpacing.xs) {
-                                if !todaySkin.drawsMiddleEarthGlyphs {
-                                    ThemedSymbol(systemName: "calendar.badge.clock", size: 13)
-                                }
-                                Text("后移")
-                            }
-                            .font(.caption.weight(.semibold))
-                            .padding(.vertical, WeekSpacing.xs)
-                            .padding(.horizontal, WeekSpacing.sm)
-                        }
-                        .weekyiiFeatureAction()
-                        .buttonStyle(.plain)
-
-                        if day.executionMode == .flexible {
-                            Button {
-                                do {
-                                    try viewModel.exchangeFocusWithFirstDraft()
-                                } catch {
-                                    errorMessage = error.localizedDescription
-                                }
-                            } label: {
-                                HStack(spacing: WeekSpacing.xs) {
-                                    Image(systemName: "arrow.triangle.swap")
-                                    Text("交换")
-                                }
-                                .font(.caption.weight(.semibold))
-                                .padding(.vertical, WeekSpacing.xs)
-                                .padding(.horizontal, WeekSpacing.sm)
-                            }
-                            .weekyiiFeatureAction()
-                        .buttonStyle(.plain)
-                        .disabled(!day.isDraftZoneUnlocked || day.frozenTasks.isEmpty)
-                        .opacity(day.isDraftZoneUnlocked && !day.frozenTasks.isEmpty ? 1 : 0.45)
-                            .accessibilityIdentifier("focusExchangeButton")
-                        }
-
-                        Button {
-                            do {
-                                try viewModel.doneFocus()
-                            } catch {
-                                errorMessage = error.localizedDescription
-                            }
-                        } label: {
-                            HStack(spacing: WeekSpacing.xs) {
-                                if !todaySkin.drawsMiddleEarthGlyphs {
-                                    ThemedSymbol(systemName: "checkmark.circle.fill", size: 13)
-                                }
-                                Text(String(localized: "action.done_focus"))
-                            }
-                            .font(.caption.weight(.semibold))
-                            .padding(.vertical, WeekSpacing.xs)
-                            .padding(.horizontal, WeekSpacing.sm)
-                        }
-                        .weekyiiFeatureAction(isPrimary: true)
-                        .buttonStyle(.plain)
-                    }
+                    focusActionBar(day: day, focusTask: focusTask, viewModel: viewModel)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        
-        if day.executionMode == .flexible {
+
+        if day.executionMode == .flexible || !day.frozenTasks.isEmpty {
             WeekCard {
-                DraftEditorView(
-                    day: day,
-                    viewModel: viewModel,
-                    presentationMode: .flexibleExecution,
-                    onAddTask: {
-                        draftTaskEditorMode = .create(.flexibleExecution)
-                    },
-                    onEditTask: { task in
-                        draftTaskEditorMode = .edit(task, .flexibleExecution)
-                    },
-                    onPostponeTask: { task in
-                        taskForPostpone = task
-                    },
-                    onToggleLock: {
-                        do {
-                            try viewModel.setDraftZoneUnlocked(!day.isDraftZoneUnlocked)
-                        } catch {
-                            errorMessage = error.localizedDescription
+                ZStack(alignment: .topLeading) {
+                    if day.executionMode == .flexible {
+                        DraftEditorView(
+                            day: day,
+                            viewModel: viewModel,
+                            presentationMode: .flexibleExecution,
+                            onAddTask: {
+                                draftTaskEditorMode = .create(.flexibleExecution)
+                            },
+                            onEditTask: { task in
+                                draftTaskEditorMode = .edit(task, .flexibleExecution)
+                            },
+                            onPostponeTask: { task in
+                                taskForPostpone = task
+                            },
+                            onToggleLock: {
+                                do {
+                                    try viewModel.setDraftZoneUnlocked(!day.isDraftZoneUnlocked)
+                                } catch {
+                                    errorMessage = error.localizedDescription
+                                }
+                            }
+                        )
+                        .transition(
+                            .asymmetric(
+                                insertion: .opacity.combined(with: .offset(y: 6)),
+                                removal: .opacity.combined(with: .offset(y: -4))
+                            )
+                        )
+                    } else {
+                        VStack(alignment: .leading, spacing: WeekSpacing.md) {
+                            WeekSectionHeader(
+                                systemImage: "snowflake",
+                                title: String(localized: "frozen.title"),
+                                count: day.frozenTasks.count,
+                                tint: .weekyiiPrimary
+                            )
+
+                            FrozenZoneView(
+                                tasks: day.frozenTasks,
+                                showsProjectOrigin: true,
+                                showsHabitOrigin: true,
+                                onTapTask: { task in
+                                    selectedTaskForDetail = task
+                                },
+                                onPostponeTask: { task in
+                                    taskForPostpone = task
+                                }
+                            )
                         }
+                        .transition(
+                            .asymmetric(
+                                insertion: .opacity.combined(with: .offset(y: -6)),
+                                removal: .opacity.combined(with: .offset(y: 4))
+                            )
+                        )
                     }
-                )
-            }
-        } else if !day.frozenTasks.isEmpty {
-            WeekCard {
-                VStack(alignment: .leading, spacing: WeekSpacing.md) {
-                    WeekSectionHeader(
-                        systemImage: "snowflake",
-                        title: String(localized: "frozen.title"),
-                        count: day.frozenTasks.count,
-                        tint: .weekyiiPrimary
-                    )
-                    
-                    FrozenZoneView(
-                        tasks: day.frozenTasks,
-                        showsProjectOrigin: true,
-                        showsHabitOrigin: true,
-                        onTapTask: { task in
-                            selectedTaskForDetail = task
-                        },
-                        onPostponeTask: { task in
-                            taskForPostpone = task
-                        }
-                    )
                 }
+                .animation(.spring(response: 0.38, dampingFraction: 0.84), value: day.executionMode)
             }
         }
 
@@ -967,6 +945,173 @@ struct TodayView: View {
         
     }
     
+    @ViewBuilder
+    private func focusActionBar(day: DayModel, focusTask: TaskItem, viewModel: TodayViewModel) -> some View {
+        let isBracket = todaySkin.feature?.primaryAction.kind == .bracket
+        let horizontalPad: CGFloat = isBracket ? 6 : WeekSpacing.sm
+        let showsButtonIcons = !todaySkin.drawsMiddleEarthGlyphs && !isBracket
+
+        let buttons = HStack(spacing: isBracket ? 6 : WeekSpacing.sm) {
+            Button {
+                taskForPostpone = focusTask
+            } label: {
+                HStack(spacing: WeekSpacing.xs) {
+                    if showsButtonIcons {
+                        ThemedSymbol(systemName: "calendar.badge.clock", size: 13)
+                    }
+                    Text("后移")
+                }
+                .font(.caption.weight(.semibold))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(.vertical, WeekSpacing.xs)
+                .padding(.horizontal, horizontalPad)
+            }
+            .weekyiiFeatureAction()
+            .buttonStyle(.plain)
+
+            if day.executionMode == .flexible {
+                Button {
+                    do {
+                        try viewModel.exchangeFocusWithFirstDraft()
+                    } catch {
+                        errorMessage = error.localizedDescription
+                    }
+                } label: {
+                    HStack(spacing: WeekSpacing.xs) {
+                        if showsButtonIcons {
+                            Image(systemName: "arrow.triangle.swap")
+                        }
+                        Text("交换")
+                    }
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .padding(.vertical, WeekSpacing.xs)
+                    .padding(.horizontal, horizontalPad)
+                }
+                .weekyiiFeatureAction()
+                .buttonStyle(.plain)
+                .disabled(!day.isDraftZoneUnlocked || day.frozenTasks.isEmpty)
+                .opacity(day.isDraftZoneUnlocked && !day.frozenTasks.isEmpty ? 1 : 0.45)
+                .accessibilityIdentifier("focusExchangeButton")
+                .transition(
+                    .asymmetric(
+                        insertion: .scale(scale: 0.84, anchor: .trailing).combined(with: .opacity),
+                        removal: .scale(scale: 0.84, anchor: .trailing).combined(with: .opacity)
+                    )
+                )
+            }
+
+            Button {
+                do {
+                    try viewModel.doneFocus()
+                } catch {
+                    errorMessage = error.localizedDescription
+                }
+            } label: {
+                HStack(spacing: WeekSpacing.xs) {
+                    if showsButtonIcons {
+                        ThemedSymbol(systemName: "checkmark.circle.fill", size: 13)
+                    }
+                    Text(String(localized: "action.done_focus"))
+                }
+                .font(.caption.weight(.semibold))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(.vertical, WeekSpacing.xs)
+                .padding(.horizontal, horizontalPad)
+            }
+            .weekyiiFeatureAction(isPrimary: true)
+            .buttonStyle(.plain)
+        }
+
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: WeekSpacing.sm) {
+                focusStartedTimeView(startedAt: focusTask.startedAt)
+                Spacer(minLength: 4)
+                buttons
+            }
+            VStack(alignment: .leading, spacing: WeekSpacing.xs) {
+                focusStartedTimeView(startedAt: focusTask.startedAt)
+                HStack {
+                    Spacer(minLength: 0)
+                    buttons
+                }
+            }
+        }
+        .animation(.spring(response: 0.36, dampingFraction: 0.82), value: day.executionMode)
+    }
+
+    @ViewBuilder
+    private func focusStartedTimeView(startedAt: Date?) -> some View {
+        if let startedAt {
+            HStack(spacing: WeekSpacing.xs) {
+                ThemedSymbol(systemName: "clock", size: 13)
+                    .font(.caption)
+                Text(formatTime(startedAt))
+                    .font(.caption)
+            }
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+            .foregroundColor(.weekyiiOnFeatureSecondary)
+        }
+    }
+
+    private func toggleFocusExecutionMode(for day: DayModel, viewModel: TodayViewModel) {
+        let targetMode: ExecutionMode = day.executionMode == .flexible ? .strict : .flexible
+        if targetMode == .flexible, !userSettings.hasVIPAccess {
+            pendingFlexibleUpgradeAfterPaywall = true
+            paywallFeature = .flexibleMode
+            return
+        }
+        applyFocusExecutionMode(targetMode, for: day, viewModel: viewModel)
+    }
+
+    private func applyFocusExecutionMode(_ mode: ExecutionMode, for day: DayModel, viewModel: TodayViewModel) {
+        if let killDate = KillTimeDeadline.date(for: day.date, hour: day.killTimeHour, minute: day.killTimeMinute),
+           Date() >= killDate {
+            _ = AppHealthCoordinator(
+                modelContainer: modelContext.container,
+                timeProvider: TimeProvider(),
+                notificationService: .shared,
+                appState: appState,
+                userSettings: userSettings,
+                autoStartSettings: userSettings,
+                liveActivityService: TodayLiveActivityService.shared
+            ).reconcile(trigger: .minuteTick, force: true)
+            viewModel.refresh()
+            return
+        }
+
+        guard day.status == .empty || day.status == .draft || day.status == .execute else {
+            viewModel.refresh()
+            return
+        }
+        guard day.executionMode != mode else { return }
+
+        let previousDefaultModeRaw = userSettings.defaultExecutionModeRaw
+        let previousMode = day.executionMode
+        let previousDraftZoneUnlocked = day.isDraftZoneUnlocked
+
+        withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) {
+            userSettings.defaultExecutionModeRaw = mode.rawValue
+            day.executionMode = mode
+            day.isDraftZoneUnlocked = false
+        }
+
+        do {
+            try modelContext.save()
+        } catch {
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                day.executionMode = previousMode
+                day.isDraftZoneUnlocked = previousDraftZoneUnlocked
+                userSettings.defaultExecutionModeRaw = previousDefaultModeRaw
+            }
+            errorMessage = "执行模式未能保存：\(error.localizedDescription)"
+        }
+    }
+
     // MARK: - Completed State
     
     @ViewBuilder
@@ -1339,11 +1484,19 @@ struct TodayView: View {
         let killTimeMinute = day?.killTimeMinute ?? 0
         let killTimeText = String(format: "%02d:%02d", killTimeHour, killTimeMinute)
 
-        VStack(alignment: .leading, spacing: WeekSpacing.base) {
+        VStack(spacing: WeekSpacing.md) {
+            if userSettings.startRitualEnabled {
+                startFlowStepIndicator
+                    .animation(.spring(response: 0.35, dampingFraction: 0.85), value: startFlowCoordinator.step)
+                    .padding(.top, 2)
+                    .accessibilityHidden(true)
+            }
+
             if startFlowCoordinator.step == .warning {
                 StartFlowWarningStepView(
                     draftCount: draftCount,
                     killTimeText: killTimeText,
+                    showsRitualNext: userSettings.startRitualEnabled,
                     onCancel: {
                         startFlowStamp = nil
                         startFlowDetent = .fraction(0.5)
@@ -1363,13 +1516,18 @@ struct TodayView: View {
                             }
                             return
                         }
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         startFlowStamp = viewModel.pickStartRitualStamp()
-                        startFlowCoordinator.chooseDirectEnter()
-                        withAnimation(.easeInOut(duration: 0.24)) {
+                        withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) {
+                            startFlowCoordinator.chooseDirectEnter()
                             startFlowDetent = .fraction(0.62)
                         }
                     }
                 )
+                .transition(.asymmetric(
+                    insertion: .opacity,
+                    removal: .opacity.combined(with: .offset(x: -24))
+                ))
             } else {
                 StartFlowRitualStepView(
                     stamp: startFlowStamp,
@@ -1379,28 +1537,106 @@ struct TodayView: View {
                             startFlowStamp = nil
                             startFlowDetent = .fraction(0.5)
                             startFlowCoordinator.cancel()
+                            return true
                         } catch {
                             errorMessage = error.localizedDescription
+                            return false
                         }
                     }
                 )
+                .transition(.asymmetric(
+                    insertion: .opacity.combined(with: .offset(x: 24)),
+                    removal: .opacity
+                ))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .padding(.horizontal, WeekSpacing.base)
+        .padding(.horizontal, WeekSpacing.lg)
         .padding(.top, WeekSpacing.lg)
         .padding(.bottom, WeekSpacing.base)
-        .background(Color.backgroundPrimary)
+        .weekSceneBackground(.meridianDome)
+    }
+
+    @ViewBuilder
+    private var startFlowStepIndicator: some View {
+        let isStep2 = startFlowCoordinator.step == .ritual
+        switch userSettings.selectedTheme {
+        case .quenya:
+            let gold = Color.dynamic(lightHex: "#80602E", darkHex: "#DBB66D")
+            HStack(spacing: 8) {
+                Rectangle().fill(gold.opacity(0.85)).frame(width: 44, height: 1.5)
+                Rectangle().fill(gold).frame(width: 6, height: 6).rotationEffect(.degrees(45))
+                Rectangle().fill(isStep2 ? gold.opacity(0.85) : gold.opacity(0.24)).frame(width: 44, height: 1.5)
+            }
+        case .astrolabe:
+            let brass = Color.dynamic(lightHex: "#B57D28", darkHex: "#E5B968")
+            HStack(spacing: 8) {
+                Rectangle().fill(brass.opacity(0.85)).frame(width: 38, height: 1.2)
+                AstrolabeGlyphView(glyph: .northStar)
+                    .foregroundStyle(brass)
+                    .frame(width: 13, height: 13)
+                Rectangle().fill(isStep2 ? brass.opacity(0.85) : brass.opacity(0.24)).frame(width: 38, height: 1.2)
+            }
+        case .cat:
+            HStack(spacing: 8) {
+                Circle().fill(Color.weekyiiPrimary).frame(width: 7, height: 7)
+                CatGlyphView(glyph: .paw)
+                    .foregroundStyle(Color.weekyiiPrimary.opacity(isStep2 ? 0.95 : 0.45))
+                    .frame(width: 14, height: 14)
+                Circle().fill(isStep2 ? Color.weekyiiPrimary : Color.weekyiiPrimary.opacity(0.25)).frame(width: 7, height: 7)
+            }
+        case .brutal:
+            let ink = Color.dynamic(lightHex: "#111111", darkHex: "#F2F2F2")
+            HStack(spacing: 6) {
+                Rectangle().fill(ink).frame(width: 28, height: 6)
+                Rectangle()
+                    .fill(isStep2 ? Color(hex: "#FFD43B") : .clear)
+                    .frame(width: 28, height: 6)
+                    .overlay(Rectangle().strokeBorder(ink, lineWidth: 1.5))
+            }
+        case .neon:
+            HStack(spacing: 8) {
+                Capsule()
+                    .fill(Color(hex: "#FF4DA6"))
+                    .frame(width: 36, height: 3.5)
+                    .shadow(color: Color(hex: "#FF4DA6").opacity(0.75), radius: 4)
+                Capsule()
+                    .fill(isStep2 ? Color(hex: "#00F0FF") : Color(hex: "#00F0FF").opacity(0.22))
+                    .frame(width: 36, height: 3.5)
+                    .shadow(color: isStep2 ? Color(hex: "#00F0FF").opacity(0.75) : .clear, radius: 4)
+            }
+        case .paper:
+            let red = Color.dynamic(lightHex: "#B23A2E", darkHex: "#E0705F")
+            HStack(spacing: 8) {
+                Rectangle().fill(red.opacity(0.65)).frame(width: 32, height: 1)
+                Text("✦")
+                    .font(.system(size: 10))
+                    .foregroundStyle(red)
+                Rectangle().fill(isStep2 ? red.opacity(0.65) : red.opacity(0.20)).frame(width: 32, height: 1)
+            }
+        case .terminal:
+            let green = Color.dynamic(lightHex: "#1B7F3B", darkHex: "#33FF66")
+            Text(isStep2 ? "[ STEP 2 / 2 · SEAL ]" : "[ STEP 1 / 2 · INIT ]")
+                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                .foregroundStyle(green)
+        default:
+            HStack(spacing: 8) {
+                Capsule().fill(Color.weekyiiPrimary).frame(width: 36, height: 3.5)
+                Capsule().fill(isStep2 ? Color.weekyiiPrimary : Color.weekyiiPrimary.opacity(0.22)).frame(width: 36, height: 3.5)
+            }
+        }
     }
 
     @ViewBuilder
     private var todaySceneBackground: some View {
         ZStack {
             Color.backgroundPrimary
-            if userSettings.selectedTheme == .cat {
-                CatSunbeamBackground(animationsActive: animationsActive)
-                    .transition(.opacity)
-            }
+            ThemeSceneBackdropCanvas(
+                backdrop: userSettings.selectedTheme.skin.sceneBackdrop,
+                variant: .meridianDome,
+                animationsActive: animationsActive
+            )
+            .transition(.opacity)
         }
         .ignoresSafeArea()
     }
@@ -1504,100 +1740,452 @@ private struct TodayWeekSwitcher<TodayContent: View, WeekContent: View>: View {
 private struct StartFlowWarningStepView: View {
     let draftCount: Int
     let killTimeText: String
+    let showsRitualNext: Bool
     let onCancel: () -> Void
     let onContinue: () -> Void
 
+    @EnvironmentObject private var settings: UserSettings
+    @Environment(\.themeSkin) private var skin
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var theme: WeekTheme { settings.selectedTheme }
+
+    private var buttonRadius: CGFloat {
+        switch theme {
+        case .terminal: return 0
+        case .brutal: return 4
+        case .paper: return 3
+        case .quenya: return 12
+        case .astrolabe: return 14
+        default: return 99
+        }
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: WeekSpacing.base) {
-            HStack(alignment: .top, spacing: WeekSpacing.md) {
-                ZStack {
-                    Circle()
-                        .fill(Color.weekyiiPrimary.opacity(0.12))
-                        .frame(width: 42, height: 42)
-                    Image(systemName: "play.circle.fill")
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(Color.weekyiiGradient)
-                }
+        let isQuenya = theme == .quenya
+        let quenyaGold = Color.dynamic(lightHex: "#80602E", darkHex: "#DBB66D")
+        let quenyaEmber = Color.dynamic(lightHex: "#B54A1C", darkHex: "#E88B44")
 
-                VStack(alignment: .leading, spacing: WeekSpacing.xs) {
-                    Text("是否开始今日任务流？")
-                        .font(.title3.weight(.bold))
-                        .foregroundColor(.textPrimary)
+        VStack(spacing: WeekSpacing.base) {
+            step1Header(quenyaGold: quenyaGold, quenyaEmber: quenyaEmber)
+                .frame(maxWidth: .infinity)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("开始任务流头部信息")
+                .accessibilityIdentifier("startFlowSheetHeader")
 
-                    Text("进入后将按任务顺序推进，直到完成或截止。")
-                        .font(.bodyMedium)
-                        .foregroundColor(.textSecondary)
-                }
+            // Unified dual-column oath card
+            HStack(spacing: 0) {
+                oathMetricColumn(
+                    icon: "checklist",
+                    lotrGlyph: .quill,
+                    catGlyph: .paw,
+                    label: theme == .terminal ? "TASKS" : "草稿任务",
+                    value: theme == .terminal ? "\(draftCount)" : "\(draftCount) 项",
+                    valueColor: .textPrimary
+                )
+
+                oathCardDivider(quenyaGold: quenyaGold)
+
+                oathMetricColumn(
+                    icon: "clock.fill",
+                    lotrGlyph: .hourglass,
+                    catGlyph: .alarm,
+                    label: theme == .terminal ? "KILL_AT" : "截止时间",
+                    value: killTimeText,
+                    valueColor: .weekyiiPrimary
+                )
             }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("开始任务流头部信息")
-            .accessibilityIdentifier("startFlowSheetHeader")
+            .padding(.vertical, 16)
+            .frame(maxWidth: .infinity)
+            .modifier(StartFlowCardSurface(theme: theme, isHeroRitual: isQuenya || theme == .neon || theme == .brutal))
 
-            HStack(spacing: WeekSpacing.sm) {
-                summaryItem(icon: "checklist", title: "草稿任务", value: "\(draftCount) 项")
-                summaryItem(icon: "clock.fill", title: "截止时间", value: killTimeText)
-            }
+            // Restrained oath commitment notice
+            HStack(alignment: .center, spacing: 10) {
+                oathNoticeIcon(quenyaEmber: quenyaEmber)
 
-            HStack(alignment: .top, spacing: WeekSpacing.sm) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.bodyLarge)
-                    .foregroundColor(.accentOrange)
-
-                Text("同意后无法撤回，需要在截止时间前完成，未完成项将被过期遗忘。")
-                    .font(.bodyMedium)
-                    .foregroundColor(.textSecondary)
+                Text(theme == .terminal
+                     ? "WARN: irreversible after exec; unfinished items expire at kill_time."
+                     : "开启后不可撤回，截止时间未完成项将被过期遗忘。")
+                    .font(.system(size: 12, weight: .medium, design: theme == .terminal ? .monospaced : skin.typography.bodyDesign))
+                    .foregroundStyle(Color.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(WeekSpacing.md)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                RoundedRectangle(cornerRadius: WeekRadius.medium)
-                    .fill(Color.accentOrangeLight.opacity(0.14))
+                (isQuenya ? quenyaEmber : Color.weekyiiPrimary).opacity(colorScheme == .dark ? 0.14 : 0.08),
+                in: RoundedRectangle(cornerRadius: theme == .terminal ? 0 : (theme == .brutal ? 4 : 10), style: .continuous)
             )
-            .overlay(
-                RoundedRectangle(cornerRadius: WeekRadius.medium)
-                    .stroke(Color.accentOrange.opacity(0.25), lineWidth: 1)
-            )
+            .overlay {
+                if isQuenya {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(quenyaGold.opacity(0.28), lineWidth: 0.75)
+                } else if theme == .brutal {
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .strokeBorder(Color.dynamic(lightHex: "#111111", darkHex: "#F2F2F2"), lineWidth: 1.5)
+                } else if theme == .terminal {
+                    Rectangle().strokeBorder(Color.weekyiiPrimary.opacity(0.45), lineWidth: 1)
+                }
+            }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("开始任务流风险提示")
             .accessibilityIdentifier("startFlowWarningCard")
 
-            HStack(spacing: WeekSpacing.sm) {
-                WeekButton("我再想想", style: .outline, action: onCancel)
-                    .frame(maxWidth: .infinity)
-                    .accessibilityIdentifier("startFlowSecondaryButton")
+            Spacer(minLength: 0)
 
-                WeekButton("直接进入", style: .primary, action: onContinue)
-                    .frame(maxWidth: .infinity)
-                    .accessibilityIdentifier("startFlowPrimaryButton")
-            }
+            step1ActionButtons(quenyaGold: quenyaGold)
+                .padding(.bottom, 4)
         }
     }
 
-    private func summaryItem(icon: String, title: String, value: String) -> some View {
-        HStack(spacing: WeekSpacing.sm) {
-            Image(systemName: icon)
-                .font(.bodyMedium.weight(.semibold))
-                .foregroundStyle(Color.weekyiiGradient)
+    @ViewBuilder
+    private func step1Header(quenyaGold: Color, quenyaEmber: Color) -> some View {
+        VStack(spacing: 7) {
+            switch theme {
+            case .quenya:
+                ZStack {
+                    Circle()
+                        .strokeBorder(quenyaGold.opacity(0.32), lineWidth: 1)
+                        .frame(width: 54, height: 54)
+                    Circle()
+                        .fill(
+                            RadialGradient(
+                                colors: [quenyaEmber.opacity(0.20), quenyaGold.opacity(0.08), .clear],
+                                center: .center,
+                                startRadius: 4,
+                                endRadius: 27
+                            )
+                        )
+                        .frame(width: 54, height: 54)
+                    LotrGlyphView(glyph: .ring)
+                        .foregroundStyle(quenyaGold)
+                        .frame(width: 28, height: 28)
+                }
+                Text("\u{E02E}\u{E046}\u{E022}\u{E046}\u{E010} · SÍ")
+                    .font(.custom("AlcarinTengwar-Regular", size: 12))
+                    .foregroundStyle(quenyaGold.opacity(0.70))
+                Text("立下今日之誓")
+                    .font(.system(size: 21, weight: .bold, design: .serif))
+                    .foregroundStyle(Color.textPrimary)
 
-            VStack(alignment: .leading, spacing: WeekSpacing.xxs) {
-                Text(title)
-                    .font(.caption)
-                    .foregroundColor(.textSecondary)
-                Text(value)
-                    .font(.bodyLarge.weight(.semibold))
-                    .foregroundColor(.textPrimary)
+            case .astrolabe:
+                let brass = Color.dynamic(lightHex: "#B57D28", darkHex: "#E5B968")
+                ZStack {
+                    Circle()
+                        .strokeBorder(brass.opacity(0.45), lineWidth: 1)
+                        .frame(width: 54, height: 54)
+                    Circle()
+                        .fill(Color.weekyiiPrimary.opacity(colorScheme == .dark ? 0.18 : 0.10))
+                        .frame(width: 46, height: 46)
+                    AstrolabeGlyphView(glyph: .armillary)
+                        .foregroundStyle(Color.weekyiiPrimary)
+                        .frame(width: 27, height: 27)
+                }
+                Text("CELESTIAL · MERIDIAN")
+                    .font(.system(size: 10, weight: .semibold))
+                    .tracking(1.6)
+                    .foregroundStyle(brass)
+                Text("校准今日星轨")
+                    .font(.system(size: 21, weight: .semibold, design: .serif))
+                    .foregroundStyle(Color.textPrimary)
+
+            case .cat:
+                ZStack {
+                    Circle()
+                        .fill(Color.weekyiiPrimary.opacity(colorScheme == .dark ? 0.22 : 0.14))
+                        .frame(width: 52, height: 52)
+                    CatGlyphView(glyph: .face)
+                        .foregroundStyle(Color.weekyiiPrimary)
+                        .frame(width: 28, height: 28)
+                }
+                Text("准备开工啦")
+                    .font(.system(size: 21, weight: .bold, design: .rounded))
+                    .foregroundStyle(Color.textPrimary)
+
+            case .brutal:
+                Text("LOCK IN // TODAY")
+                    .font(.system(size: 11, weight: .black))
+                    .foregroundStyle(Color.dynamic(lightHex: "#FFD43B", darkHex: "#111111"))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(Color.dynamic(lightHex: "#111111", darkHex: "#FFD43B"))
+                Text("开启今日任务流")
+                    .font(.system(size: 23, weight: .black))
+                    .foregroundStyle(Color.textPrimary)
+
+            case .neon:
+                ZStack {
+                    Circle()
+                        .strokeBorder(
+                            LinearGradient(colors: [Color(hex: "#FF4DA6"), Color(hex: "#00F0FF")], startPoint: .topLeading, endPoint: .bottomTrailing),
+                            lineWidth: 1.5
+                        )
+                        .frame(width: 50, height: 50)
+                        .shadow(color: Color(hex: "#00F0FF").opacity(0.45), radius: 8)
+                    Image(systemName: "bolt.fill")
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundStyle(Color(hex: "#00F0FF"))
+                }
+                Text("SYSTEM // LAUNCH SEQUENCE")
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .tracking(1.4)
+                    .foregroundStyle(Color(hex: "#FF85C2"))
+                Text("开启今日任务流")
+                    .font(.system(size: 21, weight: .bold))
+                    .foregroundStyle(Color.textPrimary)
+
+            case .paper:
+                let red = Color.dynamic(lightHex: "#B23A2E", darkHex: "#E0705F")
+                ZStack {
+                    Circle()
+                        .strokeBorder(red.opacity(0.65), lineWidth: 1.2)
+                        .frame(width: 46, height: 46)
+                    Image(systemName: "seal")
+                        .font(.system(size: 20, weight: .regular))
+                        .foregroundStyle(red)
+                }
+                Text("今日手账启封")
+                    .font(.system(size: 21, weight: .semibold, design: .serif))
+                    .foregroundStyle(Color.textPrimary)
+
+            case .terminal:
+                HStack(spacing: 6) {
+                    Text("> weekyii today start")
+                        .font(.system(size: 16, weight: .bold, design: .monospaced))
+                        .foregroundStyle(Color.weekyiiPrimary)
+                    Rectangle()
+                        .fill(Color.weekyiiPrimary)
+                        .frame(width: 8, height: 16)
+                }
+                .padding(.top, 4)
+
+            default:
+                ZStack {
+                    Circle()
+                        .fill(Color.weekyiiPrimary.opacity(colorScheme == .dark ? 0.20 : 0.12))
+                        .frame(width: 48, height: 48)
+                    Image(systemName: "seal.fill")
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(Color.weekyiiPrimary)
+                }
+                Text("开启今日任务流")
+                    .font(.system(size: 21, weight: .bold, design: skin.typography.titleDesign))
+                    .foregroundStyle(Color.textPrimary)
             }
+
+            Text(theme == .terminal ? "// tasks execute sequentially until done or kill_time" : "按序专注推进，直至完成或抵达截止时间。")
+                .font(.system(size: theme == .terminal ? 12 : 14, weight: .regular, design: theme == .terminal ? .monospaced : skin.typography.bodyDesign))
+                .foregroundStyle(Color.textSecondary)
+                .multilineTextAlignment(.center)
         }
-        .padding(WeekSpacing.md)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.backgroundSecondary, in: RoundedRectangle(cornerRadius: WeekRadius.medium))
+    }
+
+    @ViewBuilder
+    private func oathCardDivider(quenyaGold: Color) -> some View {
+        switch theme {
+        case .quenya:
+            VStack(spacing: 4) {
+                Rectangle().fill(quenyaGold.opacity(0.32)).frame(width: 0.75, height: 18)
+                Rectangle().fill(quenyaGold.opacity(0.75)).frame(width: 5, height: 5).rotationEffect(.degrees(45))
+                Rectangle().fill(quenyaGold.opacity(0.32)).frame(width: 0.75, height: 18)
+            }
+        case .astrolabe:
+            let brass = Color.dynamic(lightHex: "#B57D28", darkHex: "#E5B968")
+            VStack(spacing: 4) {
+                Rectangle().fill(brass.opacity(0.32)).frame(width: 0.8, height: 16)
+                AstrolabeGlyphView(glyph: .northStar)
+                    .foregroundStyle(brass.opacity(0.85))
+                    .frame(width: 9, height: 9)
+                Rectangle().fill(brass.opacity(0.32)).frame(width: 0.8, height: 16)
+            }
+        case .cat:
+            VStack(spacing: 4) {
+                ForEach(0..<5, id: \.self) { _ in
+                    Circle().fill(Color.weekyiiPrimary.opacity(0.32)).frame(width: 3, height: 3)
+                }
+            }
+        case .brutal:
+            Rectangle().fill(Color.dynamic(lightHex: "#111111", darkHex: "#F2F2F2")).frame(width: 2, height: 44)
+        case .neon:
+            Rectangle()
+                .fill(LinearGradient(colors: [Color(hex: "#FF4DA6"), Color(hex: "#00F0FF")], startPoint: .top, endPoint: .bottom))
+                .frame(width: 1, height: 42)
+        default:
+            Rectangle()
+                .fill(Color.weekyiiPrimary.opacity(colorScheme == .dark ? 0.24 : 0.16))
+                .frame(width: 1, height: 42)
+        }
+    }
+
+    @ViewBuilder
+    private func oathNoticeIcon(quenyaEmber: Color) -> some View {
+        switch theme {
+        case .quenya:
+            LotrGlyphView(glyph: .beacon).foregroundStyle(quenyaEmber).frame(width: 17, height: 17)
+        case .astrolabe:
+            AstrolabeGlyphView(glyph: .sundial).foregroundStyle(Color.weekyiiPrimary).frame(width: 16, height: 16)
+        case .cat:
+            CatGlyphView(glyph: .bell).foregroundStyle(Color.weekyiiPrimary).frame(width: 16, height: 16)
+        case .terminal:
+            Text("[!]")
+                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                .foregroundStyle(Color.weekyiiPrimary)
+        default:
+            Image(systemName: "lock.fill")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Color.weekyiiPrimary.opacity(0.85))
+        }
+    }
+
+    private func step1ActionButtons(quenyaGold: Color) -> some View {
+        let isQuenya = theme == .quenya
+        let isBrutal = theme == .brutal
+        let isTerminal = theme == .terminal
+        let cancelTitle = isTerminal ? "[ CANCEL ]" : "我再想想"
+        let nextTitle: String = {
+            if !showsRitualNext { return isTerminal ? "[ START ]" : "开启今日" }
+            switch theme {
+            case .quenya: return "步入誓约"
+            case .astrolabe: return "校准星轨"
+            case .cat: return "准备出发"
+            case .brutal: return "NEXT"
+            case .neon: return "INITIALIZE"
+            case .paper: return "启封继续"
+            case .terminal: return "[ NEXT -> ]"
+            default: return "继续"
+            }
+        }()
+
+        return HStack(spacing: WeekSpacing.md) {
+            Button(action: onCancel) {
+                Text(cancelTitle)
+                    .font(.system(size: 15, weight: isBrutal ? .black : .semibold, design: isTerminal ? .monospaced : (isQuenya || theme == .paper ? .serif : skin.typography.bodyDesign)))
+                    .foregroundStyle(Color.textPrimary)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 50)
+                    .background(
+                        Color.backgroundSecondary,
+                        in: RoundedRectangle(cornerRadius: buttonRadius, style: .continuous)
+                    )
+                    .overlay {
+                        RoundedRectangle(cornerRadius: buttonRadius, style: .continuous)
+                            .strokeBorder(
+                                isBrutal
+                                    ? Color.dynamic(lightHex: "#111111", darkHex: "#F2F2F2")
+                                    : (isQuenya ? quenyaGold.opacity(0.55) : Color.weekyiiPrimary.opacity(0.35)),
+                                lineWidth: isBrutal ? 2 : 1.1
+                            )
+                    }
+            }
+            .buttonStyle(ScaleButtonStyle())
+            .accessibilityIdentifier("startFlowSecondaryButton")
+
+            Button(action: onContinue) {
+                HStack(spacing: 6) {
+                    Text(nextTitle)
+                    if showsRitualNext && !isTerminal {
+                        Image(systemName: "arrow.right")
+                            .font(.system(size: 13, weight: .bold))
+                    }
+                }
+                .font(.system(size: 15, weight: isBrutal ? .black : .semibold, design: isTerminal ? .monospaced : (isQuenya || theme == .paper ? .serif : skin.typography.bodyDesign)))
+                .foregroundStyle(
+                    isQuenya
+                        ? Color(hex: "#F8EEDB")
+                        : (isBrutal ? Color(hex: "#FFD43B") : Color.weekyiiOnPrimary)
+                )
+                .frame(maxWidth: .infinity)
+                .frame(height: 50)
+                .background {
+                    let btnShape = RoundedRectangle(cornerRadius: buttonRadius, style: .continuous)
+                    if isQuenya {
+                        btnShape.fill(LinearGradient(colors: [Color(hex: "#493D2B"), Color(hex: "#2E2319")], startPoint: .top, endPoint: .bottom))
+                    } else if isBrutal {
+                        btnShape.fill(Color(hex: "#111111"))
+                    } else {
+                        btnShape.fill(Color.weekyiiGradient)
+                    }
+                }
+                .overlay {
+                    if isBrutal {
+                        RoundedRectangle(cornerRadius: buttonRadius, style: .continuous)
+                            .strokeBorder(Color.dynamic(lightHex: "#111111", darkHex: "#F2F2F2"), lineWidth: 2)
+                    } else if isQuenya {
+                        RoundedRectangle(cornerRadius: buttonRadius, style: .continuous)
+                            .strokeBorder(quenyaGold.opacity(0.85), lineWidth: 1.2)
+                    }
+                }
+                .shadow(
+                    color: isBrutal ? Color.dynamic(lightHex: "#111111", darkHex: "#2B50FF") : Color.weekyiiPrimary.opacity(0.28),
+                    radius: isBrutal ? 0 : 10,
+                    x: isBrutal ? 3 : 0,
+                    y: isBrutal ? 3 : 4
+                )
+            }
+            .buttonStyle(ScaleButtonStyle())
+            .accessibilityIdentifier("startFlowPrimaryButton")
+        }
+    }
+
+    private func oathMetricColumn(
+        icon: String,
+        lotrGlyph: LotrGlyph,
+        catGlyph: CatGlyph,
+        label: String,
+        value: String,
+        valueColor: Color
+    ) -> some View {
+        let isQuenya = theme == .quenya
+        return VStack(spacing: 6) {
+            HStack(spacing: 5) {
+                if isQuenya {
+                    LotrGlyphView(glyph: lotrGlyph)
+                        .foregroundStyle(Color.weekyiiPrimary)
+                        .frame(width: 14, height: 14)
+                } else if theme == .cat {
+                    CatGlyphView(glyph: catGlyph)
+                        .foregroundStyle(Color.weekyiiPrimary)
+                        .frame(width: 14, height: 14)
+                } else if theme == .astrolabe {
+                    AstrolabeGlyphView(glyph: lotrGlyph == .hourglass ? .sundial : .northStar)
+                        .foregroundStyle(Color.weekyiiPrimary)
+                        .frame(width: 14, height: 14)
+                } else if theme != .terminal {
+                    Image(systemName: icon)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Color.weekyiiPrimary.opacity(0.85))
+                }
+                Text(label)
+                    .font(.system(size: 12, weight: .medium, design: theme == .terminal ? .monospaced : skin.typography.bodyDesign))
+                    .foregroundStyle(Color.textSecondary)
+            }
+            Text(value)
+                .font(
+                    isQuenya
+                        ? .custom("Cinzel", size: 22).weight(.bold)
+                        : (theme == .terminal
+                            ? .system(size: 22, weight: .bold, design: .monospaced)
+                            : .system(size: 24, weight: theme == .brutal ? .black : .bold, design: skin.typography.bodyDesign))
+                )
+                .foregroundStyle(valueColor)
+                .monospacedDigit()
+        }
+        .frame(maxWidth: .infinity)
     }
 }
 
 private struct StartFlowRitualStepView: View {
     let stamp: MindStampItem?
-    let onConfirm: () -> Void
+    let onConfirm: () -> Bool
+
+    @EnvironmentObject private var settings: UserSettings
+    @Environment(\.themeSkin) private var skin
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var cardRevealed = false
+
+    private var theme: WeekTheme { settings.selectedTheme }
 
     private var quoteText: String? {
         guard let stamp else { return nil }
@@ -1605,98 +2193,689 @@ private struct StartFlowRitualStepView: View {
         return trimmed.isEmpty ? nil : trimmed
     }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: WeekSpacing.base) {
-                    VStack(alignment: .leading, spacing: WeekSpacing.xs) {
-                        Text("阶段 2/2 · 呆胶布")
-                            .font(.caption.weight(.semibold))
-                            .foregroundColor(.textSecondary)
-                        Text("把注意力收束到唯一入口，然后开始今天。")
-                            .font(.bodyMedium)
-                            .foregroundColor(.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+    private var contentText: String {
+        if let quoteText {
+            return quoteText
+        }
+        return "给自己一个清晰而坚定的开始。"
+    }
 
+    var body: some View {
+        VStack(spacing: WeekSpacing.md) {
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: WeekSpacing.md) {
+                    // Centered Ceremonial Mind Stamp Oath Card
                     VStack(alignment: .leading, spacing: WeekSpacing.md) {
-                        Label("今日呆胶布", systemImage: "bandage.fill")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Color.weekyiiPrimary)
+                        ritualCardHeader
 
                         if let blob = stamp?.imageBlob, let uiImage = UIImage(data: blob) {
                             Image(uiImage: uiImage)
                                 .resizable()
                                 .scaledToFill()
                                 .frame(maxWidth: .infinity)
-                                .frame(height: 112)
-                                .clipShape(RoundedRectangle(cornerRadius: WeekRadius.medium, style: .continuous))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: WeekRadius.medium, style: .continuous)
-                                        .stroke(Color.backgroundTertiary, lineWidth: 1)
-                                )
+                                .frame(height: 128)
+                                .clipShape(RoundedRectangle(cornerRadius: theme == .terminal ? 0 : max(WeekRadius.small, 10), style: .continuous))
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: theme == .terminal ? 0 : max(WeekRadius.small, 10), style: .continuous)
+                                        .strokeBorder(Color.weekyiiPrimary.opacity(0.22), lineWidth: 1)
+                                }
                         }
 
-                        ZStack(alignment: .topLeading) {
-                            Text("“")
-                                .font(.system(size: 38, weight: .bold, design: .serif))
-                                .foregroundStyle(Color.weekyiiPrimary.opacity(0.20))
-                                .offset(x: -2, y: -8)
+                        VStack(alignment: .leading, spacing: 10) {
+                            if theme != .terminal && theme != .brutal && theme != .neon {
+                                Image(systemName: "quote.opening")
+                                    .font(.system(size: 24, weight: .semibold))
+                                    .foregroundStyle(Color.weekyiiPrimary.opacity(0.38))
+                                    .accessibilityHidden(true)
+                            }
 
                             Text(contentText)
-                                .font(.bodyLarge.weight(.medium))
-                                .foregroundColor(quoteText == nil ? .textSecondary : .textPrimary)
+                                .font(ritualQuoteFont)
+                                .foregroundStyle(quoteText == nil ? Color.textSecondary : Color.textPrimary)
                                 .multilineTextAlignment(.leading)
-                                .lineSpacing(4)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .lineSpacing(6)
                                 .fixedSize(horizontal: false, vertical: true)
-                                .padding(.leading, WeekSpacing.lg)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .padding(WeekSpacing.md)
-                        .frame(maxWidth: .infinity, minHeight: 92, alignment: .topLeading)
-                        .background(
-                            Color.weekyiiPrimary.opacity(0.07),
-                            in: RoundedRectangle(cornerRadius: WeekRadius.medium, style: .continuous)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: WeekRadius.medium, style: .continuous)
-                                .stroke(Color.weekyiiPrimary.opacity(0.18), lineWidth: 1)
-                        )
+                        .padding(.vertical, 6)
                         .accessibilityIdentifier("startFlowRitualText")
+
+                        HStack {
+                            Spacer()
+                            Text("把注意力收束到唯一入口")
+                                .font(.caption2.weight(.medium))
+                                .foregroundStyle(Color.textTertiary)
+                                .tracking(theme == .quenya || theme == .neon ? 1.0 : 0.3)
+                        }
                     }
-                    .padding(WeekSpacing.md)
+                    .padding(.leading, theme == .paper ? WeekSpacing.lg + 8 : WeekSpacing.lg)
+                    .padding(.trailing, WeekSpacing.lg)
+                    .padding(.vertical, WeekSpacing.lg)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(
-                        Color.backgroundSecondary,
-                        in: RoundedRectangle(cornerRadius: WeekRadius.medium, style: .continuous)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: WeekRadius.medium, style: .continuous)
-                            .stroke(Color.weekyiiPrimary.opacity(0.12), lineWidth: 1)
-                    )
+                    .modifier(StartFlowCardSurface(theme: theme, isHeroRitual: true))
+                    .scaleEffect(cardRevealed ? 1.0 : 0.94)
+                    .opacity(cardRevealed ? 1.0 : 0.0)
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel("呆胶布内容：\(contentText)")
                     .accessibilityIdentifier("startFlowRitualCard")
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.bottom, WeekSpacing.base)
+                .padding(.vertical, 4)
             }
-            .scrollIndicators(.hidden)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            WeekButton("确认开始", style: .primary, action: onConfirm)
-                .frame(maxWidth: .infinity)
+            HoldToStartButton(theme: theme, onCompleted: onConfirm)
                 .accessibilityIdentifier("startFlowPrimaryButton")
-                .padding(.top, WeekSpacing.xs)
-                .padding(.bottom, WeekSpacing.sm)
+                .padding(.bottom, 4)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear {
+            if reduceMotion {
+                cardRevealed = true
+            } else {
+                withAnimation(.spring(response: 0.50, dampingFraction: 0.80)) {
+                    cardRevealed = true
+                }
+            }
+        }
     }
 
-    private var contentText: String {
-        if let quoteText {
-            return quoteText
+    private var ritualQuoteFont: Font {
+        switch theme {
+        case .terminal:
+            return .system(size: 18, weight: .medium, design: .monospaced)
+        case .brutal:
+            return .system(size: 21, weight: .black, design: .default)
+        case .cat:
+            return .system(size: 20, weight: .semibold, design: .rounded)
+        case .quenya, .paper, .astrolabe:
+            return .system(size: 21, weight: .medium, design: .serif)
+        default:
+            return .system(size: 20, weight: .semibold, design: skin.typography.titleDesign)
         }
-        return "给自己一个清晰而坚定的开始。"
+    }
+
+    @ViewBuilder
+    private var ritualCardHeader: some View {
+        switch theme {
+        case .quenya:
+            HStack {
+                Label("今日呆胶布", systemImage: "bandage.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color.weekyiiPrimary)
+                Spacer()
+                Text("\u{E02E}\u{E046}\u{E022}\u{E046}\u{E010}")
+                    .font(.custom("AlcarinTengwar-Regular", size: 13))
+                    .foregroundStyle(Color.weekyiiPrimary.opacity(0.55))
+            }
+        case .astrolabe:
+            HStack(spacing: 6) {
+                AstrolabeGlyphView(glyph: .northStar)
+                    .foregroundStyle(Color.weekyiiPrimary)
+                    .frame(width: 14, height: 14)
+                Text("今日呆胶布")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color.weekyiiPrimary)
+                Spacer()
+                Text("MERIDIAN")
+                    .font(.system(size: 9, weight: .semibold))
+                    .tracking(1.4)
+                    .foregroundStyle(Color.accentOrange.opacity(0.80))
+            }
+        case .cat:
+            HStack(spacing: 6) {
+                CatGlyphView(glyph: .paw)
+                    .foregroundStyle(Color.weekyiiPrimary)
+                    .frame(width: 15, height: 15)
+                Text("今日呆胶布")
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .foregroundStyle(Color.weekyiiPrimary)
+                Spacer()
+            }
+        case .brutal:
+            HStack {
+                Text("OATH // TODAY")
+                    .font(.system(size: 11, weight: .black))
+                    .foregroundStyle(Color.dynamic(lightHex: "#FFD43B", darkHex: "#111111"))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Color.dynamic(lightHex: "#111111", darkHex: "#FFD43B"))
+                Spacer()
+            }
+        case .neon:
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(Color(hex: "#FF4DA6"))
+                    .frame(width: 6, height: 6)
+                    .shadow(color: Color(hex: "#FF4DA6"), radius: 4)
+                Text("LAUNCH_RITUAL // READY")
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .tracking(1.2)
+                    .foregroundStyle(Color.weekyiiPrimary)
+                Spacer()
+            }
+        case .terminal:
+            HStack(spacing: 6) {
+                Text("> weekyii today start --seal")
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(Color.weekyiiPrimary)
+                Rectangle()
+                    .fill(Color.weekyiiPrimary)
+                    .frame(width: 6, height: 11)
+                Spacer()
+            }
+        default:
+            HStack(spacing: 6) {
+                Image(systemName: "bandage.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                Text("今日呆胶布")
+                    .font(.caption.weight(.semibold))
+                Spacer()
+            }
+            .foregroundStyle(Color.weekyiiPrimary)
+        }
+    }
+}
+
+/// Ceremonial Hold-to-Start button: smoothly charges over 0.75s with progressive
+/// tactile haptics (soft -> light -> medium -> heavy -> success) and dual-layer
+/// high-contrast masked typography across all 15 themes.
+private struct HoldToStartButton: View {
+    let theme: WeekTheme
+    let onCompleted: () -> Bool
+
+    @Environment(\.themeSkin) private var skin
+    @Environment(\.colorScheme) private var colorScheme
+
+    @State private var isPressing = false
+    @State private var progress: CGFloat = 0
+    @State private var didComplete = false
+    @State private var lastHapticStage: Int = 0
+    @State private var chargeTask: Task<Void, Never>?
+    @State private var completionTask: Task<Void, Never>?
+
+    private let holdDuration: TimeInterval = 0.75
+
+    private var cornerRadius: CGFloat {
+        switch theme {
+        case .terminal: return 0
+        case .brutal: return 4
+        case .paper: return 3
+        case .quenya: return 12
+        case .astrolabe: return 14
+        default: return 99
+        }
+    }
+
+    private var labelText: String {
+        switch theme {
+        case .quenya:
+            if didComplete { return "誓约已成" }
+            if isPressing { return "戒焰凝聚中…" }
+            return "长按铸就今日"
+        case .astrolabe:
+            if didComplete { return "已入今日轨道" }
+            if isPressing { return "浑仪校准中…" }
+            return "长按校准星轨"
+        case .cat:
+            if didComplete { return "开工大吉！" }
+            if isPressing { return "猫爪盖章中…" }
+            return "长按盖下猫爪印"
+        case .brutal:
+            if didComplete { return "LOCKED IN!" }
+            if isPressing { return "LOCKING..." }
+            return "HOLD TO LOCK IN"
+        case .neon:
+            if didComplete { return "ONLINE" }
+            if isPressing { return "SYNCHRONIZING..." }
+            return "长按充能启动"
+        case .paper:
+            if didComplete { return "今日已启封" }
+            if isPressing { return "印泥浸润中…" }
+            return "长按钤印启封"
+        case .terminal:
+            let blocks = Int((progress * 8).rounded())
+            let bar = String(repeating: "█", count: min(8, max(0, blocks)))
+                + String(repeating: "░", count: max(0, 8 - min(8, max(0, blocks))))
+            if didComplete { return "[ STARTED ]" }
+            if isPressing { return "[\(bar)]" }
+            return "[ HOLD TO EXEC ]"
+        default:
+            if didComplete { return "今日已开启" }
+            if isPressing { return "蓄力开启中…" }
+            return "长按开启今日"
+        }
+    }
+
+    private var chargeGradient: LinearGradient {
+        switch theme {
+        case .quenya:
+            return LinearGradient(
+                colors: [Color(hex: "#B54516"), Color(hex: "#DE862F"), Color(hex: "#F2CC74")],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+        case .astrolabe:
+            return LinearGradient(
+                colors: [Color(hex: "#163161"), Color(hex: "#285399"), Color(hex: "#B57D28")],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+        case .neon:
+            return LinearGradient(
+                colors: [Color(hex: "#FF4DA6"), Color(hex: "#00F0FF")],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+        case .brutal:
+            return LinearGradient(
+                colors: [Color(hex: "#FFD43B"), Color(hex: "#FFD43B")],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+        default:
+            return Color.weekyiiGradient
+        }
+    }
+
+    private var idleLabelColor: Color {
+        switch theme {
+        case .quenya: return Color(hex: "#E9CA8D")
+        case .brutal: return Color.dynamic(lightHex: "#111111", darkHex: "#F2F2F2")
+        case .neon: return Color(hex: "#7DF5FF")
+        default: return Color.weekyiiPrimary
+        }
+    }
+
+    private var chargedLabelColor: Color {
+        switch theme {
+        case .quenya: return Color(hex: "#24160A")
+        case .astrolabe: return Color(hex: "#FFFFFF")
+        case .brutal: return Color(hex: "#111111")
+        case .neon: return Color(hex: "#04121A")
+        default: return Color.weekyiiOnPrimary
+        }
+    }
+
+    private var helperHintText: String {
+        if didComplete { return "祝你今天专注顺遂" }
+        switch theme {
+        case .quenya: return "长按铸戒，点亮今日誓约"
+        case .astrolabe: return "长按转动浑仪，锁定今日航向"
+        case .cat: return "按住盖上橘猫印章，开始今天"
+        case .brutal: return "PRESS & HOLD TO COMMIT"
+        case .neon: return "按住完成神经同步启动"
+        case .paper: return "长按落印，启封今日书页"
+        case .terminal: return "// hold 0.75s to commit today's queue"
+        default: return "按住不放，完成今日启动仪式"
+        }
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let isQuenya = theme == .quenya
+        let quenyaGold = Color.dynamic(lightHex: "#A78346", darkHex: "#DBB66D")
+
+        VStack(spacing: 8) {
+            GeometryReader { proxy in
+                let width = proxy.size.width
+                let fillWidth = width * min(max(progress, 0), 1)
+
+                ZStack {
+                    // Base idle track
+                    if isQuenya {
+                        shape.fill(
+                            LinearGradient(
+                                colors: [Color(hex: "#3A2D21"), Color(hex: "#251B13")],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                    } else if theme == .neon {
+                        shape.fill(Color(hex: "#0E1426"))
+                    } else if theme == .brutal {
+                        shape.fill(Color.backgroundSecondary)
+                    } else {
+                        shape
+                            .fill(Color.weekyiiPrimary.opacity(colorScheme == .dark ? 0.18 : 0.12))
+                    }
+
+                    // Advancing luminous charge fill
+                    HStack(spacing: 0) {
+                        Rectangle()
+                            .fill(chargeGradient)
+                            .frame(width: fillWidth)
+                        Spacer(minLength: 0)
+                    }
+                    .clipShape(shape)
+
+                    // Quenya fiery Tengwar Ring-inscription illuminates as the fire charges!
+                    if isQuenya {
+                        Text("\u{E02E}\u{E046}\u{E022}\u{E046}\u{E010} \u{E024}\u{E02C}\u{E044}\u{E022}\u{E040} \u{E022}\u{E02C}\u{E04C}\u{E011}\u{E046}\u{E010}\u{E051} \u{E02E}\u{E04A}\u{E011}\u{E046}\u{E00C}\u{E044}")
+                            .font(.custom("AlcarinTengwar-Regular", size: 17))
+                            .foregroundStyle(Color(hex: "#FFE7A8").opacity(0.16 + 0.34 * Double(progress)))
+                            .lineLimit(1)
+                            .mask(alignment: .leading) {
+                                Rectangle().frame(width: max(fillWidth, width * 0.25))
+                            }
+                            .allowsHitTesting(false)
+                    }
+
+                    // Idle-layer label (visible on unfilled portion)
+                    buttonLabel(foreground: idleLabelColor)
+
+                    // Charged-layer label (high-contrast text revealed strictly over the filled portion)
+                    buttonLabel(foreground: chargedLabelColor)
+                        .mask(alignment: .leading) {
+                            Rectangle()
+                                .frame(width: fillWidth)
+                        }
+                }
+                .clipShape(shape)
+                .overlay {
+                    shape.strokeBorder(
+                        theme == .brutal
+                            ? Color.dynamic(lightHex: "#111111", darkHex: "#F2F2F2")
+                            : (isQuenya
+                                ? (isPressing ? Color(hex: "#F5C45E") : quenyaGold.opacity(0.85))
+                                : (theme == .neon
+                                    ? Color(hex: "#00F0FF").opacity(isPressing ? 1.0 : 0.70)
+                                    : Color.weekyiiPrimary.opacity(isPressing ? 0.90 : 0.45))),
+                        lineWidth: theme == .brutal ? 2.5 : 1.5
+                    )
+                }
+                .shadow(
+                    color: theme == .brutal
+                        ? Color.dynamic(lightHex: "#111111", darkHex: "#2B50FF")
+                        : (isQuenya
+                            ? Color(hex: "#E87A24").opacity(isPressing ? 0.55 : 0.16)
+                            : (theme == .neon
+                                ? Color(hex: "#00F0FF").opacity(isPressing ? 0.58 : 0.24)
+                                : Color.weekyiiPrimary.opacity(isPressing ? 0.38 : 0.12))),
+                    radius: theme == .brutal ? 0 : (isPressing ? 18 : 8),
+                    x: theme == .brutal ? (isPressing ? 2 : 4) : 0,
+                    y: theme == .brutal ? (isPressing ? 2 : 4) : (isPressing ? 6 : 3)
+                )
+            }
+            .frame(height: 56)
+            .scaleEffect(didComplete ? 1.03 : (isPressing ? 0.975 : 1.0))
+            .animation(.spring(response: 0.25, dampingFraction: 0.72), value: isPressing)
+            .animation(.spring(response: 0.28, dampingFraction: 0.65), value: didComplete)
+            .contentShape(shape)
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { _ in
+                        guard !didComplete, !isPressing else { return }
+                        beginCharge()
+                    }
+                    .onEnded { _ in
+                        guard !didComplete else { return }
+                        cancelCharge()
+                    }
+            )
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("长按开启今日")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction {
+                triggerImmediateCompletion()
+            }
+
+            Text(helperHintText)
+                .font(.system(size: 11, weight: .regular, design: theme == .terminal ? .monospaced : skin.typography.bodyDesign))
+                .foregroundStyle(Color.textTertiary)
+                .animation(.easeInOut(duration: 0.2), value: didComplete)
+        }
+        .onDisappear {
+            chargeTask?.cancel()
+            chargeTask = nil
+            completionTask?.cancel()
+            completionTask = nil
+        }
+    }
+
+    private func buttonLabel(foreground: Color) -> some View {
+        HStack(spacing: 8) {
+            if theme == .quenya && !didComplete {
+                LotrGlyphView(glyph: .ring)
+                    .foregroundStyle(foreground)
+                    .frame(width: 20, height: 20)
+            } else if theme == .cat && !didComplete {
+                CatGlyphView(glyph: .paw)
+                    .foregroundStyle(foreground)
+                    .frame(width: 19, height: 19)
+            } else if theme == .astrolabe && !didComplete {
+                AstrolabeGlyphView(glyph: .sunDisc)
+                    .foregroundStyle(foreground)
+                    .frame(width: 19, height: 19)
+            } else if theme != .terminal {
+                Image(systemName: didComplete ? "checkmark.circle.fill" : (isPressing ? "flame.fill" : "hand.tap.fill"))
+                    .font(.system(size: 16, weight: .bold))
+            }
+            Text(labelText)
+                .font(.system(size: 16, weight: theme == .brutal ? .black : .bold, design: theme == .terminal ? .monospaced : (theme == .quenya || theme == .paper ? .serif : skin.typography.bodyDesign)))
+        }
+        .foregroundStyle(foreground)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func beginCharge() {
+        isPressing = true
+        lastHapticStage = 0
+        UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+
+        chargeTask?.cancel()
+        let startTime = Date()
+        chargeTask = Task { @MainActor in
+            while !Task.isCancelled {
+                let elapsed = Date().timeIntervalSince(startTime)
+                let nextProgress = min(CGFloat(elapsed / holdDuration), 1.0)
+                progress = nextProgress
+
+                let stage = Int(nextProgress * 4) // 1 at 25%, 2 at 50%, 3 at 75%
+                if stage > lastHapticStage && stage < 4 {
+                    lastHapticStage = stage
+                    switch stage {
+                    case 1: UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    case 2: UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    case 3: UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+                    default: break
+                    }
+                }
+
+                if nextProgress >= 1.0 {
+                    finishCharge()
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(16))
+            }
+        }
+    }
+
+    private func cancelCharge() {
+        chargeTask?.cancel()
+        chargeTask = nil
+        isPressing = false
+        lastHapticStage = 0
+        UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+        withAnimation(.spring(response: 0.30, dampingFraction: 0.80)) {
+            progress = 0
+        }
+    }
+
+    private func finishCharge() {
+        chargeTask?.cancel()
+        chargeTask = nil
+        completionTask?.cancel()
+        didComplete = true
+        isPressing = false
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        completionTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(180))
+            guard !Task.isCancelled else { return }
+            let succeeded = onCompleted()
+            if !succeeded {
+                didComplete = false
+                withAnimation(.spring(response: 0.30, dampingFraction: 0.80)) {
+                    progress = 0
+                }
+            }
+        }
+    }
+
+    private func triggerImmediateCompletion() {
+        guard !didComplete else { return }
+        progress = 1.0
+        finishCharge()
+    }
+}
+
+/// Theme-aware surface used by both steps of the Start Flow so every free and
+/// VIP theme keeps its own unmistakable material language.
+private struct StartFlowCardSurface: ViewModifier {
+    let theme: WeekTheme
+    var isHeroRitual: Bool = false
+
+    @Environment(\.themeSkin) private var skin
+    @Environment(\.colorScheme) private var colorScheme
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        switch theme {
+        case .quenya:
+            let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+            let gold = Color.dynamic(lightHex: "#A78346", darkHex: "#DBB66D")
+            content
+                .background {
+                    ZStack {
+                        shape.fill(Color.dynamic(lightHex: "#F7F1E5", darkHex: "#29201A"))
+                        if isHeroRitual {
+                            Image("QuenyaWhiteTree")
+                                .renderingMode(.template)
+                                .resizable()
+                                .scaledToFit()
+                                .foregroundStyle(colorScheme == .dark ? Color.white : gold)
+                                .opacity(0.065)
+                                .frame(width: 90, height: 108)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                                .padding(14)
+                        }
+                    }
+                }
+                .clipShape(shape)
+                .overlay { shape.strokeBorder(gold.opacity(0.68), lineWidth: 1.2) }
+                .overlay {
+                    if isHeroRitual {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(gold.opacity(0.30), lineWidth: 0.6)
+                            .padding(5)
+                            .allowsHitTesting(false)
+                    }
+                }
+        case .brutal:
+            let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
+            let ink = Color.dynamic(lightHex: "#111111", darkHex: "#F2F2F2")
+            let hardShadow = Color.dynamic(lightHex: "#111111", darkHex: "#2B50FF")
+            content
+                .background(Color.backgroundSecondary, in: shape)
+                .clipShape(shape)
+                .overlay { shape.strokeBorder(ink, lineWidth: 2.5) }
+                .shadow(color: hardShadow, radius: 0, x: 4, y: 4)
+        case .neon:
+            let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+            let cyan = Color(hex: "#00F0FF")
+            let magenta = Color(hex: "#FF4DA6")
+            content
+                .background(Color.dynamic(lightHex: "#F4FBFD", darkHex: "#0E1426"), in: shape)
+                .overlay {
+                    if isHeroRitual {
+                        CornerBracketsShape(inset: 9, arm: 12, radius: 3)
+                            .stroke(cyan.opacity(0.5), lineWidth: 1.2)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .clipShape(shape)
+                .overlay {
+                    shape.strokeBorder(
+                        LinearGradient(colors: [magenta, cyan], startPoint: .topLeading, endPoint: .bottomTrailing),
+                        lineWidth: 1.5
+                    )
+                }
+                .shadow(color: cyan.opacity(colorScheme == .dark ? 0.24 : 0.12), radius: 12)
+        case .paper:
+            let shape = RoundedRectangle(cornerRadius: 2, style: .continuous)
+            let rule = Color.dynamic(lightHex: "#D6C9B4", darkHex: "#4A453D")
+            let red = Color.dynamic(lightHex: "#B23A2E", darkHex: "#E0705F")
+            content
+                .background {
+                    ZStack(alignment: .leading) {
+                        shape.fill(Color.backgroundSecondary)
+                        if isHeroRitual {
+                            Rectangle()
+                                .fill(red.opacity(0.55))
+                                .frame(width: 1.2)
+                                .padding(.leading, 16)
+                        }
+                    }
+                }
+                .clipShape(shape)
+                .overlay { shape.strokeBorder(rule, lineWidth: 0.75) }
+        case .terminal:
+            let green = Color.dynamic(lightHex: "#1B7F3B", darkHex: "#33FF66")
+            content
+                .background(Color.dynamic(lightHex: "#F2F5F2", darkHex: "#05100A"))
+                .overlay { Rectangle().strokeBorder(green.opacity(0.8), lineWidth: 1.2) }
+        case .astrolabe:
+            let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+            let border = Color.dynamic(lightHex: "#C5CFE0", darkHex: "#2C3E63")
+            let brass = Color.dynamic(lightHex: "#B57D28", darkHex: "#E5B968")
+            content
+                .background {
+                    ZStack(alignment: .bottomTrailing) {
+                        shape.fill(Color.dynamic(lightHex: "#FAFCFF", darkHex: "#111A2E"))
+                        if isHeroRitual {
+                            AstrolabeDegreeWatermark(color: brass.opacity(colorScheme == .dark ? 0.16 : 0.14))
+                                .frame(width: 108, height: 108)
+                                .offset(x: 18, y: 18)
+                        }
+                    }
+                }
+                .clipShape(shape)
+                .overlay { shape.strokeBorder(isHeroRitual ? brass.opacity(0.55) : border, lineWidth: 1.1) }
+                .overlay {
+                    if isHeroRitual {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(brass.opacity(0.24), lineWidth: 0.65)
+                            .padding(5)
+                            .allowsHitTesting(false)
+                    }
+                }
+        default:
+            if let card = skin.card {
+                content.themedSurface(card, tint: isHeroRitual && card.tintsWithAccent ? .weekyiiPrimary : nil, tintOpacity: 0.08)
+            } else {
+                let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+                content
+                    .background(Color.backgroundSecondary, in: shape)
+                    .overlay {
+                        if isHeroRitual {
+                            shape.fill(
+                                LinearGradient(
+                                    colors: [Color.weekyiiPrimary.opacity(colorScheme == .dark ? 0.14 : 0.08), .clear],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                        }
+                    }
+                    .clipShape(shape)
+                    .overlay {
+                        shape.strokeBorder(
+                            Color.weekyiiPrimary.opacity(colorScheme == .dark ? 0.24 : 0.16),
+                            lineWidth: 0.85
+                        )
+                    }
+                    .weekSoftShadow(color: Color.black.opacity(colorScheme == .dark ? 0.22 : 0.05), radius: 12, y: 4)
+            }
+        }
     }
 }
 /// 高级 Segmented Control 样式的切换器
@@ -1709,16 +2888,32 @@ private struct SectionToggleView: View {
 
     /// 魔戒 and 指环王 draw a flat book surface: no gloss, no inner shadow.
     private var isLotr: Bool { skin.drawsMiddleEarthGlyphs }
+    private var isAngularSkin: Bool { (skin.card?.cornerRadius ?? 12) <= 6 }
+    private var hardShadow: ThemeShadowSkin? {
+        guard let shadow = skin.card?.shadow, shadow.radius == 0 else { return nil }
+        return shadow
+    }
+    private var trackRadius: CGFloat {
+        if isAngularSkin, let card = skin.card { return card.cornerRadius }
+        return height / 2
+    }
+    private var indicatorRadius: CGFloat {
+        if isAngularSkin, let card = skin.card { return max(0, card.cornerRadius - 1) }
+        return (height - 6) / 2
+    }
     private var trackShape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: height / 2, style: .continuous)
+        RoundedRectangle(cornerRadius: trackRadius, style: .continuous)
     }
     private var indicatorShape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: (height - 6) / 2, style: .continuous)
+        RoundedRectangle(cornerRadius: indicatorRadius, style: .continuous)
     }
 
     private var indicatorColors: [Color] {
         if let gilded = skin.gildedFill {
             return [gilded.top.color, gilded.bottom.color]
+        }
+        if isAngularSkin {
+            return [Color.weekyiiPrimary, Color.weekyiiPrimary]
         }
         return isLotr
             ? [Color.weekyiiPrimaryLight, Color.weekyiiPrimary]
@@ -1733,6 +2928,9 @@ private struct SectionToggleView: View {
     /// Gilt hairline inside the selected leather, or the classic soft rim.
     private var indicatorRim: Color {
         if let gilded = skin.gildedFill { return gilded.hairline.color }
+        if isAngularSkin {
+            return hardShadow != nil ? (skin.card?.border.color ?? Color.clear) : Color.clear
+        }
         return isLotr ? Color.clear : Color.white.opacity(0.2)
     }
     
@@ -1781,7 +2979,7 @@ private struct SectionToggleView: View {
                 let halfWidth = geo.size.width / 2
                 let indicatorX = progress * halfWidth
                 
-                // 滑动的高亮胶囊 - 带渐变
+                // 滑动的高亮块 - 带渐变（方角皮肤平铺主色）
                 indicatorShape
                     .fill(
                         LinearGradient(
@@ -1792,12 +2990,12 @@ private struct SectionToggleView: View {
                     )
                     .frame(width: halfWidth - 4, height: height - 6)
                     .offset(x: indicatorX + 2, y: 3)
-                    // 顶部高光（魔戒是平的金箔，不加高光）
+                    // 顶部高光（魔戒与方角皮肤不加高光）
                     .overlay(
                         indicatorShape
                             .fill(
                                 LinearGradient(
-                                    colors: isLotr ? [Color.clear] : [
+                                    colors: (isLotr || isAngularSkin) ? [Color.clear] : [
                                         Color.white.opacity(0.4),
                                         Color.white.opacity(0.1),
                                         Color.clear
@@ -1812,7 +3010,10 @@ private struct SectionToggleView: View {
                     // 边框
                     .overlay(
                         indicatorShape
-                            .strokeBorder(indicatorRim, lineWidth: skin.gildedFill != nil ? 1 : (isLotr ? 0 : 0.5))
+                            .strokeBorder(
+                                indicatorRim,
+                                lineWidth: skin.gildedFill != nil ? 1 : (hardShadow != nil ? 1.5 : (isLotr || isAngularSkin ? 0 : 0.5))
+                            )
                             .frame(width: halfWidth - 4, height: height - 6)
                             .offset(x: indicatorX + 2, y: 3)
                     )
@@ -1822,36 +3023,49 @@ private struct SectionToggleView: View {
             }
         )
         .background(
-            // 底层背景胶囊 - 带内阴影效果
+            // 底层背景轨道
             trackShape
-                .fill(isLotr ? Color.backgroundTertiary : Color.backgroundSecondary.opacity(0.8))
+                .fill(isLotr ? Color.backgroundTertiary : (isAngularSkin ? Color.backgroundSecondary : Color.backgroundSecondary.opacity(0.8)))
                 .overlay(
-                    trackShape
-                        .strokeBorder(
-                            LinearGradient(
-                                colors: isLotr
-                                    ? [Color.clear, Color.clear]
-                                    : [
-                                        Color.white.opacity(0.3),
-                                        Color.white.opacity(0.1),
-                                        Color.black.opacity(0.05)
-                                    ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            ),
-                            lineWidth: 1
-                        )
+                    Group {
+                        if isAngularSkin, let card = skin.card {
+                            trackShape.strokeBorder(card.border.color, lineWidth: min(card.borderWidth, 2))
+                        } else {
+                            trackShape
+                                .strokeBorder(
+                                    LinearGradient(
+                                        colors: isLotr
+                                            ? [Color.clear, Color.clear]
+                                            : [
+                                                Color.white.opacity(0.3),
+                                                Color.white.opacity(0.1),
+                                                Color.black.opacity(0.05)
+                                            ],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    ),
+                                    lineWidth: 1
+                                )
+                        }
+                    }
                 )
-                // 内阴影模拟
+                // 内阴影模拟（方角与魔戒跳过）
                 .overlay(
                     trackShape
-                        .stroke(Color.black.opacity(isLotr ? 0 : 0.08), lineWidth: 2)
+                        .stroke(Color.black.opacity((isLotr || isAngularSkin) ? 0 : 0.08), lineWidth: 2)
                         .blur(radius: 2)
                         .mask(trackShape.fill(Color.black))
                         .offset(y: 1)
                 )
         )
         .clipShape(trackShape)
+        .background {
+            if let hardShadow {
+                trackShape
+                    .fill(hardShadow.color.color)
+                    .offset(x: min(hardShadow.x, 3), y: min(hardShadow.y, 3))
+            }
+        }
         .frame(height: height)
         .animation(.spring(response: 0.3, dampingFraction: 0.7), value: progress)
     }
@@ -2209,7 +3423,7 @@ private struct HabitTaskDetailSheet: View {
                         .weekPadding(WeekSpacing.base)
                 }
             }
-            .background(Color.backgroundPrimary)
+            .weekSceneBackground(.meridianDome)
             .navigationTitle(String(localized: "task.detail.title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -2707,5 +3921,632 @@ private struct HabitHeroTarget: View {
             Circle().fill(tint).frame(width: 12, height: 12)
         }
         .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Focus Execution Mode Quick Switch
+
+private struct FocusModeSwitchButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.94 : 1.0)
+            .animation(.spring(response: 0.22, dampingFraction: 0.72), value: configuration.isPressed)
+    }
+}
+
+/// One-click Strict ↔ Flexible execution mode toggle embedded in the Today Focus Zone header.
+/// Each theme (Classic + all 7 VIP skins) renders a signature physical or digital switch craft.
+private struct FocusExecutionModeSwitch: View {
+    let mode: ExecutionMode
+    let hasVIPAccess: Bool
+    let theme: WeekTheme
+    let onToggle: () -> Void
+
+    @Environment(\.themeSkin) private var skin
+    @Environment(\.colorScheme) private var colorScheme
+    @Namespace private var sliderNamespace
+
+    private var isFlexible: Bool { mode == .flexible }
+    private var strictTitle: String { String(localized: "execution.mode.strict.short", defaultValue: "严格") }
+    private var flexibleTitle: String { String(localized: "execution.mode.flexible.short", defaultValue: "灵动") }
+
+    var body: some View {
+        Button(action: onToggle) {
+            switchContent
+                .animation(.spring(response: 0.36, dampingFraction: 0.78), value: isFlexible)
+        }
+        .buttonStyle(FocusModeSwitchButtonStyle())
+        .fixedSize()
+        .accessibilityIdentifier("focusExecutionModeSwitch")
+        .accessibilityLabel(String(localized: "execution.mode.switch.label", defaultValue: "切换执行模式"))
+        .accessibilityValue(mode.displayName)
+        .accessibilityHint(
+            hasVIPAccess
+                ? "点按在严格模式与灵动模式之间一键切换"
+                : "点按查看或试用灵动模式 VIP 服务"
+        )
+    }
+
+    @ViewBuilder
+    private var switchContent: some View {
+        if skin.isQuenya {
+            quenyaCartoucheSwitch
+        } else if skin.glyphs == .astrolabe {
+            astrolabeVernierSwitch
+        } else if skin.glyphs == .cat {
+            catCushionSwitch
+        } else {
+            switch theme {
+            case .brutal:
+                brutalRockerSwitch
+            case .neon:
+                neonLaserSwitch
+            case .paper:
+                paperStampSwitch
+            case .terminal:
+                terminalConsoleSwitch
+            default:
+                classicGlassSwitch
+            }
+        }
+    }
+
+    // MARK: 1. Classic Themes (Frosted Glass Dual-Capsule)
+
+    private var classicGlassSwitch: some View {
+        HStack(spacing: 2) {
+            classicSegment(
+                title: strictTitle,
+                icon: "lock.fill",
+                isActive: !isFlexible,
+                showsVIPBadge: false
+            )
+            classicSegment(
+                title: flexibleTitle,
+                icon: "sparkles",
+                isActive: isFlexible,
+                showsVIPBadge: !hasVIPAccess
+            )
+        }
+        .padding(2.5)
+        .background(
+            Capsule(style: .continuous)
+                .fill(Color.black.opacity(0.20))
+        )
+        .overlay(
+            Capsule(style: .continuous)
+                .strokeBorder(Color.white.opacity(0.32), lineWidth: 0.85)
+        )
+    }
+
+    private func classicSegment(title: String, icon: String, isActive: Bool, showsVIPBadge: Bool) -> some View {
+        HStack(spacing: 3.5) {
+            Image(systemName: icon)
+                .font(.system(size: 10, weight: .bold))
+            Text(title)
+                .font(.system(size: 11, weight: isActive ? .bold : .semibold))
+            if showsVIPBadge {
+                Image(systemName: "crown.fill")
+                    .font(.system(size: 8.5, weight: .bold))
+                    .foregroundColor(isActive ? Color(hex: "#D98200") : Color(hex: "#FFD86B"))
+            }
+        }
+        .foregroundColor(isActive ? Color.weekyiiPrimary : Color.white.opacity(0.88))
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background {
+            if isActive {
+                Capsule(style: .continuous)
+                    .fill(Color.white)
+                    .shadow(color: Color.black.opacity(0.16), radius: 3, x: 0, y: 1)
+                    .matchedGeometryEffect(id: "modeThumb", in: sliderNamespace)
+            }
+        }
+    }
+
+    // MARK: 2. Quenya (Elven Gilded Cartouche & Filigree Talisman)
+
+    private var quenyaCartoucheSwitch: some View {
+        let goldTop = Color(hex: "#F2D594")
+        let goldMid = Color(hex: "#D6AD60")
+        let goldDeep = Color(hex: "#8F6A28")
+        let recess = Color(hex: "#0F1D16")
+        let activeInk = Color(hex: "#19130C")
+        let idleInk = Color(hex: "#EAD8B1")
+        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+
+        return HStack(spacing: 2) {
+            quenyaSegment(
+                title: strictTitle,
+                glyph: .caradhras,
+                isActive: !isFlexible,
+                goldTop: goldTop,
+                goldMid: goldMid,
+                activeInk: activeInk,
+                idleInk: idleInk,
+                showsVIPBadge: false
+            )
+            // Tiny Eärendil four-point diamond divider
+            Text("✦")
+                .font(.system(size: 8))
+                .foregroundColor(goldMid.opacity(0.65))
+            quenyaSegment(
+                title: flexibleTitle,
+                glyph: .brooch,
+                isActive: isFlexible,
+                goldTop: goldTop,
+                goldMid: goldMid,
+                activeInk: activeInk,
+                idleInk: idleInk,
+                showsVIPBadge: !hasVIPAccess
+            )
+        }
+        .padding(2.5)
+        .background(shape.fill(recess.opacity(0.88)))
+        .overlay(
+            shape.strokeBorder(
+                LinearGradient(
+                    colors: [goldTop.opacity(0.85), goldMid.opacity(0.65), goldDeep.opacity(0.85)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                lineWidth: 1.1
+            )
+        )
+    }
+
+    private func quenyaSegment(
+        title: String,
+        glyph: LotrGlyph,
+        isActive: Bool,
+        goldTop: Color,
+        goldMid: Color,
+        activeInk: Color,
+        idleInk: Color,
+        showsVIPBadge: Bool
+    ) -> some View {
+        let segShape = RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+        return HStack(spacing: 3.5) {
+            LotrGlyphView(glyph: glyph)
+                .frame(width: 11, height: 11)
+            Text(title)
+                .font(.system(size: 11, weight: isActive ? .bold : .medium, design: .serif))
+            if showsVIPBadge {
+                Image(systemName: "crown.fill")
+                    .font(.system(size: 8, weight: .bold))
+            }
+        }
+        .foregroundColor(isActive ? activeInk : idleInk.opacity(0.88))
+        .padding(.horizontal, 7.5)
+        .padding(.vertical, 3.5)
+        .background {
+            if isActive {
+                segShape
+                    .fill(
+                        LinearGradient(
+                            colors: [goldTop, goldMid],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .overlay(
+                        segShape.strokeBorder(Color.white.opacity(0.35), lineWidth: 0.5)
+                    )
+                    .matchedGeometryEffect(id: "modeThumb", in: sliderNamespace)
+            }
+        }
+    }
+
+    // MARK: 3. Astrolabe (Brass Alidade Vernier Dial Switch)
+
+    private var astrolabeVernierSwitch: some View {
+        let brassLight = Color(hex: "#F4D590")
+        let brass = Color(hex: "#E5B968")
+        let brassDark = Color(hex: "#9E7024")
+        let midnight = Color(hex: "#0A1326")
+        let starlight = Color(hex: "#DCE7FA")
+
+        return HStack(spacing: 2) {
+            astrolabeSegment(
+                title: strictTitle,
+                glyph: .sundial,
+                isActive: !isFlexible,
+                brassLight: brassLight,
+                brass: brass,
+                midnight: midnight,
+                starlight: starlight,
+                showsVIPBadge: false
+            )
+            Circle()
+                .fill(brass.opacity(0.55))
+                .frame(width: 3, height: 3)
+            astrolabeSegment(
+                title: flexibleTitle,
+                glyph: .comet,
+                isActive: isFlexible,
+                brassLight: brassLight,
+                brass: brass,
+                midnight: midnight,
+                starlight: starlight,
+                showsVIPBadge: !hasVIPAccess
+            )
+        }
+        .padding(2.5)
+        .background(
+            Capsule(style: .continuous)
+                .fill(midnight.opacity(0.88))
+        )
+        .overlay(
+            Capsule(style: .continuous)
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [brassLight.opacity(0.9), brass.opacity(0.6), brassDark.opacity(0.9)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1.1
+                )
+        )
+    }
+
+    private func astrolabeSegment(
+        title: String,
+        glyph: AstrolabeGlyph,
+        isActive: Bool,
+        brassLight: Color,
+        brass: Color,
+        midnight: Color,
+        starlight: Color,
+        showsVIPBadge: Bool
+    ) -> some View {
+        HStack(spacing: 3.5) {
+            AstrolabeGlyphView(glyph: glyph)
+                .frame(width: 11, height: 11)
+            Text(title)
+                .font(.system(size: 11, weight: isActive ? .bold : .medium, design: .serif))
+            if showsVIPBadge {
+                Image(systemName: "crown.fill")
+                    .font(.system(size: 8, weight: .bold))
+            }
+        }
+        .foregroundColor(isActive ? midnight : starlight.opacity(0.88))
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3.5)
+        .background {
+            if isActive {
+                Capsule(style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [brassLight, brass],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .overlay(
+                        Capsule(style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.42), lineWidth: 0.5)
+                    )
+                    .matchedGeometryEffect(id: "modeThumb", in: sliderNamespace)
+            }
+        }
+    }
+
+    // MARK: 4. Cat (Plump Marshmallow Paw-Cushion Pill Switch)
+
+    private var catCushionSwitch: some View {
+        let gingerDeep = Color(hex: "#8F3D14")
+        let gingerInk = Color(hex: "#C55D27")
+        let cream = Color(hex: "#FFFDF9")
+        let softApricot = Color(hex: "#FFEAD9")
+
+        return HStack(spacing: 2) {
+            catSegment(
+                title: strictTitle,
+                glyph: .curl,
+                isActive: !isFlexible,
+                gingerInk: gingerInk,
+                cream: cream,
+                softApricot: softApricot,
+                showsVIPBadge: false
+            )
+            catSegment(
+                title: flexibleTitle,
+                glyph: .paw,
+                isActive: isFlexible,
+                gingerInk: gingerInk,
+                cream: cream,
+                softApricot: softApricot,
+                showsVIPBadge: !hasVIPAccess
+            )
+        }
+        .padding(3)
+        .background(
+            Capsule(style: .continuous)
+                .fill(gingerDeep.opacity(0.32))
+        )
+        .overlay(
+            Capsule(style: .continuous)
+                .strokeBorder(cream.opacity(0.42), lineWidth: 1.0)
+        )
+    }
+
+    private func catSegment(
+        title: String,
+        glyph: CatGlyph,
+        isActive: Bool,
+        gingerInk: Color,
+        cream: Color,
+        softApricot: Color,
+        showsVIPBadge: Bool
+    ) -> some View {
+        HStack(spacing: 3.5) {
+            CatGlyphView(glyph: glyph)
+                .frame(width: 11.5, height: 11.5)
+            Text(title)
+                .font(.system(size: 11, weight: .bold, design: .rounded))
+            if showsVIPBadge {
+                Image(systemName: "crown.fill")
+                    .font(.system(size: 8.5, weight: .bold))
+            }
+        }
+        .foregroundColor(isActive ? gingerInk : cream.opacity(0.92))
+        .padding(.horizontal, 8.5)
+        .padding(.vertical, 4)
+        .background {
+            if isActive {
+                Capsule(style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [cream, softApricot],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .shadow(color: Color.black.opacity(0.14), radius: 2.5, x: 0, y: 1.5)
+                    .matchedGeometryEffect(id: "modeThumb", in: sliderNamespace)
+            }
+        }
+    }
+
+    // MARK: 5. Brutal (Neo-Brutalist Bauhaus Hard-Edge Rocker Switch)
+
+    private var brutalRockerSwitch: some View {
+        let black = Color(hex: "#111111")
+        let yellow = Color(hex: "#FFD43B")
+        let cobalt = Color(hex: "#2B50FF")
+        let white = Color(hex: "#FFFFFF")
+        let rect = RoundedRectangle(cornerRadius: 2)
+
+        return HStack(spacing: 0) {
+            // Strict segment
+            HStack(spacing: 3) {
+                Image(systemName: "lock.fill")
+                    .font(.system(size: 9.5, weight: .black))
+                Text(strictTitle)
+                    .font(.system(size: 11, weight: .black))
+            }
+            .foregroundColor(!isFlexible ? yellow : black)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4.5)
+            .background {
+                if !isFlexible {
+                    Rectangle().fill(black)
+                        .matchedGeometryEffect(id: "modeThumb", in: sliderNamespace)
+                }
+            }
+
+            Rectangle()
+                .fill(black)
+                .frame(width: 2, height: 22)
+                .zIndex(1)
+
+            // Flexible segment
+            HStack(spacing: 3) {
+                Image(systemName: "bolt.fill")
+                    .font(.system(size: 9.5, weight: .black))
+                Text(flexibleTitle)
+                    .font(.system(size: 11, weight: .black))
+                if !hasVIPAccess {
+                    Image(systemName: "crown.fill")
+                        .font(.system(size: 8.5, weight: .black))
+                }
+            }
+            .foregroundColor(isFlexible ? white : black)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4.5)
+            .background {
+                if isFlexible {
+                    Rectangle().fill(cobalt)
+                        .matchedGeometryEffect(id: "modeThumb", in: sliderNamespace)
+                }
+            }
+        }
+        .background(white)
+        .clipShape(rect)
+        .overlay(rect.strokeBorder(black, lineWidth: 2))
+        .background(
+            rect.fill(black).offset(x: 2.5, y: 2.5)
+        )
+    }
+
+    // MARK: 6. Neon (Cyberpunk Dual-Laser Capsule Switch)
+
+    private var neonLaserSwitch: some View {
+        let cyan = Color(hex: "#00F0FF")
+        let magenta = Color(hex: "#FF4DA6")
+        let voidBg = Color(hex: "#070B16")
+        let darkInk = Color(hex: "#04121A")
+
+        return HStack(spacing: 2) {
+            // Strict segment (Cyan Laser)
+            HStack(spacing: 3.5) {
+                Image(systemName: "shield.lefthalf.filled")
+                    .font(.system(size: 9.5, weight: .bold))
+                Text(strictTitle)
+                    .font(.system(size: 11, weight: .bold))
+            }
+            .foregroundColor(!isFlexible ? darkInk : cyan.opacity(0.88))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background {
+                if !isFlexible {
+                    Capsule(style: .continuous)
+                        .fill(cyan)
+                        .shadow(color: cyan.opacity(0.55), radius: 6, x: 0, y: 0)
+                        .matchedGeometryEffect(id: "modeThumb", in: sliderNamespace)
+                }
+            }
+
+            // Flexible segment (Magenta Laser)
+            HStack(spacing: 3.5) {
+                Image(systemName: "bolt.horizontal.fill")
+                    .font(.system(size: 9.5, weight: .bold))
+                Text(flexibleTitle)
+                    .font(.system(size: 11, weight: .bold))
+                if !hasVIPAccess {
+                    Image(systemName: "crown.fill")
+                        .font(.system(size: 8.5, weight: .bold))
+                }
+            }
+            .foregroundColor(isFlexible ? Color.white : magenta.opacity(0.92))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background {
+                if isFlexible {
+                    Capsule(style: .continuous)
+                        .fill(magenta)
+                        .shadow(color: magenta.opacity(0.65), radius: 7, x: 0, y: 0)
+                        .matchedGeometryEffect(id: "modeThumb", in: sliderNamespace)
+                }
+            }
+        }
+        .padding(2.5)
+        .background(
+            Capsule(style: .continuous)
+                .fill(voidBg.opacity(0.92))
+        )
+        .overlay(
+            Capsule(style: .continuous)
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [cyan, magenta],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    ),
+                    lineWidth: 1.2
+                )
+        )
+    }
+
+    // MARK: 7. Paper (Letterpress Hankō Stamp & Editorial Ticket Switch)
+
+    private var paperStampSwitch: some View {
+        let isDark = colorScheme == .dark
+        let vermilion = isDark ? Color(hex: "#E0705F") : Color(hex: "#B23A2E")
+        let charcoal = isDark ? Color(hex: "#F0EADF") : Color(hex: "#2C2A26")
+        let paperBg = isDark ? Color(hex: "#1B1917") : Color(hex: "#FBF6EC")
+        let rule = isDark ? Color(hex: "#4A453D") : Color(hex: "#D6C9B4")
+        let activeText = isDark ? Color(hex: "#1B1917") : Color(hex: "#FFFDF8")
+        let shape = RoundedRectangle(cornerRadius: 2)
+
+        return HStack(spacing: 0) {
+            HStack(spacing: 3) {
+                Image(systemName: "seal.fill")
+                    .font(.system(size: 8.5))
+                Text(strictTitle)
+                    .font(.system(size: 11, weight: !isFlexible ? .bold : .regular, design: .serif))
+            }
+            .foregroundColor(!isFlexible ? activeText : charcoal.opacity(0.75))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background {
+                if !isFlexible {
+                    Rectangle().fill(charcoal)
+                        .matchedGeometryEffect(id: "modeThumb", in: sliderNamespace)
+                }
+            }
+
+            Rectangle()
+                .fill(rule)
+                .frame(width: 1, height: 18)
+                .zIndex(1)
+
+            HStack(spacing: 3) {
+                Image(systemName: "scribble.variable")
+                    .font(.system(size: 9))
+                Text(flexibleTitle)
+                    .font(.system(size: 11, weight: isFlexible ? .bold : .regular, design: .serif))
+                if !hasVIPAccess {
+                    Image(systemName: "crown.fill")
+                        .font(.system(size: 8))
+                }
+            }
+            .foregroundColor(isFlexible ? Color(hex: "#FFFDF8") : vermilion)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background {
+                if isFlexible {
+                    Rectangle().fill(vermilion)
+                        .matchedGeometryEffect(id: "modeThumb", in: sliderNamespace)
+                }
+            }
+        }
+        .background(shape.fill(paperBg))
+        .clipShape(shape)
+        .overlay(
+            shape.strokeBorder(isFlexible ? vermilion : rule, lineWidth: 1.1)
+        )
+    }
+
+    // MARK: 8. Terminal (Retro CRT ASCII Bracket Selector)
+
+    private var terminalConsoleSwitch: some View {
+        let phosphor = Color(hex: "#33FF66")
+        let amber = Color(hex: "#FFB000")
+        let consoleBg = Color(hex: "#05100A")
+        let dimGreen = Color(hex: "#7FB892")
+
+        return HStack(spacing: 0) {
+            Text(verbatim: !isFlexible ? "[\(strictTitle)]" : " \(strictTitle) ")
+                .font(.system(size: 11, weight: !isFlexible ? .bold : .regular, design: .monospaced))
+                .foregroundColor(!isFlexible ? consoleBg : dimGreen)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 4)
+                .background {
+                    if !isFlexible {
+                        Rectangle().fill(phosphor)
+                            .matchedGeometryEffect(id: "modeThumb", in: sliderNamespace)
+                    }
+                }
+
+            Rectangle()
+                .fill(phosphor.opacity(0.65))
+                .frame(width: 1, height: 20)
+                .zIndex(1)
+
+            HStack(spacing: 2) {
+                Text(verbatim: isFlexible ? "[\(flexibleTitle)]" : " \(flexibleTitle) ")
+                    .font(.system(size: 11, weight: isFlexible ? .bold : .regular, design: .monospaced))
+                if !hasVIPAccess {
+                    Text(verbatim: "*")
+                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .foregroundColor(amber)
+                }
+            }
+            .foregroundColor(isFlexible ? consoleBg : (hasVIPAccess ? dimGreen : amber))
+            .padding(.horizontal, 6)
+            .padding(.vertical, 4)
+            .background {
+                if isFlexible {
+                    Rectangle().fill(amber)
+                        .matchedGeometryEffect(id: "modeThumb", in: sliderNamespace)
+                }
+            }
+        }
+        .background(consoleBg)
+        .overlay(
+            Rectangle()
+                .strokeBorder(isFlexible ? amber : phosphor, lineWidth: 1.0)
+        )
     }
 }

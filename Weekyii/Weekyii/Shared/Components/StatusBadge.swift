@@ -3,6 +3,7 @@ import SwiftUI
 struct StatusBadge: View {
     let status: DayStatus
     @Environment(\.themeSkin) private var skin
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         if let badge = skin.badge {
@@ -64,22 +65,48 @@ struct StatusBadge: View {
             .foregroundStyle(status.color)
             .background(status.color.opacity(0.14), in: Capsule())
         case .waxSeal:
-            // 魔戒 · 玄铁与古金: a small stone disc with a gold glyph, then the
-            // status in bold antique gold. No filled seal, no rim shading.
-            HStack(spacing: 7) {
-                ZStack {
-                    Circle()
-                        .fill(Color.taskRegularBg)
-                    Circle()
-                        .strokeBorder(skin.card?.border.color ?? Color.backgroundTertiary, lineWidth: 1)
-                    LotrGlyphView(glyph: LotrGlyph(status: status))
-                        .frame(width: 13, height: 13)
+            if skin.isQuenya {
+                let sealColor = QuenyaWaxSealBadgeColors.fill(for: status, isDark: colorScheme == .dark)
+                let ivory = QuenyaWaxSealBadgeColors.ivoryInk
+                HStack(spacing: 6) {
+                    ZStack {
+                        Circle()
+                            .fill(sealColor.opacity(0.95))
+                        Circle()
+                            .strokeBorder(ivory.opacity(0.45), lineWidth: 0.75)
+                        LotrGlyphView(glyph: LotrGlyph(status: status))
+                            .frame(width: 11, height: 11)
+                            .foregroundStyle(ivory)
+                    }
+                    .frame(width: 20, height: 20)
+
+                    Text(status.displayName)
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(ivory)
+                }
+                .padding(.leading, 4)
+                .padding(.trailing, 9)
+                .padding(.vertical, 3)
+                .background(sealColor, in: Capsule())
+                .overlay(Capsule().strokeBorder(ivory.opacity(0.28), lineWidth: 0.75))
+            } else {
+                // 魔戒 · 玄铁与古金: a small stone disc with a gold glyph, then the
+                // status in bold antique gold. No filled seal, no rim shading.
+                HStack(spacing: 7) {
+                    ZStack {
+                        Circle()
+                            .fill(Color.taskRegularBg)
+                        Circle()
+                            .strokeBorder(skin.card?.border.color ?? Color.backgroundTertiary, lineWidth: 1)
+                        LotrGlyphView(glyph: LotrGlyph(status: status))
+                            .frame(width: 13, height: 13)
+                            .foregroundColor(.weekyiiPrimary)
+                    }
+                    .frame(width: 24, height: 24)
+                    Text(status.displayName)
+                        .font(.subheadline.weight(.bold))
                         .foregroundColor(.weekyiiPrimary)
                 }
-                .frame(width: 24, height: 24)
-                Text(status.displayName)
-                    .font(.subheadline.weight(.bold))
-                    .foregroundColor(.weekyiiPrimary)
             }
         case .legend:
             HStack(spacing: 6) {
@@ -91,6 +118,30 @@ struct StatusBadge: View {
                     .tracking(0.8)
             }
             .foregroundColor(status.color)
+        case .celestialDial:
+            let brass = badge.border?.color ?? Color.accentOrange
+            HStack(spacing: 5) {
+                ZStack {
+                    Circle()
+                        .fill(status.color.opacity(colorScheme == .dark ? 0.22 : 0.14))
+                    Circle()
+                        .strokeBorder(brass.opacity(0.65), lineWidth: 0.8)
+                    AstrolabeGlyphView(glyph: AstrolabeGlyph(status: status))
+                        .frame(width: 11, height: 11)
+                        .foregroundStyle(status.color)
+                }
+                .frame(width: 18, height: 18)
+
+                Text(status.displayName)
+                    .font(.caption2.weight(.semibold))
+                    .tracking(0.4)
+                    .foregroundStyle(status.color)
+            }
+            .padding(.leading, 4)
+            .padding(.trailing, 9)
+            .padding(.vertical, 3)
+            .background(status.color.opacity(colorScheme == .dark ? 0.12 : 0.08), in: Capsule())
+            .overlay(Capsule().strokeBorder(brass.opacity(0.45), lineWidth: 0.85))
         }
     }
 }

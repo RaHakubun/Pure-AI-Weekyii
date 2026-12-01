@@ -58,7 +58,7 @@ struct DayDetailView: View {
             .padding(.top, WeekSpacing.sm)
             .padding(.bottom, 100)
         }
-        .background(Color.backgroundPrimary)
+        .weekSceneBackground(.meridianDome)
         .navigationTitle("日程详情")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

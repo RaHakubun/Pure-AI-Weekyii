@@ -21,17 +21,32 @@ struct ContributionHeatmap: View {
     private let calendar = Calendar(identifier: .iso8601)
     private let cellSize: CGFloat = 14
     private let cellSpacing: CGFloat = 3
+    @Environment(\.themeSkin) private var skin
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var cellCornerRadius: CGFloat {
+        if let small = skin.radii?.small {
+            if small <= 2 { return 0 }
+            if skin.glyphs == .cat { return 3.5 }
+        }
+        return 2
+    }
+
+    private var isBrutalist: Bool {
+        skin.card?.shadow?.radius == 0
+    }
+
+    private var isNeonDark: Bool {
+        colorScheme == .dark && skin.feature?.surface.borderGradient != nil
+    }
     
     var body: some View {
         WeekCard {
             VStack(alignment: .leading, spacing: WeekSpacing.md) {
                 // 标题
-                HStack {
-                    Image(systemName: "square.grid.3x3.fill")
-                        .foregroundColor(.accentGreen)
-                    Text(String(localized: "stats.heatmap.title"))
-                        .font(.titleSmall)
-                        .foregroundColor(.textPrimary)
+                HStack(spacing: WeekSpacing.xs) {
+                    ThemedSectionIcon(systemName: "square.grid.3x3.fill", tint: .accentGreen)
+                    ThemedSectionTitle(title: String(localized: "stats.heatmap.title"))
                 }
                 
                 if data.isEmpty {
@@ -42,26 +57,30 @@ struct ContributionHeatmap: View {
                         .padding(.vertical, WeekSpacing.lg)
                 } else {
                     VStack(alignment: .leading, spacing: cellSpacing) {
-                        // 星期标签
-                        HStack(spacing: cellSpacing) {
-                            ForEach(weekdayLabels, id: \.self) { label in
-                                Text(label)
-                                    .font(.system(size: 9))
-                                    .foregroundColor(.textTertiary)
-                                    .frame(width: cellSize, height: cellSize)
+                        // 星期标签（纵向对齐每一行：周一 ~ 周日）+ 热力图主体
+                        HStack(alignment: .top, spacing: cellSpacing + 2) {
+                            VStack(spacing: cellSpacing) {
+                                ForEach(weekdayLabels, id: \.self) { label in
+                                    Text(label)
+                                        .font(.system(size: 9))
+                                        .foregroundColor(.textTertiary)
+                                        .frame(width: cellSize, height: cellSize)
+                                }
                             }
-                        }
-                        
-                        // 热力图主体
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(alignment: .top, spacing: cellSpacing) {
-                                ForEach(weekColumns, id: \.self) { weekStart in
-                                    VStack(spacing: cellSpacing) {
-                                        ForEach(daysInWeek(starting: weekStart), id: \.self) { date in
-                                            HeatmapCell(
-                                                status: statusFor(date: date),
-                                                size: cellSize
-                                            )
+
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(alignment: .top, spacing: cellSpacing) {
+                                    ForEach(weekColumns, id: \.self) { weekStart in
+                                        VStack(spacing: cellSpacing) {
+                                            ForEach(daysInWeek(starting: weekStart), id: \.self) { date in
+                                                HeatmapCell(
+                                                    status: statusFor(date: date),
+                                                    size: cellSize,
+                                                    cornerRadius: cellCornerRadius,
+                                                    borderColor: isBrutalist ? skin.card?.border.color : nil,
+                                                    glowsHighCompletion: isNeonDark
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -146,7 +165,7 @@ struct ContributionHeatmap: View {
     
     private func legendItem(_ label: String, color: Color) -> some View {
         HStack(spacing: 4) {
-            RoundedRectangle(cornerRadius: 2)
+            RoundedRectangle(cornerRadius: cellCornerRadius)
                 .fill(color)
                 .frame(width: 10, height: 10)
             if !label.isEmpty {
@@ -163,11 +182,24 @@ struct ContributionHeatmap: View {
 private struct HeatmapCell: View {
     let status: HeatmapStatus
     let size: CGFloat
+    let cornerRadius: CGFloat
+    let borderColor: Color?
+    let glowsHighCompletion: Bool
     
     var body: some View {
-        RoundedRectangle(cornerRadius: 2)
+        RoundedRectangle(cornerRadius: cornerRadius)
             .fill(color)
             .frame(width: size, height: size)
+            .overlay {
+                if let borderColor, status != .empty {
+                    RoundedRectangle(cornerRadius: cornerRadius)
+                        .strokeBorder(borderColor, lineWidth: 0.75)
+                }
+            }
+            .shadow(
+                color: glowsHighCompletion && status == .highCompletion ? color.opacity(0.65) : .clear,
+                radius: glowsHighCompletion && status == .highCompletion ? 3 : 0
+            )
     }
     
     private var color: Color {

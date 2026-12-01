@@ -15,6 +15,10 @@ struct MonthPickerView: View {
     @Binding var month: Date
     var restriction: MonthRestriction = .none
     var presentation: MonthPickerPresentation = .card
+    var titleColor: Color? = nil
+    var controlColor: Color? = nil
+    var showsButtonBackground: Bool = true
+    @Environment(\.themeSkin) private var skin
     private let calendar = Calendar(identifier: .iso8601)
     
     // 当前月份的第一天（用于比较）
@@ -51,25 +55,37 @@ struct MonthPickerView: View {
         }
     }
 
+    private var buttonCornerRadius: CGFloat {
+        if let card = skin.card, card.cornerRadius <= 6 {
+            return card.cornerRadius
+        }
+        return 18
+    }
+
     var body: some View {
-        HStack(spacing: 16) {
+        let resolvedTitleColor = titleColor ?? Color.textPrimary
+        let resolvedControlColor = controlColor ?? Color.weekyiiPrimary
+        let buttonFill = (presentation == .integrated && showsButtonBackground)
+            ? Color.backgroundSecondary.opacity(0.72)
+            : Color.clear
+
+        let content = HStack(spacing: 16) {
             Button(action: { month = previousMonth(from: month) }) {
                 Image(systemName: "chevron.left")
                     .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(resolvedControlColor)
                     .frame(width: 36, height: 36)
                     .background(
-                        presentation == .integrated
-                            ? Color.backgroundSecondary.opacity(0.72)
-                            : Color.clear,
-                        in: Circle()
+                        buttonFill,
+                        in: RoundedRectangle(cornerRadius: buttonCornerRadius, style: .continuous)
                     )
             }
             .disabled(!canGoPrevious)
-            .opacity(canGoPrevious ? 1 : 0.3)
+            .opacity(canGoPrevious ? 1 : 0.42)
 
             Text(month, format: Date.FormatStyle().year().month())
                 .font(presentation == .integrated ? .titleMedium.weight(.bold) : .headline)
-                .foregroundStyle(Color.textPrimary)
+                .foregroundStyle(resolvedTitleColor)
                 .frame(maxWidth: .infinity)
                 // 文字内容切换时保持视觉稳定，不触发跨帧 fade
                 .contentTransition(.identity)
@@ -78,23 +94,28 @@ struct MonthPickerView: View {
             Button(action: { month = nextMonth(from: month) }) {
                 Image(systemName: "chevron.right")
                     .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(resolvedControlColor)
                     .frame(width: 36, height: 36)
                     .background(
-                        presentation == .integrated
-                            ? Color.backgroundSecondary.opacity(0.72)
-                            : Color.clear,
-                        in: Circle()
+                        buttonFill,
+                        in: RoundedRectangle(cornerRadius: buttonCornerRadius, style: .continuous)
                     )
             }
             .accessibilityIdentifier("monthPickerNextButton")
             .disabled(!canGoNext)
-            .opacity(canGoNext ? 1 : 0.3)
+            .opacity(canGoNext ? 1 : 0.42)
         }
         .padding(presentation == .integrated ? 0 : 12)
-        // ultraThinMaterial 在内容变化时会重新合成 blur 层导致闪烁；
-        // 改用静态背景色，视觉效果相同但不触发 vibrancy 重采样。
-        .background(presentation == .integrated ? Color.clear : Color.backgroundSecondary)
-        .clipShape(.rect(cornerRadius: WeekRadius.medium))
+
+        if presentation == .card, let card = skin.card {
+            content.themedSurface(card)
+        } else {
+            // ultraThinMaterial 在内容变化时会重新合成 blur 层导致闪烁；
+            // 改用静态背景色，视觉效果相同但不触发 vibrancy 重采样。
+            content
+                .background(presentation == .integrated ? Color.clear : Color.backgroundSecondary)
+                .clipShape(.rect(cornerRadius: WeekRadius.medium))
+        }
     }
 
     private func previousMonth(from date: Date) -> Date {

@@ -168,6 +168,8 @@ struct ContentView: View {
                 LotrTabIcon.image(glyph, fallbackSystemName: systemImage)
             } else if userSettings.selectedTheme.skin.glyphs == .cat, let glyph = CatGlyph(tabSystemName: systemImage) {
                 CatTabIcon.image(glyph, fallbackSystemName: systemImage)
+            } else if userSettings.selectedTheme.skin.glyphs == .astrolabe, let glyph = AstrolabeGlyph(tabSystemName: systemImage) {
+                AstrolabeTabIcon.image(glyph, fallbackSystemName: systemImage)
             } else {
                 Image(systemName: systemImage)
                     .symbolVariant(.none)

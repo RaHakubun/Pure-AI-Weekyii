@@ -215,8 +215,12 @@ final class StateMachineTests: XCTestCase {
 
     @MainActor
     func test_reconcileExpiresStaleDaysAndInitializesRolloverState() throws {
-        let now = Date().startOfDay.addingTimeInterval(12 * 60 * 60)
-        let yesterday = Calendar(identifier: .iso8601).date(byAdding: .day, value: -1, to: now)!
+        // Pick a Wednesday anchor so "yesterday" (Tuesday) is always inside the same ISO week,
+        // preventing false failures when tests run on Mondays.
+        let iso = Calendar(identifier: .iso8601)
+        let wednesday = iso.date(from: DateComponents(year: 2026, month: 11, day: 25, hour: 12))!
+        let now = wednesday
+        let yesterday = iso.date(byAdding: .day, value: -1, to: now)!
         let week = WeekCalculator().makeWeek(for: now, status: .present)
         let yesterdayDay = try XCTUnwrap(week.days.first(where: { $0.dayId == yesterday.dayId }))
         yesterdayDay.status = .execute

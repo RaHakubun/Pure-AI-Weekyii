@@ -15,6 +15,7 @@ enum WeekTheme: String, CaseIterable, Codable, Identifiable {
     case midnight
     case lotr
     // Personalised themes: these ship with their own visual language, not just a palette.
+    case astrolabe
     case brutal
     case neon
     case paper
@@ -44,6 +45,7 @@ enum WeekTheme: String, CaseIterable, Codable, Identifiable {
         case .mint: return "薄荷"
         case .midnight: return "极夜"
         case .lotr: return String(localized: "theme.lotr.name", defaultValue: "魔戒")
+        case .astrolabe: return String(localized: "theme.astrolabe.name", defaultValue: "星轨")
         case .brutal: return String(localized: "theme.brutal.name", defaultValue: "粗野")
         case .neon: return String(localized: "theme.neon.name", defaultValue: "霓虹")
         case .paper: return String(localized: "theme.paper.name", defaultValue: "纸感")
@@ -65,6 +67,8 @@ enum WeekTheme: String, CaseIterable, Codable, Identifiable {
     var visualStyle: ThemeVisualStyle {
         switch self {
         case .quenya: return .classic
+        case .astrolabe:
+            return .astrolabe
         case .brutal:
             return .brutalist
         case .neon:
@@ -182,9 +186,9 @@ enum WeekTheme: String, CaseIterable, Codable, Identifiable {
     }
 
     /// Whether this theme recolours the three built-in task types with its own
-    /// palette (魔戒: mithril / ember / elven leaf).
+    /// palette (魔戒 / 昆雅: mithril / ember / elven leaf).
     var themesBuiltInTypeColors: Bool {
-        self == .lotr || self == .ring
+        self == .lotr || self == .ring || self == .quenya || self == .astrolabe
     }
 
     /// Built-in task types keep a fixed stored colour. Themes that recolour the
@@ -231,11 +235,7 @@ enum WeekTheme: String, CaseIterable, Codable, Identifiable {
     }
 
     static var activeTheme: WeekTheme {
-        let defaults = WeekyiiWidgetBridge.sharedDefaults()
-        return resolvedTheme(
-            rawValue: defaults.string(forKey: WeekyiiWidgetBridge.selectedThemeKey),
-            premiumThemeUnlocked: defaults.bool(forKey: WeekyiiWidgetBridge.premiumThemeUnlockedKey)
-        )
+        WeekThemeRuntime.currentTheme()
     }
 }
 
@@ -292,7 +292,7 @@ struct ThemeVisualStyle: Equatable {
     static let neon = ThemeVisualStyle(
         cornerRadius: 14,
         borderWidth: 1.5,
-        borderColorHexLight: "#0091A8",
+        borderColorHexLight: "#007C91",
         borderColorHexDark: "#00F0FF",
         shadow: ThemeShadowStyle(colorHex: "#00F0FF", opacity: 0.35, radius: 16, x: 0, y: 0),
         symbolVariant: .fill,
@@ -335,6 +335,18 @@ struct ThemeVisualStyle: Equatable {
         symbolVariant: .none,
         barScale: 0.75,
         barCornerRadius: 0.5
+    )
+
+    /// Celestial observatory: refined medium radius, hairline brass/slate rule, soft navy shadow, slim bars.
+    static let astrolabe = ThemeVisualStyle(
+        cornerRadius: 14,
+        borderWidth: 1,
+        borderColorHexLight: "#C5CFE0",
+        borderColorHexDark: "#2C3E63",
+        shadow: ThemeShadowStyle(colorHex: "#0E1D38", opacity: 0.10, radius: 10, x: 0, y: 4),
+        symbolVariant: .none,
+        barScale: 0.9,
+        barCornerRadius: nil
     )
 
     func borderColor(isDark: Bool) -> Color? {
@@ -623,6 +635,8 @@ enum ThemeBadgeKind: Equatable {
     case softPill
     /// Map-legend key: a short colour sample before the label (蓝图).
     case legend
+    /// Brass-rimmed astronomical dial pill with circular meridian mark (星轨).
+    case celestialDial
 }
 
 struct ThemeBadgeSkin: Equatable {
@@ -645,6 +659,14 @@ struct ThemeIconSkin: Equatable {
     /// Fill the chip with a soft wash of the caller's tint and draw the glyph in
     /// the tint itself, instead of `fill` behind a white glyph (猫猫).
     var tintsFill: Bool = false
+    /// Explicit glyph ink override; `nil` keeps caller tint or primary ink.
+    var ink: ThemeHexPair? = nil
+    /// Draw the glyph in `weekyiiPrimary` instead of the caller's rainbow tint.
+    var usesPrimaryInk: Bool = false
+    /// Hard offset shadow under the icon chip (brutalist).
+    var hardShadow: ThemeHexPair? = nil
+    /// Stroke the chip border with the row's own ink (neon).
+    var tintsBorder: Bool = false
 }
 
 enum ThemeCountKind: Equatable {
@@ -694,6 +716,8 @@ enum ThemeGlyphSet: Equatable {
     case lotr
     /// Die-cut cat silhouettes (猫猫), see `CatGlyph`.
     case cat
+    /// Engraved brass astronomical & horological instruments (星轨), see `AstrolabeGlyph`.
+    case astrolabe
 }
 
 enum ThemeBackdrop: Equatable {
@@ -707,6 +731,8 @@ enum ThemeBackdrop: Equatable {
     /// Vellum: short scattered fibres, a darkened edge and an optional warm
     /// light falling from the top (魔戒).
     case vellum(fibre: ThemeHexPair, vignette: ThemeHexPair, topLight: ThemeHexPair)
+    /// Celestial planisphere: faint ecliptic latitude arcs, degree ticks, and pinprick stars (星轨).
+    case starChart(line: ThemeHexPair, star: ThemeHexPair)
 }
 
 /// The `WeekRadius` scale for a skin. Every page reads its corner radii through
@@ -742,6 +768,17 @@ struct ThemeTypography: Equatable {
 /// look lives entirely in `WeekTheme.skin`. A `nil` token means "draw the
 /// classic Weekyii way": the ten classic themes resolve to `.classic`, where
 /// every token is `nil` and each component keeps its original code path.
+/// Full-screen 5-realm scene background identity for VIP themes.
+enum ThemeSceneBackdrop: Equatable {
+    case astrolabe
+    case quenya
+    case cat
+    case brutal
+    case neon
+    case paper
+    case terminal
+}
+
 struct ThemeSkin: Equatable {
     var typography: ThemeTypography = .classic
     /// `nil` keeps the original 8 / 12 / 16 / 24 scale.
@@ -771,6 +808,11 @@ struct ThemeSkin: Equatable {
     /// Quenya-only decorative elements; no effect on other themes.
     var isQuenya: Bool = false
 
+    /// Multi-realm full-screen scene background renderer, if this VIP skin defines one.
+    var sceneBackdrop: ThemeSceneBackdrop? = nil
+
+    var hasSceneBackdrop: Bool { sceneBackdrop != nil }
+
     static let classic = ThemeSkin()
 
     /// Whether glyph call sites draw the Middle-earth set (`LotrGlyph`).
@@ -784,6 +826,7 @@ struct ThemeSkin: Equatable {
 extension WeekTheme {
     var skin: ThemeSkin {
         switch self {
+        case .astrolabe: return .astrolabe
         case .brutal: return .brutalist
         case .neon: return .neon
         case .paper: return .paper
@@ -903,7 +946,16 @@ extension ThemeSkin {
             section: ThemeSectionSkin(count: .block),
             onPrimary: ThemeHexPair("#FFFFFF", "#111111"),
             onSuccess: ThemeHexPair("#111111"),
-            softShadows: false
+            softShadows: false,
+            icon: ThemeIconSkin(
+                cornerRadius: 2,
+                borderWidth: 2,
+                border: ink,
+                fill: ThemeHexPair("#FFD43B", "#2A2A2A"),
+                ink: ink,
+                hardShadow: ThemeHexPair("#111111", "#2B50FF")
+            ),
+            sceneBackdrop: .brutal
         )
     }()
 
@@ -952,8 +1004,16 @@ extension ThemeSkin {
             ),
             badge: ThemeBadgeSkin(kind: .outline),
             section: ThemeSectionSkin(),
-            onPrimary: ThemeHexPair("#04121A"),
-            onSuccess: ThemeHexPair("#04121A")
+            onPrimary: ThemeHexPair("#FFFFFF", "#04121A"),
+            onSuccess: ThemeHexPair("#FFFFFF", "#04121A"),
+            icon: ThemeIconSkin(
+                cornerRadius: 8,
+                borderWidth: 1,
+                border: ThemeHexPair("#007C91", "#00F0FF"),
+                fill: ThemeHexPair("#E4F4F7", "#0E1426"),
+                tintsBorder: true
+            ),
+            sceneBackdrop: .neon
         )
     }()
 
@@ -985,7 +1045,15 @@ extension ThemeSkin {
             onPrimary: ThemeHexPair("#FFFFFF", "#1B1917"),
             onSuccess: ThemeHexPair("#FFFFFF", "#1B1917"),
             backdrop: .paperGrain(ThemeHexPair("#0A785A32", "#08F0EADF")),
-            softShadows: false
+            softShadows: false,
+            icon: ThemeIconSkin(
+                cornerRadius: 2,
+                borderWidth: 0.75,
+                border: rule,
+                fill: ThemeHexPair("#F6EFE2", "#232019"),
+                ink: ink
+            ),
+            sceneBackdrop: .paper
         )
     }()
 
@@ -1018,8 +1086,16 @@ extension ThemeSkin {
             section: ThemeSectionSkin(titlePrefix: "## ", count: .bracket),
             onPrimary: ThemeHexPair("#FFFFFF", "#05100A"),
             onSuccess: ThemeHexPair("#FFFFFF", "#05100A"),
-            backdrop: .scanlines(ThemeHexPair("#00000000", "#0D33FF66")),
-            softShadows: false
+            backdrop: .none,
+            softShadows: false,
+            icon: ThemeIconSkin(
+                cornerRadius: 0,
+                borderWidth: 1,
+                border: line,
+                fill: ThemeHexPair("#E2E9E2", "#0A1A10"),
+                usesPrimaryInk: true
+            ),
+            sceneBackdrop: .terminal
         )
     }()
 
@@ -1083,6 +1159,24 @@ extension ThemeSkin {
             card: ThemeSurfaceSkin(cornerRadius: 16, borderWidth: 1,
                 border: ThemeHexPair("#CBBD9D", "#69523A"),
                 fill: ThemeHexPair("#F7F1E5", "#29201A")),
+            row: ThemeRowSkin(
+                surface: ThemeSurfaceSkin(
+                    cornerRadius: 0,
+                    borderWidth: 0.5,
+                    border: ThemeHexPair("#DDD0B7", "#4D3B2C"),
+                    fill: ThemeHexPair("#00000000"),
+                    edges: .bottomRule
+                ),
+                barWidth: 0,
+                barCornerRadius: 0,
+                themesBuiltInTypes: true,
+                typeChip: true,
+                chipSize: 30,
+                chipCornerRadius: 8,
+                chipFillOpacity: 0.14,
+                chipBorderOpacity: 0.22,
+                rowWashOpacity: 0
+            ),
             feature: ThemeFeatureSkin(
                 surface: ThemeSurfaceSkin(cornerRadius: 16, borderWidth: 1,
                     border: ThemeHexPair("#A78346", "#9D7944"),
@@ -1095,12 +1189,26 @@ extension ThemeSkin {
                 primaryAction: ThemeActionLook(kind: .roundedRect,
                     ink: ThemeHexPair("#251B13", "#251B13"), fill: gold, glows: false)
             ),
-            badge: ThemeBadgeSkin(kind: .outline),
+            badge: ThemeBadgeSkin(kind: .waxSeal),
             section: ThemeSectionSkin(count: .itemCaption, showsIcon: false),
             onPrimary: ThemeHexPair("#FFFFFF", "#251B13"),
             onSuccess: ThemeHexPair("#FFFFFF", "#251B13"),
             softShadows: false,
-            isQuenya: true
+            glyphs: .lotr,
+            icon: ThemeIconSkin(
+                cornerRadius: 9,
+                borderWidth: 0.5,
+                border: ThemeHexPair("#D5C4A5", "#5A4634"),
+                fill: ThemeHexPair("#EFE6D5", "#33261D")
+            ),
+            gildedFill: ThemeGildedFill(
+                top: ThemeHexPair("#947036", "#E2BD74"),
+                bottom: ThemeHexPair("#7A5A28", "#C89F52"),
+                ink: ThemeHexPair("#FFFDF6", "#251B13"),
+                hairline: ThemeHexPair("#40F8EEDB", "#50251B13")
+            ),
+            isQuenya: true,
+            sceneBackdrop: .quenya
         )
     }()
 
@@ -1111,7 +1219,7 @@ extension ThemeSkin {
     /// two ears peeking over the top edge and a tail curling out of the corner.
     /// Glyphs are die-cut cat silhouettes, see `CatGlyph`.
     static let cat: ThemeSkin = {
-        let ginger = ThemeHexPair("#D46A32", "#F29A5E")
+        let ginger = ThemeHexPair("#C55D27", "#F29A5E")
         let gingerLight = ThemeHexPair("#EE9558", "#F7B27E")
         let featureInk = ThemeHexPair("#FFFFFF", "#F5EBDD")
         let warmShadow = ThemeShadowSkin(color: ThemeHexPair("#1F7A4A2A", "#59000000"), radius: 14, x: 0, y: 6)
@@ -1202,7 +1310,107 @@ extension ThemeSkin {
                 bottom: ginger,
                 ink: ThemeHexPair("#FFFFFF", "#2A1A10"),
                 hairline: ThemeHexPair("#40FFFFFF", "#80FFFFFF")
-            )
+            ),
+            sceneBackdrop: .cat
+        )
+    }()
+
+    /// 星轨 (Astrolabe): ivory planisphere & Prussian lapis by day, nocturnal celestial
+    /// vault & starlight brass by night. The focus panel is a deep lapis armillary sphere
+    /// framed in burnished brass, paired with `AstrolabeGlyph` horological instruments.
+    static let astrolabe: ThemeSkin = {
+        let border = ThemeHexPair("#C5CFE0", "#2C3E63")
+        let brass = ThemeHexPair("#B57D28", "#E5B968")
+        let primaryInk = ThemeHexPair("#1B3B6F", "#E5B968")
+        return ThemeSkin(
+            typography: ThemeTypography(titleDesign: .serif, titleWeight: .semibold, bodyDesign: .default),
+            radii: ThemeRadii(small: 8, medium: 12, large: 16, xlarge: 20),
+            card: ThemeSurfaceSkin(
+                cornerRadius: 16,
+                borderWidth: 1,
+                border: border,
+                fill: ThemeHexPair("#FAFCFF", "#111A2E"),
+                shadow: ThemeShadowSkin(color: ThemeHexPair("#14102549", "#4D000000"), radius: 12, x: 0, y: 5)
+            ),
+            row: ThemeRowSkin(
+                surface: ThemeSurfaceSkin(
+                    cornerRadius: 12,
+                    borderWidth: 0.85,
+                    border: ThemeHexPair("#D8E1F0", "#233354"),
+                    fill: ThemeHexPair("#FFFFFF", "#152038")
+                ),
+                barWidth: 0,
+                barCornerRadius: 0,
+                themesBuiltInTypes: true,
+                typeChip: true,
+                chipSize: 30,
+                chipCornerRadius: 9,
+                chipFillOpacity: 0.13,
+                chipBorderOpacity: 0.24,
+                rowWashOpacity: 0
+            ),
+            feature: ThemeFeatureSkin(
+                surface: ThemeSurfaceSkin(
+                    cornerRadius: 18,
+                    borderWidth: 1.2,
+                    border: ThemeHexPair("#C9973E", "#D8A956"),
+                    shadow: ThemeShadowSkin(color: ThemeHexPair("#2E102549", "#66000000"), radius: 16, x: 0, y: 7),
+                    material: .gradient(
+                        top: ThemeHexPair("#162B52", "#172A4F"),
+                        bottom: ThemeHexPair("#0C1830", "#0B1428")
+                    ),
+                    tooling: ThemeHexPair("#E5B968", "#E5B968")
+                ),
+                ink: ThemeHexPair("#F4F7FC"),
+                secondaryInk: ThemeHexPair("#B8C7E0"),
+                label: ThemeLabelSkin(kind: .spaced, ink: ThemeHexPair("#EAC278")),
+                action: ThemeActionLook(
+                    kind: .capsule,
+                    ink: ThemeHexPair("#E8EFFA"),
+                    fill: ThemeHexPair("#1E3663", "#1C325C"),
+                    border: ThemeHexPair("#5674A8", "#4B689B"),
+                    borderWidth: 1,
+                    glows: false
+                ),
+                primaryAction: ThemeActionLook(
+                    kind: .capsule,
+                    ink: ThemeHexPair("#0D182B"),
+                    fill: ThemeHexPair("#E5B968"),
+                    border: ThemeHexPair("#F2D28B"),
+                    borderWidth: 1,
+                    glows: false
+                )
+            ),
+            badge: ThemeBadgeSkin(kind: .celestialDial, border: brass),
+            section: ThemeSectionSkin(
+                count: .capsule,
+                rule: border,
+                showsIcon: true,
+                iconInk: primaryInk,
+                countInk: primaryInk,
+                titleTracking: 0.6,
+                ruleWidth: 1,
+                ruleEndMark: brass
+            ),
+            onPrimary: ThemeHexPair("#FFFFFF", "#0B1324"),
+            onSuccess: ThemeHexPair("#FFFFFF", "#071815"),
+            backdrop: .none,
+            softShadows: true,
+            glyphs: .astrolabe,
+            icon: ThemeIconSkin(
+                cornerRadius: 9,
+                borderWidth: 0.85,
+                border: border,
+                fill: ThemeHexPair("#EEF3FA", "#17233D"),
+                usesPrimaryInk: true
+            ),
+            gildedFill: ThemeGildedFill(
+                top: ThemeHexPair("#254B8A", "#ECC474"),
+                bottom: ThemeHexPair("#163161", "#CFA04A"),
+                ink: ThemeHexPair("#FFFFFF", "#0B1324"),
+                hairline: ThemeHexPair("#66E5B968", "#66FFFDF6")
+            ),
+            sceneBackdrop: .astrolabe
         )
     }()
 }
@@ -1775,21 +1983,21 @@ private struct WeekThemePalettePair {
         case .neon:
             return WeekThemePalettePair(
                 light: WeekThemePalette(
-                    primary: "#0091A8",
-                    primaryLight: "#00B8D4",
-                    primaryDark: "#00697A",
+                    primary: "#007C91",
+                    primaryLight: "#00A8C4",
+                    primaryDark: "#005E6E",
                     accentOrange: "#E5007D",
                     accentOrangeLight: "#FF3DA0",
-                    accentGreen: "#00B87A",
-                    accentGreenLight: "#38D9A0",
+                    accentGreen: "#008256",
+                    accentGreenLight: "#2FC78F",
                     accentPink: "#E5007D",
                     backgroundPrimary: "#F0F8FA",
                     backgroundSecondary: "#FFFFFF",
                     backgroundTertiary: "#DDEEF2",
                     textPrimary: "#0A1A20",
                     textSecondary: "#3E5A63",
-                    textTertiary: "#6E8C95",
-                    taskRegular: "#0091A8",
+                    textTertiary: "#5C7982",
+                    taskRegular: "#007C91",
                     taskRegularBg: "#D6F2F7",
                     taskDDL: "#C5006B",
                     taskDDLBg: "#FFDCEF",
@@ -1920,7 +2128,7 @@ private struct WeekThemePalettePair {
                     accentOrange: "#AD7043", accentOrangeLight: "#D2A77A",
                     accentGreen: "#73815B", accentGreenLight: "#A0AC89", accentPink: "#B98573",
                     backgroundPrimary: "#E9DFCB", backgroundSecondary: "#F7F1E5", backgroundTertiary: "#E4D7BE",
-                    textPrimary: "#302A22", textSecondary: "#756B5B", textTertiary: "#988B77",
+                    textPrimary: "#302A22", textSecondary: "#635A4B", textTertiary: "#7E715E",
                     taskRegular: "#758268", taskRegularBg: "#E9ECDD", taskDDL: "#A3745E", taskDDLBg: "#F0E2D8",
                     taskLeisure: "#8D7E60", taskLeisureBg: "#EDE6D8"),
                 dark: WeekThemePalette(
@@ -1932,26 +2140,73 @@ private struct WeekThemePalettePair {
                     taskRegular: "#A6B797", taskRegularBg: "#283023", taskDDL: "#D5A28D", taskDDLBg: "#392720",
                     taskLeisure: "#C0AC83", taskLeisureBg: "#302A21")
             )
+        case .astrolabe:
+            return WeekThemePalettePair(
+                light: WeekThemePalette(
+                    primary: "#1B3B6F",
+                    primaryLight: "#3560A0",
+                    primaryDark: "#102549",
+                    accentOrange: "#A66B14",
+                    accentOrangeLight: "#D89E3F",
+                    accentGreen: "#166E5E",
+                    accentGreenLight: "#44A08E",
+                    accentPink: "#9E4268",
+                    backgroundPrimary: "#EEF2F8",
+                    backgroundSecondary: "#FAFCFF",
+                    backgroundTertiary: "#DFE6F2",
+                    textPrimary: "#111C2E",
+                    textSecondary: "#3E4F6B",
+                    textTertiary: "#5D6F8C",
+                    taskRegular: "#1B4D8C",
+                    taskRegularBg: "#E2ECF8",
+                    taskDDL: "#AD3124",
+                    taskDDLBg: "#F9E3DF",
+                    taskLeisure: "#8C6218",
+                    taskLeisureBg: "#F5ECDA"
+                ),
+                dark: WeekThemePalette(
+                    primary: "#E5B968",
+                    primaryLight: "#F2D28B",
+                    primaryDark: "#B38332",
+                    accentOrange: "#ECA04B",
+                    accentOrangeLight: "#F6BE7A",
+                    accentGreen: "#52C7B2",
+                    accentGreenLight: "#82DEC9",
+                    accentPink: "#E084A8",
+                    backgroundPrimary: "#090E1A",
+                    backgroundSecondary: "#111A2E",
+                    backgroundTertiary: "#1B2845",
+                    textPrimary: "#ECF1FA",
+                    textSecondary: "#A9B8D4",
+                    textTertiary: "#7A8CA8",
+                    taskRegular: "#7DB4F5",
+                    taskRegularBg: "#152642",
+                    taskDDL: "#F07568",
+                    taskDDLBg: "#361B1D",
+                    taskLeisure: "#E5B968",
+                    taskLeisureBg: "#2E2618"
+                )
+            )
         case .cat:
             // 午睡橘猫。浅色是晒着太阳的奶油色房间，橘猫毛色作品牌色；深色是傍晚的
             // 暖褐色房间，橘色提亮一档。蓝灰、番茄红、草绿只给任务类型。
             // 正文对底色：浅色 12.4:1 / 5.0:1，深色 15.2:1 / 9.0:1。
             return WeekThemePalettePair(
                 light: WeekThemePalette(
-                    primary: "#D46A32",
-                    primaryLight: "#EE9558",
-                    primaryDark: "#C25E2A",
-                    accentOrange: "#E07B3C",
+                    primary: "#C55D27",
+                    primaryLight: "#E8894B",
+                    primaryDark: "#A64B1D",
+                    accentOrange: "#D46A32",
                     accentOrangeLight: "#F2A26A",
-                    accentGreen: "#6B9658",
-                    accentGreenLight: "#93B784",
+                    accentGreen: "#5B8349",
+                    accentGreenLight: "#87AC78",
                     accentPink: "#E8908A",
                     backgroundPrimary: "#FBF4EA",
                     backgroundSecondary: "#FFFDF9",
                     backgroundTertiary: "#F1E6D8",
                     textPrimary: "#3A2B22",
-                    textSecondary: "#7B6656",
-                    textTertiary: "#A99686",
+                    textSecondary: "#6C5849",
+                    textTertiary: "#877363",
                     taskRegular: "#5E7891",
                     taskRegularBg: "#E4EBF1",
                     taskDDL: "#D9604F",
@@ -2035,15 +2290,51 @@ private struct WeekThemePalettePair {
     }
 }
 
-private enum WeekThemeRuntime {
+enum WeekThemeRuntime {
+    private static let lock = NSLock()
+    private static var overrideTheme: WeekTheme?
+    private static var overrideAppearanceMode: AppearanceMode?
     private static var cachedThemeRaw = ""
     private static var cachedPalettePair = WeekThemePalettePair.forTheme(.amber)
 
-    private static func resolvedTheme() -> WeekTheme {
-        let defaults = WeekyiiWidgetBridge.sharedDefaults()
-        let raw = defaults.string(forKey: WeekyiiWidgetBridge.selectedThemeKey) ?? WeekTheme.amber.rawValue
-        let premiumThemeUnlocked = defaults.bool(forKey: WeekyiiWidgetBridge.premiumThemeUnlockedKey)
-        let theme = WeekTheme.resolvedTheme(rawValue: raw, premiumThemeUnlocked: premiumThemeUnlocked)
+    /// Keeps the in-process colour/skin runtime aligned with `UserSettings`, even
+    /// when launch arguments (`-selectedTheme`) shadow `UserDefaults.standard`.
+    static func sync(theme: WeekTheme, appearanceMode: AppearanceMode) {
+        lock.lock()
+        overrideTheme = theme
+        overrideAppearanceMode = appearanceMode
+        if theme.rawValue != cachedThemeRaw {
+            cachedThemeRaw = theme.rawValue
+            cachedPalettePair = WeekThemePalettePair.forTheme(theme)
+        }
+        lock.unlock()
+    }
+
+    static func clearOverrides() {
+        lock.lock()
+        overrideTheme = nil
+        overrideAppearanceMode = nil
+        cachedThemeRaw = ""
+        cachedPalettePair = WeekThemePalettePair.forTheme(.amber)
+        lock.unlock()
+    }
+
+    static func currentTheme() -> WeekTheme {
+        lock.lock()
+        defer { lock.unlock() }
+        return resolvedThemeLocked()
+    }
+
+    private static func resolvedThemeLocked() -> WeekTheme {
+        let theme: WeekTheme
+        if let overrideTheme {
+            theme = overrideTheme
+        } else {
+            let defaults = WeekyiiWidgetBridge.sharedDefaults()
+            let raw = defaults.string(forKey: WeekyiiWidgetBridge.selectedThemeKey) ?? WeekTheme.amber.rawValue
+            let premiumThemeUnlocked = defaults.bool(forKey: WeekyiiWidgetBridge.premiumThemeUnlockedKey)
+            theme = WeekTheme.resolvedTheme(rawValue: raw, premiumThemeUnlocked: premiumThemeUnlocked)
+        }
         if theme.rawValue != cachedThemeRaw {
             cachedThemeRaw = theme.rawValue
             cachedPalettePair = WeekThemePalettePair.forTheme(theme)
@@ -2051,24 +2342,34 @@ private enum WeekThemeRuntime {
         return theme
     }
 
-    private static var appearanceMode: AppearanceMode {
+    private static var appearanceModeLocked: AppearanceMode {
+        if let overrideAppearanceMode {
+            return overrideAppearanceMode
+        }
         let raw = WeekyiiWidgetBridge.sharedDefaults().string(forKey: WeekyiiWidgetBridge.appearanceModeKey) ?? AppearanceMode.system.rawValue
         return AppearanceMode(rawValue: raw) ?? .system
     }
 
-    private static var palettePair: WeekThemePalettePair {
-        _ = resolvedTheme()
-        return cachedPalettePair
-    }
-
     static func semanticColor(_ keyPath: KeyPath<WeekThemePalette, String>) -> Color {
-        color(lightHex: palettePair.light[keyPath: keyPath], darkHex: palettePair.dark[keyPath: keyPath])
+        lock.lock()
+        _ = resolvedThemeLocked()
+        let pair = cachedPalettePair
+        let mode = appearanceModeLocked
+        lock.unlock()
+        return color(lightHex: pair.light[keyPath: keyPath], darkHex: pair.dark[keyPath: keyPath], mode: mode)
     }
 
     /// Resolves a light/dark pair the way palette colours do: an explicit
     /// appearance setting wins, `.system` follows the trait collection.
     static func color(lightHex: String, darkHex: String) -> Color {
-        switch appearanceMode {
+        lock.lock()
+        let mode = appearanceModeLocked
+        lock.unlock()
+        return color(lightHex: lightHex, darkHex: darkHex, mode: mode)
+    }
+
+    private static func color(lightHex: String, darkHex: String, mode: AppearanceMode) -> Color {
+        switch mode {
         case .light:
             return Color(hex: lightHex)
         case .dark:

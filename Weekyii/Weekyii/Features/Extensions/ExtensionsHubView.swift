@@ -22,6 +22,7 @@ struct ExtensionsHubView: View {
     @EnvironmentObject private var appState: AppState
     @EnvironmentObject private var settings: UserSettings
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.themePaletteIdentity) private var paletteIdentity
     @State private var viewModel: ExtensionsViewModel?
     @State private var mindStampViewModel: MindStampViewModel?
     @State private var habitViewModel: HabitViewModel?
@@ -38,62 +39,56 @@ struct ExtensionsHubView: View {
         NavigationStack {
             GeometryReader { geo in
                 let viewportHeight = geo.size.height
-                ScrollView {
-                    VStack(spacing: WeekSpacing.md) {
-                        if let mindStampViewModel, let viewModel, let habitViewModel {
-                            VStack(spacing: WeekSpacing.md) {
-                                if dynamicTypeSize.isAccessibilitySize {
-                                    // At accessibility sizes the shortcuts need their natural
-                                    // height and the full available width, not a fixed square.
-                                    VStack(spacing: WeekSpacing.md) {
-                                        MindStampsModulePreview(viewModel: mindStampViewModel, animationsActive: moduleTilesActive)
-                                        SuspendedTasksModulePreview(viewModel: viewModel, animationsActive: moduleTilesActive)
-                                    }
-                                } else {
-                                    LazyVGrid(
-                                        columns: [
-                                            GridItem(.flexible(), spacing: WeekSpacing.md),
-                                            GridItem(.flexible())
-                                        ],
-                                        spacing: WeekSpacing.md
-                                    ) {
-                                        MindStampsModulePreview(viewModel: mindStampViewModel, animationsActive: moduleTilesActive)
-                                        SuspendedTasksModulePreview(viewModel: viewModel, animationsActive: moduleTilesActive)
-                                    }
-                                }
-
+                if dynamicTypeSize.isAccessibilitySize {
+                    ScrollView {
+                        VStack(spacing: WeekSpacing.md) {
+                            if let mindStampViewModel, let viewModel, let habitViewModel {
+                                MindStampsModulePreview(viewModel: mindStampViewModel, animationsActive: moduleTilesActive)
+                                SuspendedTasksModulePreview(viewModel: viewModel, animationsActive: moduleTilesActive)
                                 HabitsModulePreview(viewModel: habitViewModel, animationsActive: moduleTilesActive)
-                            }
-                            .background(GeometryReader { proxy in
-                                Color.clear.preference(
-                                    key: HubUpperSectionHeightKey.self,
-                                    value: proxy.size.height
+                                ProjectsModulePreview(
+                                    viewModel: viewModel,
+                                    animationsActive: moduleTilesActive,
+                                    fillsAvailableHeight: false
                                 )
-                            })
-                            .onPreferenceChange(HubUpperSectionHeightKey.self) { newValue in
-                                upperSectionHeight = newValue
                             }
+                        }
+                        .padding(.horizontal, WeekSpacing.base)
+                        .padding(.vertical, WeekSpacing.md)
+                        .frame(minHeight: viewportHeight, alignment: .top)
+                    }
+                    .scrollIndicators(.hidden)
+                } else {
+                    VStack(spacing: 10) {
+                        if let mindStampViewModel, let viewModel, let habitViewModel {
+                            LazyVGrid(
+                                columns: [
+                                    GridItem(.flexible(), spacing: 10),
+                                    GridItem(.flexible())
+                                ],
+                                spacing: 10
+                            ) {
+                                MindStampsModulePreview(viewModel: mindStampViewModel, animationsActive: moduleTilesActive)
+                                SuspendedTasksModulePreview(viewModel: viewModel, animationsActive: moduleTilesActive)
+                            }
+
+                            HabitsModulePreview(viewModel: habitViewModel, animationsActive: moduleTilesActive)
 
                             ProjectsModulePreview(
                                 viewModel: viewModel,
                                 animationsActive: moduleTilesActive,
-                                fillHeight: max(
-                                    0,
-                                    viewportHeight
-                                        - upperSectionHeight
-                                        - WeekSpacing.md      // 与上方区块的间距
-                                        - WeekSpacing.md * 2  // 纵向 padding
-                                )
+                                fillsAvailableHeight: true
                             )
+                            .frame(maxHeight: .infinity)
                         }
                     }
                     .padding(.horizontal, WeekSpacing.base)
-                    .padding(.vertical, WeekSpacing.md)
-                    .frame(minHeight: viewportHeight, alignment: .top)
+                    .padding(.top, 6)
+                    .padding(.bottom, 10)
+                    .frame(width: geo.size.width, height: viewportHeight, alignment: .top)
                 }
-                .scrollIndicators(.hidden)
             }
-            .background(Color.backgroundPrimary)
+            .weekSceneBackground(.nebulaConstellations, animationsActive: animationsActive)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
@@ -154,7 +149,7 @@ private struct SuspendedTasksModulePreview: View {
                 initialDelay: .seconds(4.0),
                 isActive: animationsActive,
                 accessibilityIdentifier: "extensionsSuspendedLiveTile",
-                aspectRatio: dynamicTypeSize.isAccessibilitySize ? nil : 1,
+                aspectRatio: dynamicTypeSize.isAccessibilitySize ? nil : 1.12,
                 minHeight: dynamicTypeSize.isAccessibilitySize ? 150 : 0,
                 tint: { _ in Color.accentOrange },
                 emptyTint: .accentOrange,
@@ -203,14 +198,16 @@ private struct HabitsModulePreview: View {
                 initialDelay: .seconds(3.2),
                 isActive: animationsActive,
                 accessibilityIdentifier: "extensionsHabitsLiveTile",
-                minHeight: 132,
+                minHeight: 112,
                 tint: { $0.habitColor },
                 emptyTint: .accentGreen,
                 quenyaMotif: .inscription
             ) { habit in
+                let stats = viewModel.statistics(for: habit)
                 HabitLiveTile(
                     habit: habit,
-                    streak: viewModel.statistics(for: habit).currentStreak,
+                    streak: stats.currentStreak,
+                    isCompletedToday: stats.todayStatus == .completed,
                     completedToday: progress.completed,
                     scheduledToday: progress.scheduled
                 )
@@ -232,9 +229,12 @@ private struct HabitsModulePreview: View {
 private struct HabitLiveTile: View {
     let habit: HabitModel
     let streak: Int
+    let isCompletedToday: Bool
     let completedToday: Int
     let scheduledToday: Int
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.themeSkin) private var skin
+    @Environment(\.colorScheme) private var colorScheme
 
     private var subtitle: String {
         guard streak > 0 else { return habit.scheduleSummary }
@@ -251,30 +251,52 @@ private struct HabitLiveTile: View {
                 title: String(localized: "extensions.module.habits.title", defaultValue: "习惯追踪"),
                 icon: habit.iconName,
                 tint: habit.habitColor,
-                conceptIcon: "repeat",
                 trailing: String(
                     format: String(localized: "extensions.hub.habits.today_progress", defaultValue: "今日 %1$lld / %2$lld"),
                     locale: Locale.current,
                     Int64(completedToday),
                     Int64(scheduledToday)
-                )
+                ),
+                trailingStyle: .pill
             )
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(habit.name)
-                    .font(.system(.title3, design: .serif, weight: .semibold))
-                    .foregroundStyle(Color.textPrimary)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(Color.textTertiary)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                    .fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .center, spacing: WeekSpacing.sm) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(habit.name)
+                        .font(.system(size: 18, weight: .bold, design: skin.typography.bodyDesign))
+                        .foregroundStyle(Color.textPrimary)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(Color.textSecondary)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: WeekSpacing.sm)
+
+                // Quiet read-only completion ring balancing the right edge.
+                ZStack {
+                    if isCompletedToday {
+                        Circle()
+                            .fill(Color.accentGreen)
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(Color.weekyiiOnSuccess)
+                    } else {
+                        Circle()
+                            .strokeBorder(
+                                Color.textTertiary.opacity(colorScheme == .dark ? 0.36 : 0.28),
+                                lineWidth: 1.75
+                            )
+                    }
+                }
+                .frame(width: 24, height: 24)
+                .accessibilityHidden(true)
             }
 
             HabitWeekStrip(days: HabitWeekStripDay.currentWeek(for: habit), tint: habit.habitColor)
-                .padding(.top, 2)
         }
         .padding(WeekSpacing.md)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -342,18 +364,33 @@ struct HabitWeekStripDay: Identifiable {
 private struct HabitWeekStrip: View {
     let days: [HabitWeekStripDay]
     let tint: Color
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        HStack(spacing: 0) {
+        let slotRadius = max(WeekRadius.small, 8)
+        HStack(spacing: 6) {
             ForEach(days) { day in
                 VStack(spacing: 4) {
-                    mark(for: day.state)
-                        .frame(width: 18, height: 18)
                     Text(WeekyiiWeekday.localizedSymbol(for: day.isoWeekday))
-                        .font(.system(size: 10, weight: day.isToday ? .semibold : .regular))
-                        .foregroundStyle(day.isToday ? Color.weekyiiPrimary : Color.textTertiary)
+                        .font(.system(size: 10, weight: day.isToday ? .semibold : .medium))
+                        .foregroundStyle(day.isToday ? Color.textPrimary : Color.textSecondary)
+                    mark(for: day.state)
+                        .frame(width: 16, height: 16)
                 }
                 .frame(maxWidth: .infinity)
+                .padding(.vertical, 5)
+                .background {
+                    let shape = RoundedRectangle(cornerRadius: slotRadius, style: .continuous)
+                    if day.isToday {
+                        shape
+                            .fill(Color.weekyiiPrimary.opacity(colorScheme == .dark ? 0.16 : 0.09))
+                            .overlay {
+                                shape.strokeBorder(Color.weekyiiPrimary.opacity(0.45), lineWidth: 1)
+                            }
+                    } else {
+                        shape.fill(Color.backgroundTertiary.opacity(colorScheme == .dark ? 0.45 : 0.55))
+                    }
+                }
             }
         }
         .accessibilityHidden(true)
@@ -363,18 +400,29 @@ private struct HabitWeekStrip: View {
     private func mark(for state: HabitWeekStripDay.State) -> some View {
         switch state {
         case .completed:
-            Circle().fill(Color.accentGreen)
+            ZStack {
+                Circle().fill(Color.accentGreen)
+                Image(systemName: "checkmark")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(Color.weekyiiOnSuccess)
+            }
+            .frame(width: 16, height: 16)
         case .missed:
-            Circle().fill(Color.taskDDL.opacity(0.35))
+            Circle()
+                .fill(Color.taskDDL.opacity(colorScheme == .dark ? 0.60 : 0.48))
+                .frame(width: 10, height: 10)
         case .pendingToday:
             Circle()
-                .stroke(Color.weekyiiPrimary, style: StrokeStyle(lineWidth: 2, dash: [3, 2.5]))
+                .stroke(Color.weekyiiPrimary, style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [3, 3]))
                 .padding(1)
         case .upcoming:
-            Circle().fill(Color.backgroundTertiary)
+            Circle()
+                .strokeBorder(Color.textTertiary.opacity(0.28), lineWidth: 1.25)
+                .frame(width: 10, height: 10)
         case .rest:
-            Circle().fill(Color.backgroundTertiary)
-                .frame(width: 6, height: 6)
+            Capsule()
+                .fill(Color.textTertiary.opacity(0.28))
+                .frame(width: 8, height: 2)
         }
     }
 }
@@ -384,11 +432,7 @@ private struct HabitWeekStrip: View {
 private struct ProjectsModulePreview: View {
     let viewModel: ExtensionsViewModel
     let animationsActive: Bool
-    /// 视口剩余可拉伸高度；瓦片只吃富余空间，绝不低于自身内容高度。
-    var fillHeight: CGFloat = 0
-
-    /// 卡片最终高度。空态要自己撑到这个高度，占位图标才落得进卡片中间。
-    private var tileHeight: CGFloat { max(172, fillHeight) }
+    var fillsAvailableHeight: Bool = true
 
     var body: some View {
         NavigationLink {
@@ -399,19 +443,20 @@ private struct ProjectsModulePreview: View {
                 initialDelay: .seconds(5.6),
                 isActive: animationsActive,
                 accessibilityIdentifier: "extensionsProjectsLiveTile",
-                minHeight: tileHeight,
-                stretches: true,
+                minHeight: fillsAvailableHeight ? 180 : 220,
+                stretches: !fillsAvailableHeight,
+                fillsAvailableHeight: fillsAvailableHeight,
                 tint: { Color.weekyiiEmphasis(hex: $0.colorHex) },
                 emptyTint: .weekyiiPrimary,
                 quenyaMotif: .tree,
-                showsTopAccent: true
+                showsTopAccent: false
             ) { snapshot in
                 ProjectFocusLiveTile(
                     snapshot: snapshot,
                     projectCount: viewModel.activeProjects().count
                 )
             } emptyContent: {
-                ProjectEmptyLiveTile(height: tileHeight)
+                ProjectEmptyLiveTile(height: fillsAvailableHeight ? nil : 220)
             }
         }
         .buttonStyle(.plain)
@@ -479,7 +524,7 @@ private struct SuspendedTasksFullView: View {
             .padding(.horizontal, WeekSpacing.base)
             .padding(.vertical, WeekSpacing.md)
         }
-        .background(Color.backgroundPrimary)
+        .weekSceneBackground(.nebulaConstellations)
         .navigationTitle("悬置箱")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -993,7 +1038,7 @@ private struct SuspendedTaskEditorSheet: View {
                 }
                 .padding(WeekSpacing.base)
             }
-            .background(Color.backgroundPrimary)
+            .weekSceneBackground(.nebulaConstellations)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1261,7 +1306,7 @@ private struct SuspendedTaskAssignSheet: View {
                 Spacer()
             }
             .padding(WeekSpacing.base)
-            .background(Color.backgroundPrimary)
+            .weekSceneBackground(.nebulaConstellations)
             .navigationTitle("分配到某天")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1337,7 +1382,7 @@ private struct MindStampsModulePreview: View {
                 initialDelay: .seconds(2.4),
                 isActive: animationsActive,
                 accessibilityIdentifier: "extensionsMindStampsLiveTile",
-                aspectRatio: dynamicTypeSize.isAccessibilitySize ? nil : 1,
+                aspectRatio: dynamicTypeSize.isAccessibilitySize ? nil : 1.12,
                 minHeight: dynamicTypeSize.isAccessibilitySize ? 150 : 0,
                 tint: { _ in Color.accentPink },
                 emptyTint: .accentPink,
@@ -1440,6 +1485,7 @@ private struct MindStampLiveTile: View {
     let stamp: MindStampItem
     let totalCount: Int
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.themeSkin) private var skin
 
     private var image: UIImage? {
         guard let blob = stamp.imageBlob else { return nil }
@@ -1452,40 +1498,51 @@ private struct MindStampLiveTile: View {
                 title: String(localized: "extensions.module.mindstamps.title") + " · \(totalCount)",
                 icon: "bandage.fill",
                 tint: image == nil ? .accentPink : .white,
-                textColor: image == nil ? .textTertiary : .white.opacity(0.85),
+                textColor: image == nil ? .textSecondary : .white,
                 trailing: "",
+                showsChevron: image == nil,
                 overImage: image != nil
             )
 
             Spacer(minLength: WeekSpacing.sm)
 
             Text(stamp.text.isEmpty ? String(localized: "extensions.hub.mindstamps.image_only") : "\u{201C}\(stamp.text)\u{201D}")
-                .font(.system(.title3, design: .serif))
+                .font(.system(size: 19, weight: .bold, design: skin.typography.bodyDesign))
                 .foregroundStyle(image == nil ? Color.textPrimary : .white)
+                .shadow(color: image == nil ? .clear : Color.black.opacity(0.35), radius: 3, y: 1)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : (image == nil ? 3 : 2))
                 .fixedSize(horizontal: false, vertical: true)
                 .multilineTextAlignment(.leading)
 
             Text(stamp.createdAt, format: .dateTime.month().day().hour().minute())
-                .font(.caption2)
-                .foregroundStyle(image == nil ? Color.textTertiary : .white.opacity(0.82))
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(image == nil ? Color.textTertiary : .white.opacity(0.84))
+                .monospacedDigit()
         }
         .padding(WeekSpacing.md)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background {
             GeometryReader { proxy in
                 ZStack {
-                    Color.accentPink.opacity(0.08)
                     if let image {
                         Image(uiImage: image)
                             .resizable()
-                            .scaledToFit()
+                            .scaledToFill()
                             .frame(width: proxy.size.width, height: proxy.size.height)
+                            .clipped()
+                        // Dual-end scrim ensures top pill and bottom quote stay legible on any photo.
                         LinearGradient(
-                            colors: [.black.opacity(0.02), .black.opacity(0.58)],
+                            stops: [
+                                .init(color: .black.opacity(0.28), location: 0.0),
+                                .init(color: .black.opacity(0.04), location: 0.35),
+                                .init(color: .black.opacity(0.22), location: 0.62),
+                                .init(color: .black.opacity(0.76), location: 1.0)
+                            ],
                             startPoint: .top,
                             endPoint: .bottom
                         )
+                    } else {
+                        Color.accentPink.opacity(0.05)
                     }
                 }
                 .clipped()
@@ -1499,6 +1556,8 @@ private struct SuspendedTaskLiveTile: View {
     let task: SuspendedTaskItem
     let totalCount: Int
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.themeSkin) private var skin
+    @Environment(\.colorScheme) private var colorScheme
     private let calendar = Calendar(identifier: .iso8601)
 
     private var deadline: Date { calendar.startOfDay(for: task.decisionDeadline) }
@@ -1507,6 +1566,13 @@ private struct SuspendedTaskLiveTile: View {
 
     private var countdownColor: Color {
         daysLeft <= 0 ? .taskDDL : .suspendedModuleTint
+    }
+
+    /// Subtle urgency arc: closer deadlines fill more of the open 260° gauge.
+    private var gaugeProgress: CGFloat {
+        if daysLeft <= 0 { return 1.0 }
+        let clamped = min(Double(daysLeft), 30.0)
+        return CGFloat(max(0.18, 1.0 - (clamped / 34.0)))
     }
 
     /// Big numeral + caption: how long until this task must be decided.
@@ -1526,52 +1592,89 @@ private struct SuspendedTaskLiveTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: WeekSpacing.xs) {
             HubModuleLabel(
-                title: String(localized: "extensions.module.suspended.title")
-                    + " · "
-                    + String(
-                        format: String(localized: "extensions.hub.suspended.count"),
-                        locale: Locale.current,
-                        Int64(totalCount)
-                    ),
+                title: String(localized: "extensions.module.suspended.title"),
                 icon: "hourglass.circle.fill",
                 tint: .suspendedModuleTint,
-                trailing: ""
+                trailing: String(
+                    format: String(localized: "extensions.hub.suspended.count"),
+                    locale: Locale.current,
+                    Int64(totalCount)
+                )
             )
 
-            Spacer(minLength: 0)
+            Spacer(minLength: 2)
 
-            let countdownLayout = dynamicTypeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
-                : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 4))
-            countdownLayout {
-                Text(countdown.value)
-                    .font(.system(size: 40, weight: .regular, design: .serif))
-                    .foregroundStyle(countdownColor)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                    .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 1 : 0.6)
-                    .contentTransition(.numericText())
-                Text(countdown.caption)
-                    .font(.caption)
-                    .foregroundStyle(Color.textSecondary)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                    .fixedSize(horizontal: false, vertical: true)
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(countdown.value)
+                        .font(.system(size: 36, weight: .bold, design: skin.typography.bodyDesign))
+                        .foregroundStyle(countdownColor)
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                    Text(countdown.caption)
+                        .font(.caption)
+                        .foregroundStyle(Color.textSecondary)
+                }
+            } else {
+                ZStack {
+                    Circle()
+                        .trim(from: 0.14, to: 0.86)
+                        .stroke(
+                            countdownColor.opacity(colorScheme == .dark ? 0.22 : 0.16),
+                            style: StrokeStyle(lineWidth: 3.5, lineCap: .round)
+                        )
+                        .rotationEffect(.degrees(90))
+                    Circle()
+                        .trim(from: 0.14, to: 0.14 + 0.72 * gaugeProgress)
+                        .stroke(
+                            countdownColor,
+                            style: StrokeStyle(lineWidth: 3.5, lineCap: .round)
+                        )
+                        .rotationEffect(.degrees(90))
+
+                    VStack(spacing: 0) {
+                        Text(countdown.value)
+                            .font(.system(size: 23, weight: .bold, design: skin.typography.bodyDesign))
+                            .foregroundStyle(countdownColor)
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.65)
+                            .contentTransition(.numericText())
+                        Text(countdown.caption)
+                            .font(.system(size: 9.5, weight: .medium))
+                            .foregroundStyle(Color.textSecondary)
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 6)
+                }
+                .frame(width: 68, height: 68)
+                .frame(maxWidth: .infinity)
             }
+
+            Spacer(minLength: 2)
 
             HStack(spacing: 6) {
                 Circle()
                     .fill(task.taskType.color)
                     .frame(width: 6, height: 6)
                 Text(task.title)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.system(size: 12, weight: .semibold, design: skin.typography.bodyDesign))
                     .foregroundStyle(Color.textPrimary)
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                Color.backgroundTertiary.opacity(colorScheme == .dark ? 0.50 : 0.62),
+                in: RoundedRectangle(cornerRadius: max(WeekRadius.small, 8), style: .continuous)
+            )
             .accessibilityElement(children: .combine)
             .accessibilityLabel(task.title + ", " + task.taskType.displayName)
         }
         .padding(WeekSpacing.md)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 
@@ -1579,6 +1682,8 @@ private struct ProjectFocusLiveTile: View {
     let snapshot: ProjectTileSnapshot
     let projectCount: Int
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.themeSkin) private var skin
+    @Environment(\.colorScheme) private var colorScheme
     private let calendar = Calendar(identifier: .iso8601)
 
     /// 焦点卡在浅色卡片上呈现，项目色只作前景与描边，过亮的色系需压暗后才可读。
@@ -1642,7 +1747,6 @@ private struct ProjectFocusLiveTile: View {
                 title: String(localized: "extensions.module.projects.title"),
                 icon: snapshot.icon,
                 tint: projectColor,
-                conceptIcon: "folder",
                 trailing: String(
                     format: String(localized: "extensions.hub.projects.total_projects", defaultValue: "共 %lld 个项目"),
                     locale: Locale.current,
@@ -1652,10 +1756,10 @@ private struct ProjectFocusLiveTile: View {
 
             let titleLayout = dynamicTypeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: WeekSpacing.xs))
-                : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+                : AnyLayout(HStackLayout(alignment: .center))
             titleLayout {
                 Text(snapshot.name)
-                    .font(.system(.title2, design: .serif, weight: .semibold))
+                    .font(.system(size: 18, weight: .bold, design: skin.typography.bodyDesign))
                     .foregroundStyle(Color.textPrimary)
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1663,41 +1767,36 @@ private struct ProjectFocusLiveTile: View {
                     Spacer(minLength: WeekSpacing.sm)
                 }
                 if snapshot.totalCount > 0 {
-                    Text(
-                        String(
-                            format: String(localized: "extensions.hub.projects.completed_ratio", defaultValue: "%1$lld / %2$lld 完成"),
-                            locale: Locale.current,
-                            Int64(snapshot.completedCount),
-                            Int64(snapshot.totalCount)
+                    Text("\(snapshot.completedCount) / \(snapshot.totalCount)")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.textSecondary)
+                        .monospacedDigit()
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2.5)
+                        .background(
+                            Color.backgroundTertiary.opacity(colorScheme == .dark ? 0.55 : 0.70),
+                            in: Capsule()
                         )
-                    )
-                    .font(.caption)
-                    .foregroundStyle(Color.textTertiary)
-                    .monospacedDigit()
                 }
             }
 
             VStack(alignment: .leading, spacing: 6) {
                 taskSegments
-                Text(statusLine.text)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(statusLine.color)
+                statusPill
             }
 
             // An empty project has nothing to step into; the status line says it all.
             if snapshot.totalCount > 0 {
                 nextStepBlock
-                    .padding(.top, WeekSpacing.xs)
             }
 
-            if !laterTasks.isEmpty {
+            if dynamicTypeSize.isAccessibilitySize && !laterTasks.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(Array(laterTasks.enumerated()), id: \.offset) { _, entry in
                         HStack {
                             Text(entry.title)
                                 .font(.caption)
                                 .foregroundStyle(Color.textSecondary)
-                                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                                 .fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: WeekSpacing.sm)
                             if let date = entry.date {
@@ -1717,11 +1816,31 @@ private struct ProjectFocusLiveTile: View {
                 emptyProjectPrompt
             } else {
                 ProjectHubRhythmChart(points: snapshot.trend, accent: projectColor)
-                    .padding(.top, WeekSpacing.sm)
             }
         }
         .padding(WeekSpacing.md)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var statusPill: some View {
+        let isAlert = snapshot.expiredCount > 0 && snapshot.completedCount < snapshot.totalCount
+        let isDone = snapshot.totalCount > 0 && snapshot.completedCount >= snapshot.totalCount
+        let pillBg: Color = isAlert
+            ? Color.taskDDL.opacity(colorScheme == .dark ? 0.20 : 0.11)
+            : (isDone
+                ? Color.accentGreen.opacity(colorScheme == .dark ? 0.20 : 0.12)
+                : Color.backgroundTertiary.opacity(colorScheme == .dark ? 0.45 : 0.60))
+        return HStack(spacing: 5) {
+            Circle()
+                .fill(statusLine.color)
+                .frame(width: 6, height: 6)
+            Text(statusLine.text)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(statusLine.color)
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 4)
+        .background(pillBg, in: Capsule())
     }
 
     private var emptyProjectPrompt: some View {
@@ -1741,7 +1860,7 @@ private struct ProjectFocusLiveTile: View {
         .padding(.top, WeekSpacing.sm)
     }
 
-    /// Completed (green) → overdue (red) → open (neutral), one capsule per task.
+    /// Completed (green) → overdue (soft red with crisp outline) → open (neutral), one capsule per task.
     @ViewBuilder
     private var taskSegments: some View {
         let completed = snapshot.completedCount
@@ -1750,19 +1869,19 @@ private struct ProjectFocusLiveTile: View {
         if snapshot.totalCount == 0 {
             Capsule().fill(Color.backgroundTertiary).frame(height: 8)
         } else if snapshot.totalCount <= Self.segmentLimit {
-            HStack(spacing: 4) {
+            HStack(spacing: 5) {
                 ForEach(0..<completed, id: \.self) { _ in segment(Color.accentGreen) }
-                ForEach(0..<overdue, id: \.self) { _ in segment(Color.taskDDL.opacity(0.8)) }
+                ForEach(0..<overdue, id: \.self) { _ in overdueSegment }
                 ForEach(0..<open, id: \.self) { _ in segment(Color.backgroundTertiary) }
             }
             .frame(height: 8)
         } else {
             GeometryReader { proxy in
                 let total = CGFloat(max(completed + overdue + open, 1))
-                let width = proxy.size.width - 8
-                HStack(spacing: 4) {
+                let width = proxy.size.width - 10
+                HStack(spacing: 5) {
                     if completed > 0 { segment(Color.accentGreen).frame(width: width * CGFloat(completed) / total) }
-                    if overdue > 0 { segment(Color.taskDDL.opacity(0.8)).frame(width: width * CGFloat(overdue) / total) }
+                    if overdue > 0 { overdueSegment.frame(width: width * CGFloat(overdue) / total) }
                     if open > 0 { segment(Color.backgroundTertiary) }
                 }
             }
@@ -1774,20 +1893,32 @@ private struct ProjectFocusLiveTile: View {
         Capsule().fill(color).frame(maxWidth: .infinity)
     }
 
+    private var overdueSegment: some View {
+        Capsule()
+            .fill(Color.taskDDL.opacity(colorScheme == .dark ? 0.30 : 0.18))
+            .overlay {
+                Capsule()
+                    .strokeBorder(Color.taskDDL.opacity(colorScheme == .dark ? 0.85 : 0.72), lineWidth: 1.25)
+            }
+            .frame(maxWidth: .infinity)
+    }
+
     private var nextStepBlock: some View {
         let accent = nextTaskIsOverdue ? Color.taskDDL : projectColor
-        return HStack(alignment: .top, spacing: 10) {
-            RoundedRectangle(cornerRadius: 1.5)
-                .fill(snapshot.nextTaskTitle == nil ? Color.backgroundTertiary : accent)
+        let barColor = snapshot.nextTaskTitle == nil ? Color.taskDDL.opacity(0.65) : accent
+        return HStack(alignment: .center, spacing: 10) {
+            Capsule()
+                .fill(barColor)
                 .frame(width: 3)
+                .padding(.vertical, 2)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(String(localized: "extensions.hub.projects.next_step"))
-                    .font(.caption2)
+                    .font(.caption2.weight(.medium))
                     .foregroundStyle(Color.textTertiary)
                 Text(snapshot.nextTaskTitle ?? String(localized: "extensions.hub.projects.no_next_task"))
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(snapshot.nextTaskTitle != nil ? Color.textPrimary : Color.textTertiary)
+                    .foregroundStyle(snapshot.nextTaskTitle != nil ? Color.textPrimary : Color.textSecondary)
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                     .fixedSize(horizontal: false, vertical: true)
                 if let date = snapshot.nextTaskDate {
@@ -1796,7 +1927,15 @@ private struct ProjectFocusLiveTile: View {
                         .foregroundStyle(nextTaskIsOverdue ? Color.taskDDL : Color.textSecondary)
                 }
             }
+            Spacer(minLength: 0)
         }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            Color.backgroundTertiary.opacity(colorScheme == .dark ? 0.42 : 0.55),
+            in: RoundedRectangle(cornerRadius: max(WeekRadius.medium, 10), style: .continuous)
+        )
         .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -1824,54 +1963,84 @@ private struct ProjectFocusLiveTile: View {
 private struct ProjectHubRhythmChart: View {
     let points: [ProjectTileTrendPoint]
     let accent: Color
+    @Environment(\.colorScheme) private var colorScheme
     private let calendar = Calendar(identifier: .iso8601)
 
     private var today: Date { calendar.startOfDay(for: Date()) }
     private var peak: Int { max(points.map { $0.completed + $0.planned }.max() ?? 0, 1) }
     private var isQuiet: Bool { points.allSatisfy { $0.completed == 0 && $0.planned == 0 } }
 
+    private var axisLabels: (leading: String, middle: String, trailing: String) {
+        guard !points.isEmpty else { return ("", "", "") }
+        let first = axisText(for: points[0].day)
+        let mid = axisText(for: points[points.count / 2].day)
+        let last = axisText(for: points[points.count - 1].day)
+        return (first, mid, last)
+    }
+
+    private func axisText(for date: Date) -> String {
+        if calendar.isDate(date, inSameDayAs: today) {
+            return String(localized: "extensions.hub.projects.next.today", defaultValue: "今天")
+        }
+        return date.formatted(.dateTime.day())
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: WeekSpacing.sm) {
                 Text(String(localized: "extensions.hub.projects.rhythm.title", defaultValue: "近两周节奏"))
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(Color.textTertiary)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color.textSecondary)
                 Spacer(minLength: 0)
                 legendItem(Color.accentGreen, String(localized: "extensions.hub.projects.rhythm.done", defaultValue: "完成"))
-                legendItem(Color.taskDDL.opacity(0.45), String(localized: "extensions.hub.projects.rhythm.owed", defaultValue: "欠下"))
-                legendItem(accent.opacity(0.45), String(localized: "extensions.hub.projects.rhythm.planned", defaultValue: "计划"))
+                legendItem(Color.taskDDL.opacity(0.65), String(localized: "extensions.hub.projects.rhythm.owed", defaultValue: "欠下"))
+                legendItem(accent.opacity(0.65), String(localized: "extensions.hub.projects.rhythm.planned", defaultValue: "计划"))
             }
 
             GeometryReader { proxy in
-                HStack(alignment: .bottom, spacing: 4) {
+                HStack(alignment: .bottom, spacing: 6) {
                     ForEach(Array(points.enumerated()), id: \.offset) { _, point in
                         bar(for: point, height: proxy.size.height)
                     }
                 }
             }
-            .frame(minHeight: 36, maxHeight: .infinity)
+            .frame(minHeight: 32, maxHeight: .infinity)
             .overlay {
                 if isQuiet {
                     Text(String(localized: "extensions.hub.projects.rhythm.quiet", defaultValue: "这两周还没有动静"))
-                        .font(.caption)
-                        .foregroundStyle(Color.textTertiary)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(Color.textSecondary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(
+                            Color.backgroundSecondary.opacity(colorScheme == .dark ? 0.72 : 0.85),
+                            in: Capsule()
+                        )
                 }
             }
 
-            HStack(spacing: 4) {
-                ForEach(Array(points.enumerated()), id: \.offset) { _, point in
-                    let isToday = calendar.isDate(point.day, inSameDayAs: today)
-                    Text(isToday
-                         ? String(localized: "extensions.hub.projects.next.today", defaultValue: "今天")
-                         : point.day.formatted(.dateTime.day()))
-                        .font(.system(size: 9, weight: isToday ? .semibold : .regular))
-                        .foregroundStyle(isToday ? Color.weekyiiPrimary : Color.textTertiary)
-                        .lineLimit(1)
-                        .fixedSize()
-                        .frame(maxWidth: .infinity)
-                }
+            let labels = axisLabels
+            HStack {
+                Text(labels.leading)
+                    .font(.system(size: 10, weight: .regular))
+                    .foregroundStyle(Color.textTertiary)
+                Spacer(minLength: 0)
+                Text(labels.middle)
+                    .font(.system(size: 10, weight: .regular))
+                    .foregroundStyle(Color.textTertiary)
+                Spacer(minLength: 0)
+                let lastIsToday = points.last.map { calendar.isDate($0.day, inSameDayAs: today) } ?? false
+                Text(labels.trailing)
+                    .font(.system(size: 10, weight: lastIsToday ? .semibold : .regular))
+                    .foregroundStyle(lastIsToday ? Color.weekyiiPrimary : Color.textTertiary)
             }
+            .monospacedDigit()
         }
+        .padding(10)
+        .background(
+            Color.backgroundTertiary.opacity(colorScheme == .dark ? 0.42 : 0.55),
+            in: RoundedRectangle(cornerRadius: max(WeekRadius.medium, 10), style: .continuous)
+        )
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(String(localized: "extensions.hub.projects.rhythm.title", defaultValue: "近两周节奏"))
     }
@@ -1883,20 +2052,23 @@ private struct ProjectHubRhythmChart: View {
         let unit = height / CGFloat(peak)
         ZStack(alignment: .bottom) {
             if isFuture {
-                RoundedRectangle(cornerRadius: 3, style: .continuous)
-                    .strokeBorder(Color.backgroundTertiary, lineWidth: 1)
+                Capsule()
+                    .strokeBorder(
+                        Color.textPrimary.opacity(colorScheme == .dark ? 0.12 : 0.10),
+                        lineWidth: 1
+                    )
             } else {
-                RoundedRectangle(cornerRadius: 3, style: .continuous)
-                    .fill(Color.backgroundTertiary.opacity(0.55))
+                Capsule()
+                    .fill(Color.textPrimary.opacity(colorScheme == .dark ? 0.08 : 0.07))
             }
             VStack(spacing: 2) {
                 if point.planned > 0 {
-                    RoundedRectangle(cornerRadius: 3, style: .continuous)
-                        .fill(isFuture ? accent.opacity(0.45) : Color.taskDDL.opacity(0.45))
+                    Capsule()
+                        .fill(isFuture ? accent.opacity(0.65) : Color.taskDDL.opacity(0.65))
                         .frame(height: max(4, unit * CGFloat(point.planned) - 2))
                 }
                 if point.completed > 0 {
-                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                    Capsule()
                         .fill(Color.accentGreen)
                         .frame(height: max(4, unit * CGFloat(point.completed)))
                 }
@@ -1906,19 +2078,18 @@ private struct ProjectHubRhythmChart: View {
     }
 
     private func legendItem(_ color: Color, _ text: String) -> some View {
-        HStack(spacing: 3) {
-            RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 7, height: 7)
+        HStack(spacing: 4) {
+            Circle().fill(color).frame(width: 6, height: 6)
             Text(text)
-                .font(.system(size: 9))
+                .font(.system(size: 10))
                 .foregroundStyle(Color.textTertiary)
         }
     }
 }
 
 private struct ProjectEmptyLiveTile: View {
-    /// 与 `LiveModuleTile` 的拉伸高度一致。空态没有内容可量自然高度，
-    /// 所以直接吃满这个高度，占位图标才能真正落到卡片中间而不是贴顶。
-    let height: CGFloat
+    /// 可选固定高度；单屏 Bento 模式下传 `nil` 以填满剩余高度。
+    let height: CGFloat?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -1954,32 +2125,68 @@ private struct ProjectEmptyLiveTile: View {
             Spacer(minLength: WeekSpacing.md)
         }
         .padding(WeekSpacing.md)
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: height == nil ? .infinity : nil, alignment: .top)
         .frame(height: height, alignment: .top)
     }
 }
 
 
 /// Module label shared by every hub face: a small tinted icon anchors the
-/// module, while the text stays quiet so colour belongs to the content.
+/// module, while the text stays crisp and an optional trailing pill / chevron
+/// signals navigation.
 private struct HubModuleLabel: View {
+    enum TrailingStyle {
+        case plain
+        case pill
+    }
+
     let title: String
     var icon: String? = nil
     var tint: Color = .textTertiary
-    /// A small semantic cue, independent of a user-selected habit/project icon.
+    /// Retained for compatibility; omitted in the clean standard layout.
     var conceptIcon: String? = nil
-    var textColor: Color = .textTertiary
+    var textColor: Color = .textPrimary
     let trailing: String
-    /// Drawn over a photo: keep the caller's light colours.
+    var trailingStyle: TrailingStyle = .plain
+    var showsChevron: Bool = true
+    /// Drawn over a photo: renders as a frosted translucent capsule pill.
     var overImage: Bool = false
     @Environment(\.themeSkin) private var skin
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        if skin.drawsMiddleEarthGlyphs, let section = skin.section, !overImage {
+        if overImage {
+            overImagePill
+        } else if skin.drawsMiddleEarthGlyphs, let section = skin.section {
             bookLabel(section)
         } else {
             standardLabel
+        }
+    }
+
+    private var overImagePill: some View {
+        HStack(spacing: 5) {
+            if let icon {
+                Image(systemName: icon)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .accessibilityHidden(true)
+            }
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background {
+            Capsule()
+                .fill(Color.black.opacity(0.38))
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay {
+                    Capsule().strokeBorder(Color.white.opacity(0.24), lineWidth: 0.5)
+                }
         }
     }
 
@@ -1998,12 +2205,11 @@ private struct HubModuleLabel: View {
                 .tracking(max(section.titleTracking, 0.6))
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                 .fixedSize(horizontal: false, vertical: true)
-            conceptMark
             Spacer(minLength: 0)
             if !trailing.isEmpty {
                 Text(trailing)
                     .font(.caption2.weight(.medium))
-                    .foregroundStyle(section.countInk?.color ?? textColor)
+                    .foregroundStyle(section.countInk?.color ?? .textTertiary)
                     .monospacedDigit()
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                     .fixedSize(horizontal: false, vertical: true)
@@ -2012,7 +2218,7 @@ private struct HubModuleLabel: View {
     }
 
     private var standardLabel: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 7) {
             if let icon {
                 Group {
                     if skin.glyphs == .cat, let glyph = CatGlyph(systemName: icon) {
@@ -2025,35 +2231,49 @@ private struct HubModuleLabel: View {
                 }
                 .foregroundStyle(tint)
                 .frame(width: 24, height: 24)
-                .background(tint.opacity(0.12), in: Circle())
+                .background(
+                    tint.opacity(colorScheme == .dark ? 0.22 : 0.14),
+                    in: RoundedRectangle(cornerRadius: skin.glyphs == .cat ? 12 : max(WeekRadius.small, 7), style: .continuous)
+                )
                 .accessibilityHidden(true)
             }
             Text(title)
-                .font(.caption2.weight(.medium))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(textColor)
-                .tracking(0.4)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                 .fixedSize(horizontal: false, vertical: true)
-            conceptMark
-            Spacer(minLength: 0)
-            if !trailing.isEmpty {
-                Text(trailing)
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(textColor)
-                    .monospacedDigit()
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            Spacer(minLength: 4)
+            trailingView
         }
     }
 
     @ViewBuilder
-    private var conceptMark: some View {
-        if let conceptIcon {
-            Image(systemName: conceptIcon)
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(tint.opacity(0.75))
-                .accessibilityHidden(true)
+    private var trailingView: some View {
+        if !trailing.isEmpty || showsChevron {
+            HStack(spacing: 3) {
+                if !trailing.isEmpty {
+                    Text(trailing)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(Color.textSecondary)
+                        .monospacedDigit()
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if showsChevron {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(Color.textTertiary.opacity(0.75))
+                        .accessibilityHidden(true)
+                }
+            }
+            .padding(.horizontal, trailingStyle == .pill ? 9 : 0)
+            .padding(.vertical, trailingStyle == .pill ? 4 : 0)
+            .background {
+                if trailingStyle == .pill {
+                    Capsule()
+                        .fill(Color.backgroundTertiary.opacity(colorScheme == .dark ? 0.55 : 0.68))
+                }
+            }
         }
     }
 }
@@ -2140,7 +2360,7 @@ private struct ProjectsFullView: View {
     var body: some View {
         content
             .accessibilityIdentifier("projectsFullView")
-            .background(Color.backgroundPrimary.ignoresSafeArea())
+            .weekSceneBackground(.nebulaConstellations)
             .navigationTitle(String(localized: "extensions.tab.projects"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { editToolbar }
@@ -3355,36 +3575,84 @@ private struct ProjectTileDropDelegate: DropDelegate {
 private struct MindStampsFullView: View {
     @State var viewModel: MindStampViewModel
     @State private var showingEditor = false
+    @AppStorage("mindStampBrowseMode") private var persistedBrowseModeRaw: String = MindStampBrowseMode.list.rawValue
+    @State private var uiTestBrowseModeRaw: String = MindStampBrowseMode.list.rawValue
+    @EnvironmentObject private var settings: UserSettings
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var isUITesting: Bool {
+        ProcessInfo.processInfo.arguments.contains("-uiTesting")
+    }
+
+    private var browseModeRaw: String {
+        get { isUITesting ? uiTestBrowseModeRaw : persistedBrowseModeRaw }
+        nonmutating set {
+            if isUITesting {
+                uiTestBrowseModeRaw = newValue
+            } else {
+                persistedBrowseModeRaw = newValue
+            }
+        }
+    }
+
+    private var browseMode: MindStampBrowseMode {
+        MindStampBrowseMode(rawValue: browseModeRaw) ?? .list
+    }
+
+    private var accentColor: Color {
+        switch settings.selectedTheme {
+        case .quenya: return Color.dynamic(lightHex: "#80602E", darkHex: "#DBB66D")
+        case .astrolabe: return Color.dynamic(lightHex: "#1B3B6F", darkHex: "#E5B968")
+        case .cat: return Color.dynamic(lightHex: "#D46A32", darkHex: "#F29A5E")
+        case .brutal: return Color.dynamic(lightHex: "#111111", darkHex: "#FFD43B")
+        case .neon: return Color.dynamic(lightHex: "#0091A8", darkHex: "#00F0FF")
+        case .paper: return Color.dynamic(lightHex: "#B23A2E", darkHex: "#E0705F")
+        case .terminal: return Color.dynamic(lightHex: "#1B7F3B", darkHex: "#33FF66")
+        default: return Color.accentPink
+        }
+    }
 
     init(viewModel: MindStampViewModel) {
         _viewModel = State(initialValue: viewModel)
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: WeekSpacing.md) {
-                if viewModel.stamps.isEmpty {
+        Group {
+            if viewModel.stamps.isEmpty {
+                ScrollView {
                     emptyState
-                } else {
-                    VStack(alignment: .leading, spacing: WeekSpacing.xs) {
-                        Text(String(localized: "mindstamp.visual.heading", defaultValue: "把此刻，轻轻留住。"))
-                            .font(.titleSmall)
-                            .foregroundStyle(Color.textPrimary)
-                        Text(String(localized: "mindstamp.visual.subtitle", defaultValue: "文字或图片，都可以留在这里"))
-                            .font(.caption)
-                            .foregroundStyle(Color.textSecondary)
+                        .padding(.horizontal, WeekSpacing.base)
+                        .padding(.top, WeekSpacing.sm)
+                }
+            } else if browseMode == .deck {
+                VStack(spacing: WeekSpacing.sm) {
+                    browseModeBar
+                        .padding(.horizontal, WeekSpacing.base)
+                        .padding(.top, WeekSpacing.xs)
+
+                    Spacer(minLength: 0)
+
+                    MindStampListView(viewModel: viewModel, browseMode: .deck)
+                        .padding(.horizontal, WeekSpacing.base)
+
+                    Spacer(minLength: 0)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            } else {
+                ScrollView {
+                    VStack(spacing: WeekSpacing.md) {
+                        browseModeBar
+                        poeticHeaderCard
+                        MindStampListView(viewModel: viewModel, browseMode: .list)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(WeekSpacing.lg)
-                    .extensionAccentSurface(.accentPink)
-                    MindStampListView(viewModel: viewModel)
+                    .padding(.horizontal, WeekSpacing.base)
+                    .padding(.top, WeekSpacing.xs)
+                    .padding(.bottom, WeekSpacing.xl)
+                    .frame(maxWidth: .infinity, alignment: .top)
                 }
             }
-            .padding(.horizontal, WeekSpacing.base)
-            .padding(.top, WeekSpacing.sm)
-            .frame(maxWidth: .infinity, alignment: .top)
         }
-        .background(Color.backgroundPrimary.ignoresSafeArea())
+        .weekSceneBackground(.nebulaConstellations)
         .navigationTitle(String(localized: "extensions.tab.mindstamps"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -3394,7 +3662,7 @@ private struct MindStampsFullView: View {
                 } label: {
                     Image(systemName: "plus.circle.fill")
                         .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(Color.accentPink)
+                        .foregroundStyle(accentColor)
                 }
                 .buttonStyle(ScaleButtonStyle())
                 .accessibilityLabel(String(localized: "mindstamp.add"))
@@ -3406,6 +3674,79 @@ private struct MindStampsFullView: View {
         }) {
             MindStampEditorSheet(viewModel: viewModel)
         }
+    }
+
+    private var browseModeBar: some View {
+        let radius: CGFloat = settings.selectedTheme == .terminal ? 0 : (settings.selectedTheme == .brutal ? 4 : 99)
+        return HStack(spacing: 4) {
+            ForEach(MindStampBrowseMode.allCases) { mode in
+                let isSelected = mode == browseMode
+                Button {
+                    withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+                        browseModeRaw = mode.rawValue
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: mode.systemImage)
+                            .font(.system(size: 12, weight: .semibold))
+                        Text(mode.title)
+                            .font(.caption.weight(isSelected ? .semibold : .medium))
+                    }
+                    .foregroundStyle(isSelected ? Color.textPrimary : Color.textSecondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .background {
+                        if isSelected {
+                            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                                .fill(Color.backgroundSecondary)
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+                                        .strokeBorder(
+                                            accentColor.opacity(settings.selectedTheme == .brutal ? 1 : 0.32),
+                                            lineWidth: settings.selectedTheme == .brutal ? 1.5 : 0.75
+                                        )
+                                }
+                                .weekSoftShadow(color: Color.black.opacity(colorScheme == .dark ? 0.22 : 0.06), radius: 4, y: 1)
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(4)
+        .background(
+            Color.backgroundTertiary.opacity(colorScheme == .dark ? 0.55 : 0.70),
+            in: RoundedRectangle(cornerRadius: radius, style: .continuous)
+        )
+    }
+
+    private var poeticHeaderCard: some View {
+        HStack(alignment: .top, spacing: WeekSpacing.sm) {
+            VStack(alignment: .leading, spacing: WeekSpacing.xs) {
+                Text(String(localized: "mindstamp.visual.heading", defaultValue: "把此刻，轻轻留住。"))
+                    .font(.titleSmall)
+                    .foregroundStyle(Color.textPrimary)
+                Text(String(localized: "mindstamp.visual.subtitle", defaultValue: "文字或图片，都可以留在这里"))
+                    .font(.caption)
+                    .foregroundStyle(Color.textSecondary)
+            }
+            Spacer(minLength: WeekSpacing.sm)
+            HStack(spacing: 5) {
+                Text("\(viewModel.stamps.count)")
+                    .font(.caption.weight(.semibold))
+                    .monospacedDigit()
+                Image(systemName: "bandage.fill")
+                    .font(.system(size: 11, weight: .semibold))
+            }
+            .foregroundStyle(accentColor)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(accentColor.opacity(colorScheme == .dark ? 0.20 : 0.14), in: Capsule())
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, WeekSpacing.base)
+        .padding(.vertical, WeekSpacing.md + 2)
+        .extensionAccentSurface(accentColor)
     }
 
     private var emptyState: some View {

@@ -7,6 +7,8 @@ struct ProgressRing: View {
     let lineWidth: CGFloat
     let size: CGFloat
     let showPercentage: Bool
+    @Environment(\.themeSkin) private var skin
+    @Environment(\.themePaletteIdentity) private var paletteIdentity
     
     init(
         progress: Double,
@@ -27,7 +29,12 @@ struct ProgressRing: View {
         WeekTheme.activeTheme.visualStyle.barThickness(lineWidth)
     }
 
+    private var lineCap: CGLineCap {
+        (skin.card?.cornerRadius ?? 12) <= 4 ? .butt : .round
+    }
+
     var body: some View {
+        let _ = paletteIdentity
         ZStack {
             // 背景环
             Circle()
@@ -38,7 +45,7 @@ struct ProgressRing: View {
                 .trim(from: 0, to: progress)
                 .stroke(
                     Color.weekyiiGradient,
-                    style: StrokeStyle(lineWidth: themedLineWidth, lineCap: .round)
+                    style: StrokeStyle(lineWidth: themedLineWidth, lineCap: lineCap)
                 )
                 .rotationEffect(.degrees(-90))
                 .animation(.spring(response: 0.6, dampingFraction: 0.8), value: progress)
@@ -64,6 +71,8 @@ struct ProgressRing: View {
 struct MiniProgressRing: View {
     let progress: Double
     let size: CGFloat
+    @Environment(\.themeSkin) private var skin
+    @Environment(\.themePaletteIdentity) private var paletteIdentity
     
     init(progress: Double, size: CGFloat = 40) {
         self.progress = min(max(progress, 0.0), 1.0)
@@ -74,7 +83,12 @@ struct MiniProgressRing: View {
         WeekTheme.activeTheme.visualStyle.barThickness(4)
     }
 
+    private var lineCap: CGLineCap {
+        (skin.card?.cornerRadius ?? 12) <= 4 ? .butt : .round
+    }
+
     var body: some View {
+        let _ = paletteIdentity
         ZStack {
             Circle()
                 .stroke(Color.backgroundTertiary, lineWidth: themedLineWidth)
@@ -83,7 +97,7 @@ struct MiniProgressRing: View {
                 .trim(from: 0, to: progress)
                 .stroke(
                     Color.weekyiiGradient,
-                    style: StrokeStyle(lineWidth: themedLineWidth, lineCap: .round)
+                    style: StrokeStyle(lineWidth: themedLineWidth, lineCap: lineCap)
                 )
                 .rotationEffect(.degrees(-90))
                 .animation(.spring(response: 0.6, dampingFraction: 0.8), value: progress)
@@ -98,6 +112,8 @@ struct ProgressBar: View {
     let progress: Double
     let height: CGFloat
     let showPercentage: Bool
+    @Environment(\.themeSkin) private var skin
+    @Environment(\.themePaletteIdentity) private var paletteIdentity
     
     init(progress: Double, height: CGFloat = 8, showPercentage: Bool = false) {
         self.progress = min(max(progress, 0.0), 1.0)
@@ -112,10 +128,14 @@ struct ProgressBar: View {
     }
 
     private var themedCornerRadius: CGFloat {
-        WeekTheme.activeTheme.visualStyle.barCornerRadius(for: themedHeight)
+        if let card = skin.card, card.cornerRadius <= 4 {
+            return card.cornerRadius == 0 ? 0 : min(1, card.cornerRadius)
+        }
+        return WeekTheme.activeTheme.visualStyle.barCornerRadius(for: themedHeight)
     }
 
     var body: some View {
+        let _ = paletteIdentity
         VStack(alignment: .leading, spacing: WeekSpacing.xs) {
             GeometryReader { geometry in
                 ZStack(alignment: .leading) {

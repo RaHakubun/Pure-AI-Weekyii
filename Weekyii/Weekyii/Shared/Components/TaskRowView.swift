@@ -105,8 +105,8 @@ struct TaskRowView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-
-            Spacer()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .layoutPriority(1)
 
             // Steps Indicator
             if !task.steps.isEmpty {
@@ -142,6 +142,10 @@ struct TaskRowView: View {
                       let glyph = LotrGlyph(builtInType: taskType.baseKind, iconName: taskType.iconName) {
                 // 指环王：盖印式方章里压中土纹样。
                 LotrGlyphView(glyph: glyph)
+                    .frame(width: 17, height: 17)
+            } else if rowSkin.glyphs == .astrolabe,
+                      let glyph = AstrolabeGlyph(builtInType: taskType.baseKind, iconName: taskType.iconName) {
+                AstrolabeGlyphView(glyph: glyph)
                     .frame(width: 17, height: 17)
             } else {
                 Image(systemName: taskType.iconName)
@@ -179,6 +183,7 @@ struct TaskRowView: View {
                 .fontWeight(.medium)
                 .foregroundColor(.textPrimary)
                 .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier(titleAccessibilityIdentifier)
         } else {
             Text(task.title)
@@ -186,6 +191,7 @@ struct TaskRowView: View {
                 .fontWeight(.medium)
                 .foregroundColor(.textPrimary)
                 .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

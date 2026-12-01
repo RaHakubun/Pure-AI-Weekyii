@@ -196,7 +196,7 @@ struct TaskEditorSheet: View {
                 }
                 .weekPadding(WeekSpacing.base)
             }
-            .background(Color.backgroundPrimary)
+            .weekSceneBackground(.meridianDome)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

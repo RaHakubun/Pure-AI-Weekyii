@@ -23,6 +23,8 @@ struct ThemeStatusArtwork: View {
                 SunsetStatusIllustration(renderingMode: renderingMode)
             case .lotr, .ring, .quenya:
                 LotrStatusIllustration(renderingMode: renderingMode)
+            case .astrolabe:
+                AstrolabeStatusIllustration(renderingMode: renderingMode)
             case .cat:
                 CatStatusIllustration(renderingMode: renderingMode)
             case .amber, .ocean, .forest, .rose, .lavender, .graphite, .mint, .midnight:
@@ -115,7 +117,7 @@ private struct NarrativeThemeStatusIllustration: View {
             MintGreenhouseScene(size: size, time: time)
         case .midnight:
             MidnightAuroraScene(size: size, time: time)
-        case .sunset, .lotr, .cat, .quenya, .ring, .brutal, .neon, .paper, .terminal, .blueprint:
+        case .sunset, .lotr, .cat, .quenya, .astrolabe, .ring, .brutal, .neon, .paper, .terminal, .blueprint:
             Color.clear
         }
     }
@@ -1813,6 +1815,228 @@ private struct WeatheredRingView: View {
         .rotationEffect(.degrees(-10))
         .shadow(color: Color.black.opacity(0.32), radius: 2, x: 0, y: 3)
         .shadow(color: Color(hex: "#E6A348").opacity(colorScheme == .dark ? 0.38 : 0.20), radius: 6)
+    }
+}
+
+// MARK: - 星轨 (Astrolabe) Observatory Status Illustration
+
+private struct AstrolabeStatusIllustration: View {
+    let renderingMode: ThemeStatusArtworkRenderingMode
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var shouldAnimate: Bool {
+        renderingMode == .animated && !reduceMotion
+    }
+
+    var body: some View {
+        if shouldAnimate {
+            TimelineView(.animation(minimumInterval: 1.0 / 20.0)) { timeline in
+                scene(time: timeline.date.timeIntervalSinceReferenceDate)
+            }
+        } else {
+            scene(time: 4.2)
+        }
+    }
+
+    private func scene(time: TimeInterval) -> some View {
+        Canvas { context, canvas in
+            let grid = ArtworkGrid(size: canvas)
+            drawSkyAndRulers(context: &context, canvas: canvas, grid: grid)
+            drawArmillarySphere(context: &context, grid: grid, time: time)
+            drawConstellationAndLunarPhases(context: &context, grid: grid, time: time)
+        }
+    }
+
+    private func drawSkyAndRulers(context: inout GraphicsContext, canvas: CGSize, grid: ArtworkGrid) {
+        let s = grid.s
+        let skyGradient = Gradient(colors: [
+            Color(hex: "#162B52"),
+            Color(hex: "#0D1B36"),
+            Color(hex: "#081022")
+        ])
+        context.fill(
+            Path(grid.bounds),
+            with: .linearGradient(
+                skyGradient,
+                startPoint: .zero,
+                endPoint: CGPoint(x: canvas.width, y: canvas.height)
+            )
+        )
+
+        let brass = Color(hex: "#E5B968")
+        let faintLine = Color(hex: "#5877A8").opacity(0.32)
+
+        for step in 0...30 {
+            let x = CGFloat(10 + step * 8)
+            let px = x * grid.sx
+            let major = step % 4 == 0
+            let tickH: CGFloat = (major ? 4.2 : 2.2) * s
+            var topTick = Path()
+            topTick.move(to: CGPoint(x: px, y: 0))
+            topTick.addLine(to: CGPoint(x: px, y: tickH))
+            context.stroke(topTick, with: .color(brass.opacity(major ? 0.50 : 0.24)), lineWidth: 0.75)
+
+            var bottomTick = Path()
+            bottomTick.move(to: CGPoint(x: px, y: canvas.height))
+            bottomTick.addLine(to: CGPoint(x: px, y: canvas.height - tickH))
+            context.stroke(bottomTick, with: .color(brass.opacity(major ? 0.50 : 0.24)), lineWidth: 0.75)
+        }
+
+        var eclipticArc = Path()
+        eclipticArc.move(to: grid.point(0, 70))
+        eclipticArc.addQuadCurve(to: grid.point(260, 22), control: grid.point(135, 34))
+        context.stroke(
+            eclipticArc,
+            with: .color(faintLine),
+            style: StrokeStyle(lineWidth: 0.9 * s, dash: [3.5 * s, 4.5 * s])
+        )
+    }
+
+    private func drawArmillarySphere(context: inout GraphicsContext, grid: ArtworkGrid, time: TimeInterval) {
+        let s = grid.s
+        let brass = Color(hex: "#E5B968")
+        let brassBright = Color(hex: "#F6DA9C")
+        let starSilver = Color(hex: "#DCE7FA")
+
+        let hub = grid.point(66, 44)
+        let outerR: CGFloat = 29 * s
+        let midR: CGFloat = 20 * s
+        let innerR: CGFloat = 11 * s
+        let orbitAngle = CGFloat(time * 0.38)
+
+        let glowRect = CGRect(x: hub.x - outerR * 1.25, y: hub.y - outerR * 1.25, width: outerR * 2.5, height: outerR * 2.5)
+        context.fill(
+            Path(ellipseIn: glowRect),
+            with: .radialGradient(
+                Gradient(colors: [brass.opacity(0.22), .clear]),
+                center: hub,
+                startRadius: 2,
+                endRadius: outerR * 1.25
+            )
+        )
+
+        context.stroke(
+            Path(ellipseIn: CGRect(x: hub.x - outerR, y: hub.y - outerR, width: outerR * 2, height: outerR * 2)),
+            with: .color(brass.opacity(0.88)),
+            lineWidth: 1.4 * s
+        )
+        context.stroke(
+            Path(ellipseIn: CGRect(x: hub.x - midR, y: hub.y - midR, width: midR * 2, height: midR * 2)),
+            with: .color(brass.opacity(0.45)),
+            lineWidth: 0.85 * s
+        )
+
+        for i in 0..<24 {
+            let a = CGFloat(i) * (.pi / 12) + orbitAngle * 0.25
+            let r1: CGFloat = i.isMultiple(of: 6) ? (outerR - 4.2 * s) : (outerR - 2.4 * s)
+            var tick = Path()
+            tick.move(to: CGPoint(x: hub.x + cos(a) * r1, y: hub.y + sin(a) * r1))
+            tick.addLine(to: CGPoint(x: hub.x + cos(a) * outerR, y: hub.y + sin(a) * outerR))
+            context.stroke(tick, with: .color(brass.opacity(i.isMultiple(of: 6) ? 0.9 : 0.45)), lineWidth: 0.8 * s)
+        }
+
+        let tilt = CGFloat(-0.38 + sin(time * 0.45) * 0.06)
+        let bandRect = CGRect(x: -outerR * 0.94, y: -outerR * 0.38, width: outerR * 1.88, height: outerR * 0.76)
+        let tiltedBand = Path(ellipseIn: bandRect)
+            .applying(CGAffineTransform(rotationAngle: tilt).concatenating(CGAffineTransform(translationX: hub.x, y: hub.y)))
+        context.stroke(tiltedBand, with: .color(brassBright.opacity(0.82)), lineWidth: 1.25 * s)
+
+        context.stroke(
+            Path(ellipseIn: CGRect(x: hub.x - innerR, y: hub.y - innerR, width: innerR * 2, height: innerR * 2)),
+            with: .color(starSilver.opacity(0.55)),
+            lineWidth: 0.9 * s
+        )
+
+        let axisAngle: CGFloat = tilt + .pi / 2
+        let axisSpan: CGFloat = outerR + 3 * s
+        var axis = Path()
+        axis.move(to: CGPoint(x: hub.x - cos(axisAngle) * axisSpan, y: hub.y - sin(axisAngle) * axisSpan))
+        axis.addLine(to: CGPoint(x: hub.x + cos(axisAngle) * axisSpan, y: hub.y + sin(axisAngle) * axisSpan))
+        context.stroke(axis, with: .color(brass.opacity(0.55)), lineWidth: 0.85 * s)
+
+        let sunR: CGFloat = 4.2 * s
+        context.fill(Path(ellipseIn: CGRect(x: hub.x - sunR, y: hub.y - sunR, width: sunR * 2, height: sunR * 2)), with: .color(brassBright))
+
+        let planetPt = CGPoint(x: hub.x + cos(orbitAngle) * midR, y: hub.y + sin(orbitAngle) * midR)
+        let planetR: CGFloat = 2.6 * s
+        context.fill(Path(ellipseIn: CGRect(x: planetPt.x - planetR, y: planetPt.y - planetR, width: planetR * 2, height: planetR * 2)), with: .color(brassBright))
+
+        let moonAngle: CGFloat = -orbitAngle * 1.6 + 1.1
+        let moonPt = CGPoint(x: hub.x + cos(moonAngle) * innerR, y: hub.y + sin(moonAngle) * innerR)
+        let moonR: CGFloat = 1.9 * s
+        context.fill(Path(ellipseIn: CGRect(x: moonPt.x - moonR, y: moonPt.y - moonR, width: moonR * 2, height: moonR * 2)), with: .color(starSilver))
+    }
+
+    private func drawConstellationAndLunarPhases(context: inout GraphicsContext, grid: ArtworkGrid, time: TimeInterval) {
+        let s = grid.s
+        let brass = Color(hex: "#E5B968")
+        let brassBright = Color(hex: "#F6DA9C")
+        let starSilver = Color(hex: "#DCE7FA")
+
+        let constellationPts: [CGPoint] = [
+            grid.point(132, 24),
+            grid.point(162, 16),
+            grid.point(194, 26),
+            grid.point(228, 17)
+        ]
+        var constLine = Path()
+        for (idx, pt) in constellationPts.enumerated() {
+            if idx == 0 { constLine.move(to: pt) } else { constLine.addLine(to: pt) }
+        }
+        context.stroke(constLine, with: .color(starSilver.opacity(0.36)), lineWidth: 0.85 * s)
+
+        for (idx, pt) in constellationPts.enumerated() {
+            let pulse: CGFloat = 0.75 + 0.25 * CGFloat(sin(time * 1.8 + Double(idx) * 1.3))
+            let baseSize: CGFloat = idx == 2 ? 3.8 : 2.6
+            let sr: CGFloat = baseSize * s * pulse
+            var star = Path()
+            for k in 0..<8 {
+                let a = CGFloat(k) * (.pi / 4) - .pi / 2
+                let r: CGFloat = k.isMultiple(of: 2) ? sr : (sr * 0.34)
+                let p = CGPoint(x: pt.x + cos(a) * r, y: pt.y + sin(a) * r)
+                if k == 0 { star.move(to: p) } else { star.addLine(to: p) }
+            }
+            star.closeSubpath()
+            context.fill(star, with: .color(idx == 2 ? brassBright : starSilver))
+        }
+
+        let moonXs: [CGFloat] = [136, 160, 184, 208, 232]
+        let moonYs: [CGFloat] = [62, 57, 54, 57, 62]
+        let phaseR: CGFloat = 5.4 * s
+        for idx in 0..<5 {
+            let center = grid.point(moonXs[idx], moonYs[idx])
+            let disc = Path(ellipseIn: CGRect(x: center.x - phaseR, y: center.y - phaseR, width: phaseR * 2, height: phaseR * 2))
+            context.stroke(disc, with: .color(brass.opacity(0.65)), lineWidth: 0.9 * s)
+
+            switch idx {
+            case 0:
+                context.fill(disc, with: .color(Color(hex: "#0D1B36")))
+            case 1:
+                context.drawLayer { layer in
+                    layer.fill(disc, with: .color(brassBright.opacity(0.90)))
+                    var sub = layer
+                    sub.blendMode = .destinationOut
+                    sub.fill(
+                        Path(ellipseIn: CGRect(x: center.x - phaseR * 1.35, y: center.y - phaseR, width: phaseR * 2, height: phaseR * 2)),
+                        with: .color(.black)
+                    )
+                }
+            case 2:
+                var half = Path()
+                half.addArc(center: center, radius: phaseR, startAngle: .degrees(-90), endAngle: .degrees(90), clockwise: false)
+                half.closeSubpath()
+                context.fill(half, with: .color(brassBright.opacity(0.92)))
+            case 3:
+                context.fill(disc, with: .color(brassBright.opacity(0.90)))
+                var darkSlice = Path()
+                darkSlice.addArc(center: center, radius: phaseR, startAngle: .degrees(90), endAngle: .degrees(270), clockwise: false)
+                darkSlice.addQuadCurve(to: CGPoint(x: center.x, y: center.y + phaseR), control: CGPoint(x: center.x - phaseR * 0.35, y: center.y))
+                context.fill(darkSlice, with: .color(Color(hex: "#0D1B36").opacity(0.75)))
+            default:
+                context.fill(disc, with: .color(brassBright))
+            }
+        }
     }
 }
 

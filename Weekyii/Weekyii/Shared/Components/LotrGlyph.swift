@@ -44,11 +44,12 @@ enum LotrGlyph: String, CaseIterable {
         case "sun.max", "sun.max.fill": self = .ring
         case "clock.arrow.circlepath": self = .redBook
         case "clock", "clock.fill": self = .hourglass
-        case "calendar", "calendar.badge.clock": self = .map
+        case "calendar", "calendar.badge.clock", "calendar.badge.plus": self = .map
+        case "calendar.badge.checkmark": self = .whiteTree
         case "square.grid.2x2", "circle.grid.2x2": self = .phial
         case "gearshape": self = .brooch
         case "snowflake": self = .caradhras
-        case "checkmark.circle", "checkmark.circle.fill": self = .whiteTree
+        case "checkmark.circle", "checkmark.circle.fill", "checkmark.seal.fill": self = .whiteTree
         case "leaf", "leaf.fill": self = .pipe
         case "flame", "flame.fill": self = .beacon
         case "folder", "folder.fill": self = .letter
@@ -349,6 +350,9 @@ struct ThemedSymbol: View {
         } else if skin.glyphs == .cat, let resolved = CatGlyph(systemName: systemName) {
             CatGlyphView(glyph: resolved)
                 .frame(width: size, height: size)
+        } else if skin.glyphs == .astrolabe, let resolved = AstrolabeGlyph(systemName: systemName) {
+            AstrolabeGlyphView(glyph: resolved)
+                .frame(width: size, height: size)
         } else {
             Image(systemName: systemName)
         }
@@ -471,5 +475,736 @@ struct ElvishInscriptionBand: View {
             .stroke(color.opacity(opacity), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Quenya Four Realms Surfaces & Wax Seals
+
+/// Middle-earth realm material skins reserved exclusively for `ThemeSkin.quenya`.
+enum QuenyaRealm {
+    /// 西境红皮书: deep burgundy leather cover with double gilt frame & corner filigree.
+    case redBook
+    /// 洛丝罗瑞恩幽林: Elven forest-green leather with antique bronze compass rose watermark.
+    case lothlorien
+    /// 刚铎玄铁古金: dark ironstone & antique gold with faint White Tree watermark.
+    case gondor
+    /// 暗铜档案条: warm dark bronze leather for collapsible archive bars.
+    case bronzeArchive
+
+    func gradientColors(isDark: Bool) -> [Color] {
+        switch self {
+        case .redBook:
+            return isDark
+                ? [Color(hex: "#521B16"), Color(hex: "#2D0D0A")]
+                : [Color(hex: "#6B241D"), Color(hex: "#3E1410")]
+        case .lothlorien:
+            return isDark
+                ? [Color(hex: "#1E3529"), Color(hex: "#112018")]
+                : [Color(hex: "#284536"), Color(hex: "#172B21")]
+        case .gondor:
+            return isDark
+                ? [Color(hex: "#26211B"), Color(hex: "#171410")]
+                : [Color(hex: "#332D26"), Color(hex: "#201C17")]
+        case .bronzeArchive:
+            return isDark
+                ? [Color(hex: "#33271C"), Color(hex: "#221A12")]
+                : [Color(hex: "#453626"), Color(hex: "#2F2419")]
+        }
+    }
+
+    var giltColor: Color { Color(hex: "#DBB66D") }
+}
+
+/// Delicate antique gold corner filigree shared by the Red Book cover and Quenya calendar.
+struct QuenyaCornerFiligree: View {
+    var color: Color = Color(hex: "#DBB66D").opacity(0.65)
+    var inset: CGFloat = 7
+    var armLength: CGFloat = 14
+
+    var body: some View {
+        GeometryReader { proxy in
+            let w = proxy.size.width
+            let h = proxy.size.height
+            if w > armLength * 3, h > armLength * 3 {
+                Path { path in
+                    let corners: [(CGPoint, CGFloat, CGFloat)] = [
+                        (CGPoint(x: inset, y: inset), 1, 1),
+                        (CGPoint(x: w - inset, y: inset), -1, 1),
+                        (CGPoint(x: inset, y: h - inset), 1, -1),
+                        (CGPoint(x: w - inset, y: h - inset), -1, -1)
+                    ]
+                    for (origin, dx, dy) in corners {
+                        path.move(to: CGPoint(x: origin.x, y: origin.y + dy * armLength))
+                        path.addLine(to: CGPoint(x: origin.x, y: origin.y + dy * 4))
+                        path.addQuadCurve(
+                            to: CGPoint(x: origin.x + dx * 4, y: origin.y),
+                            control: origin
+                        )
+                        path.addLine(to: CGPoint(x: origin.x + dx * armLength, y: origin.y))
+
+                        // Small scrolled leaf dot beside each corner.
+                        let dotCenter = CGPoint(x: origin.x + dx * 6.5, y: origin.y + dy * 6.5)
+                        path.addEllipse(in: CGRect(x: dotCenter.x - 1.2, y: dotCenter.y - 1.2, width: 2.4, height: 2.4))
+                    }
+                }
+                .stroke(color, style: StrokeStyle(lineWidth: 0.85, lineCap: .round, lineJoin: .round))
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Eight-point vintage cartographic compass rose watermark for Lothlórien expedition cards.
+struct QuenyaCompassRose: Shape {
+    func path(in rect: CGRect) -> Path {
+        let side = min(rect.width, rect.height)
+        guard side > 0 else { return Path() }
+        let cx = rect.midX
+        let cy = rect.midY
+        let r = side * 0.46
+        var path = Path()
+        path.addEllipse(in: CGRect(x: cx - r * 0.72, y: cy - r * 0.72, width: r * 1.44, height: r * 1.44))
+        path.addEllipse(in: CGRect(x: cx - r * 0.14, y: cy - r * 0.14, width: r * 0.28, height: r * 0.28))
+        for i in 0..<8 {
+            let angle = CGFloat(i) * (.pi / 4)
+            let isCardinal = i % 2 == 0
+            let tipR = isCardinal ? r : r * 0.62
+            let sideAngle1 = angle - .pi / 16
+            let sideAngle2 = angle + .pi / 16
+            let baseR = r * 0.2
+            path.move(to: CGPoint(x: cx + cos(sideAngle1) * baseR, y: cy + sin(sideAngle1) * baseR))
+            path.addLine(to: CGPoint(x: cx + cos(angle) * tipR, y: cy + sin(angle) * tipR))
+            path.addLine(to: CGPoint(x: cx + cos(sideAngle2) * baseR, y: cy + sin(sideAngle2) * baseR))
+        }
+        return path
+    }
+}
+
+/// Leather / stone bound surface modifier for Quenya's four Middle-earth realms.
+struct QuenyaRealmSurfaceModifier: ViewModifier {
+    let realm: QuenyaRealm
+    var cornerRadius: CGFloat = 16
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        let isDark = colorScheme == .dark
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let gilt = realm.giltColor
+
+        content
+            .background {
+                ZStack {
+                    LinearGradient(
+                        colors: realm.gradientColors(isDark: isDark),
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                    LeatherGrain()
+                    realmWatermark(isDark: isDark)
+                }
+            }
+            .clipShape(shape)
+            .overlay {
+                shape.strokeBorder(gilt.opacity(isDark ? 0.42 : 0.55), lineWidth: 1)
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: max(0, cornerRadius - 4), style: .continuous)
+                    .strokeBorder(gilt.opacity(isDark ? 0.24 : 0.34), lineWidth: 0.7)
+                    .padding(4)
+                    .allowsHitTesting(false)
+            }
+            .overlay {
+                if realm == .redBook {
+                    QuenyaCornerFiligree(color: gilt.opacity(0.55), inset: 8, armLength: 13)
+                }
+            }
+    }
+
+    @ViewBuilder
+    private func realmWatermark(isDark: Bool) -> some View {
+        switch realm {
+        case .lothlorien:
+            HStack {
+                Spacer()
+                QuenyaCompassRose()
+                    .stroke(realm.giltColor.opacity(isDark ? 0.14 : 0.18), lineWidth: 0.9)
+                    .frame(width: 78, height: 78)
+                    .padding(.trailing, 10)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        case .gondor:
+            HStack {
+                Spacer()
+                Image("QuenyaWhiteTree")
+                    .renderingMode(.template)
+                    .resizable()
+                    .scaledToFit()
+                    .foregroundStyle(realm.giltColor.opacity(isDark ? 0.15 : 0.18))
+                    .frame(width: 54, height: 64)
+                    .padding(.trailing, 14)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        case .redBook, .bronzeArchive:
+            EmptyView()
+        }
+    }
+}
+
+extension View {
+    func quenyaRealmSurface(_ realm: QuenyaRealm, cornerRadius: CGFloat = 16) -> some View {
+        modifier(QuenyaRealmSurfaceModifier(realm: realm, cornerRadius: cornerRadius))
+    }
+}
+
+/// Shared Middle-earth wax-seal color palette for status badges and dispatch tags.
+enum QuenyaWaxSealBadgeColors {
+    static func fill(for status: DayStatus, isDark: Bool) -> Color {
+        switch status {
+        case .completed:
+            return Color(hex: isDark ? "#3E7555" : "#2E5940")
+        case .execute:
+            return Color(hex: isDark ? "#D96B38" : "#B5441C")
+        case .draft:
+            return Color(hex: isDark ? "#C49B4E" : "#9A7432")
+        case .expired:
+            return Color(hex: isDark ? "#B54A42" : "#8A2B24")
+        case .empty:
+            return Color(hex: isDark ? "#4A4640" : "#6B665E")
+        }
+    }
+
+    static var ivoryInk: Color { Color(hex: "#FFF8EB") }
+}
+
+// MARK: - Full-Screen Middle-earth Illuminated Scene Backgrounds (Quenya)
+
+struct QuenyaSceneBackground: View {
+    let variant: AstrolabeSceneVariant
+    var animationsActive: Bool = false
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var shouldAnimate: Bool {
+        animationsActive && !reduceMotion
+    }
+
+    var body: some View {
+        ZStack {
+            vellumWashLayer
+            if shouldAnimate {
+                TimelineView(.animation(minimumInterval: 1.0 / 10.0)) { timeline in
+                    illuminatedCanvas(time: timeline.date.timeIntervalSinceReferenceDate)
+                }
+            } else {
+                illuminatedCanvas(time: 2.8)
+            }
+            if variant == .armillaryArchive {
+                whiteTreeWatermarkOverlay
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private var whiteTreeWatermarkOverlay: some View {
+        GeometryReader { proxy in
+            let isDark = colorScheme == .dark
+            Image("QuenyaWhiteTree")
+                .renderingMode(.template)
+                .resizable()
+                .scaledToFit()
+                .foregroundStyle(Color(hex: isDark ? "#DBB66D" : "#805C24").opacity(isDark ? 0.16 : 0.14))
+                .frame(width: 92, height: 112)
+                .position(x: proxy.size.width * 0.84, y: 102)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    // MARK: Multi-Realm Parchment & Hearth Washes
+
+    @ViewBuilder
+    private var vellumWashLayer: some View {
+        let isDark = colorScheme == .dark
+        ZStack {
+            LinearGradient(
+                colors: isDark
+                    ? [Color(hex: "#271C15"), Color(hex: "#1D1511"), Color(hex: "#17110E"), Color(hex: "#231812")]
+                    : [Color(hex: "#DECBB0"), Color(hex: "#E8DAC3"), Color(hex: "#EFE6D4"), Color(hex: "#DFCEB2")],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+
+            switch variant {
+            case .meridianDome:
+                // Rivendell golden sunlight & warm hearth ember
+                RadialGradient(
+                    colors: [
+                        Color(hex: isDark ? "#734B1A" : "#F3D393").opacity(isDark ? 0.36 : 0.56),
+                        .clear
+                    ],
+                    center: .top,
+                    startRadius: 10,
+                    endRadius: 340
+                )
+                RadialGradient(
+                    colors: [
+                        Color(hex: isDark ? "#5E2A14" : "#DC9D6E").opacity(isDark ? 0.28 : 0.26),
+                        .clear
+                    ],
+                    center: .bottom,
+                    startRadius: 12,
+                    endRadius: 320
+                )
+
+            case .armillaryArchive:
+                // Red Book of Westmarch crimson & candlelit parchment
+                RadialGradient(
+                    colors: [
+                        Color(hex: isDark ? "#5C201E" : "#D69E92").opacity(isDark ? 0.42 : 0.38),
+                        .clear
+                    ],
+                    center: .topTrailing,
+                    startRadius: 10,
+                    endRadius: 360
+                )
+                RadialGradient(
+                    colors: [
+                        Color(hex: isDark ? "#593C17" : "#F0D39A").opacity(isDark ? 0.30 : 0.48),
+                        .clear
+                    ],
+                    center: .bottomLeading,
+                    startRadius: 16,
+                    endRadius: 360
+                )
+
+            case .navigationChart:
+                // Lothlórien emerald canopy & antique expedition map gold
+                RadialGradient(
+                    colors: [
+                        Color(hex: isDark ? "#1B422C" : "#A9CBAF").opacity(isDark ? 0.46 : 0.52),
+                        .clear
+                    ],
+                    center: .topLeading,
+                    startRadius: 12,
+                    endRadius: 360
+                )
+                RadialGradient(
+                    colors: [
+                        Color(hex: isDark ? "#543C18" : "#EDD299").opacity(isDark ? 0.30 : 0.44),
+                        .clear
+                    ],
+                    center: .bottomTrailing,
+                    startRadius: 16,
+                    endRadius: 360
+                )
+
+            case .nebulaConstellations:
+                // Phial of Galadriel: Laurelin gold, Telperion silver-blue, Lórien sage
+                RadialGradient(
+                    colors: [
+                        Color(hex: isDark ? "#233852" : "#B8CBE0").opacity(isDark ? 0.40 : 0.42),
+                        .clear
+                    ],
+                    center: .topTrailing,
+                    startRadius: 10,
+                    endRadius: 340
+                )
+                RadialGradient(
+                    colors: [
+                        Color(hex: isDark ? "#664718" : "#F2D699").opacity(isDark ? 0.32 : 0.48),
+                        .clear
+                    ],
+                    center: .topLeading,
+                    startRadius: 10,
+                    endRadius: 320
+                )
+                RadialGradient(
+                    colors: [
+                        Color(hex: isDark ? "#1C3B2A" : "#B4CEB8").opacity(isDark ? 0.30 : 0.34),
+                        .clear
+                    ],
+                    center: .bottom,
+                    startRadius: 16,
+                    endRadius: 320
+                )
+
+            case .horologyVault:
+                // Shire study & antique leather bookbinding gold
+                RadialGradient(
+                    colors: [
+                        Color(hex: isDark ? "#614119" : "#F1D294").opacity(isDark ? 0.36 : 0.52),
+                        .clear
+                    ],
+                    center: .topTrailing,
+                    startRadius: 10,
+                    endRadius: 340
+                )
+                RadialGradient(
+                    colors: [
+                        Color(hex: isDark ? "#3D2618" : "#CBB291").opacity(isDark ? 0.36 : 0.40),
+                        .clear
+                    ],
+                    center: .bottomLeading,
+                    startRadius: 16,
+                    endRadius: 350
+                )
+            }
+        }
+    }
+
+    // MARK: Illuminated Manuscript & Middle-earth Cartography Canvas
+
+    private func illuminatedCanvas(time: TimeInterval) -> some View {
+        let isDark = colorScheme == .dark
+        let gold = Color(hex: isDark ? "#DBB66D" : "#936A28")
+        let sepia = Color(hex: isDark ? "#A88D6E" : "#6E5438")
+        let forest = Color(hex: isDark ? "#6FA883" : "#2E5940")
+        let crimson = Color(hex: isDark ? "#C4625A" : "#7A2824")
+
+        return Canvas { context, size in
+            guard size.width > 20, size.height > 20 else { return }
+            drawManuscriptBorders(context: &context, size: size, gold: gold, sepia: sepia, isDark: isDark)
+
+            switch variant {
+            case .meridianDome:
+                drawRivendellArch(context: &context, size: size, gold: gold, sepia: sepia, time: time)
+            case .armillaryArchive:
+                drawRedBookChronicle(context: &context, size: size, gold: gold, crimson: crimson)
+            case .navigationChart:
+                drawLothlorienMap(context: &context, size: size, gold: gold, forest: forest, sepia: sepia)
+            case .nebulaConstellations:
+                drawGaladrielStarlight(context: &context, size: size, gold: gold, forest: forest, sepia: sepia, time: time)
+            case .horologyVault:
+                drawShireBookbinding(context: &context, size: size, gold: gold, sepia: sepia)
+            }
+        }
+    }
+
+    private func drawManuscriptBorders(
+        context: inout GraphicsContext,
+        size: CGSize,
+        gold: Color,
+        sepia: Color,
+        isDark: Bool
+    ) {
+        let w = size.width
+        let h = size.height
+        let lineAlpha: Double = isDark ? 0.16 : 0.20
+
+        // Quiet single-hairline manuscript margin rules that fade softly through the
+        // central reading zone so peripheral edges never pull focus from the cards.
+        let verticalFade = Gradient(stops: [
+            .init(color: gold.opacity(0), location: 0.0),
+            .init(color: gold.opacity(lineAlpha), location: 0.12),
+            .init(color: gold.opacity(lineAlpha * 0.35), location: 0.45),
+            .init(color: gold.opacity(lineAlpha * 0.35), location: 0.78),
+            .init(color: gold.opacity(0), location: 1.0)
+        ])
+        for x in [CGFloat(6.5), w - 6.5] {
+            var rail = Path()
+            rail.move(to: CGPoint(x: x, y: 48))
+            rail.addLine(to: CGPoint(x: x, y: h - 84))
+            context.stroke(
+                rail,
+                with: .linearGradient(
+                    verticalFade,
+                    startPoint: CGPoint(x: x, y: 48),
+                    endPoint: CGPoint(x: x, y: h - 84)
+                ),
+                lineWidth: 0.65
+            )
+        }
+
+        // Subtle cartographic river / trade-route curve across upper parchment
+        var route = Path()
+        route.move(to: CGPoint(x: -16, y: h * 0.30))
+        route.addCurve(
+            to: CGPoint(x: w + 16, y: h * 0.22),
+            control1: CGPoint(x: w * 0.32, y: h * 0.38),
+            control2: CGPoint(x: w * 0.68, y: h * 0.16)
+        )
+        context.stroke(route, with: .color(sepia.opacity(lineAlpha * 0.55)), style: StrokeStyle(lineWidth: 0.75, dash: [4, 6]))
+    }
+
+    private func drawRivendellArch(
+        context: inout GraphicsContext,
+        size: CGSize,
+        gold: Color,
+        sepia: Color,
+        time: TimeInterval
+    ) {
+        let w = size.width
+        let h = size.height
+        let center = CGPoint(x: w * 0.5, y: 78)
+        let outerR: CGFloat = min(w * 0.44, 184)
+        let breath = CGFloat(sin(time * 0.35)) * 1.5
+
+        // Concentric Elven Ring & filigree halo behind WeekLogo
+        context.stroke(circlePath(center, outerR + breath), with: .color(gold.opacity(0.36)), lineWidth: 1.25)
+        context.stroke(circlePath(center, outerR - 6 + breath), with: .color(gold.opacity(0.22)), style: StrokeStyle(lineWidth: 0.8, dash: [2.5, 4.5]))
+        context.stroke(circlePath(center, outerR * 0.68), with: .color(sepia.opacity(0.22)), lineWidth: 0.85)
+
+        // Seven Stars of Elendil framing the Elven arch on both sides of WeekLogo
+        let starAngles: [CGFloat] = [-2.72, -2.42, -2.14, -1.57, -1.00, -0.72, -0.42]
+        let rx: CGFloat = min(w * 0.38, 152)
+        let ry: CGFloat = 64
+        for (idx, a) in starAngles.enumerated() {
+            // Keep the zenith star subtle above the wordmark; flank symmetrically around WeekLogo
+            let pt = CGPoint(x: center.x + cos(a) * rx, y: 124 + sin(a) * ry)
+            let size: CGFloat = (idx == 0 || idx == 6) ? 4.4 : (idx == 3 ? 3.8 : 5.0)
+            drawElvenStar(context: &context, center: pt, outer: size, color: gold.opacity(0.62))
+        }
+
+        // Pointed Rivendell twin shoulder arches flanking the top header
+        var arch = Path()
+        arch.move(to: CGPoint(x: 16, y: 170))
+        arch.addQuadCurve(to: CGPoint(x: w * 0.5, y: 20), control: CGPoint(x: w * 0.14, y: 42))
+        arch.addQuadCurve(to: CGPoint(x: w - 16, y: 170), control: CGPoint(x: w * 0.86, y: 42))
+        context.stroke(arch, with: .color(gold.opacity(0.30)), lineWidth: 1.0)
+
+        // Misty Mountains hand-drawn ridge silhouette along bottom horizon
+        drawTolkienMountains(
+            context: &context,
+            originX: 18,
+            baseY: h - 34,
+            span: w - 36,
+            peaks: 7,
+            maxHeight: 42,
+            color: sepia.opacity(0.26)
+        )
+    }
+
+    private func drawRedBookChronicle(
+        context: inout GraphicsContext,
+        size: CGSize,
+        gold: Color,
+        crimson: Color
+    ) {
+        let w = size.width
+        let h = size.height
+        let hub = CGPoint(x: w * 0.84, y: 102)
+        let r: CGFloat = 118
+
+        // Ornate medallion framing the White Tree of Gondor watermark
+        context.stroke(circlePath(hub, r), with: .color(gold.opacity(0.38)), lineWidth: 1.2)
+        context.stroke(circlePath(hub, r - 6), with: .color(crimson.opacity(0.26)), style: StrokeStyle(lineWidth: 0.85, dash: [3, 4]))
+
+        // Seven stars crowning the White Tree
+        for i in -3...3 {
+            let a = -.pi / 2 + CGFloat(i) * 0.28
+            let pt = CGPoint(x: hub.x + cos(a) * (r * 0.62), y: hub.y + sin(a) * (r * 0.62))
+            drawElvenStar(context: &context, center: pt, outer: 3.6, color: gold.opacity(0.55))
+        }
+
+        // Illuminated scroll rule at upper-left
+        var scroll = Path()
+        scroll.move(to: CGPoint(x: 24, y: 82))
+        scroll.addLine(to: CGPoint(x: w * 0.50, y: 82))
+        scroll.move(to: CGPoint(x: 24, y: 86))
+        scroll.addLine(to: CGPoint(x: w * 0.42, y: 86))
+        context.stroke(scroll, with: .color(crimson.opacity(0.30)), lineWidth: 0.9)
+        drawDiamond(context: &context, center: CGPoint(x: w * 0.52, y: 82), rx: 4, ry: 4, color: gold.opacity(0.45))
+
+        // Lower-left antique wax-seal crest ring
+        let lower = CGPoint(x: w * 0.14, y: h * 0.84)
+        context.stroke(circlePath(lower, 108), with: .color(crimson.opacity(0.24)), lineWidth: 1.0)
+        context.stroke(circlePath(lower, 92), with: .color(gold.opacity(0.28)), style: StrokeStyle(lineWidth: 0.8, dash: [4, 4]))
+    }
+
+    private func drawLothlorienMap(
+        context: inout GraphicsContext,
+        size: CGSize,
+        gold: Color,
+        forest: Color,
+        sepia: Color
+    ) {
+        let w = size.width
+        let h = size.height
+
+        // Vintage Middle-earth Compass Rose at upper-left
+        let roseRect = CGRect(x: w * 0.04, y: 24, width: 156, height: 156)
+        let rosePath = QuenyaCompassRose().path(in: roseRect)
+        context.stroke(rosePath, with: .color(gold.opacity(0.40)), lineWidth: 1.1)
+
+        // Radiating rhumb wind lines from compass center
+        let center = CGPoint(x: roseRect.midX, y: roseRect.midY)
+        for i in 0..<8 {
+            let a = CGFloat(i) * (.pi / 4)
+            var ray = Path()
+            ray.move(to: CGPoint(x: center.x + cos(a) * 68, y: center.y + sin(a) * 68))
+            ray.addLine(to: CGPoint(x: center.x + cos(a) * max(w, h) * 0.8, y: center.y + sin(a) * max(w, h) * 0.8))
+            context.stroke(ray, with: .color(forest.opacity(0.14)), lineWidth: 0.7)
+        }
+
+        // Tolkien-style hand-drawn mountain range at upper-right
+        drawTolkienMountains(
+            context: &context,
+            originX: w * 0.48,
+            baseY: 118,
+            span: w * 0.48,
+            peaks: 5,
+            maxHeight: 34,
+            color: sepia.opacity(0.32)
+        )
+
+        // Dashed Fellowship expedition route with waystation diamonds
+        let stops: [CGPoint] = [
+            CGPoint(x: w * 0.50, y: 128),
+            CGPoint(x: w * 0.65, y: 92),
+            CGPoint(x: w * 0.78, y: 108),
+            CGPoint(x: w * 0.90, y: 74)
+        ]
+        var trail = Path()
+        for (idx, pt) in stops.enumerated() {
+            if idx == 0 { trail.move(to: pt) } else { trail.addLine(to: pt) }
+        }
+        context.stroke(trail, with: .color(forest.opacity(0.38)), style: StrokeStyle(lineWidth: 1.15, dash: [4, 4]))
+        for pt in stops {
+            drawDiamond(context: &context, center: pt, rx: 3.6, ry: 3.6, color: gold.opacity(0.62))
+        }
+    }
+
+    private func drawGaladrielStarlight(
+        context: inout GraphicsContext,
+        size: CGSize,
+        gold: Color,
+        forest: Color,
+        sepia: Color,
+        time: TimeInterval
+    ) {
+        let w = size.width
+        let h = size.height
+
+        // Star of Eärendil burst at upper-right
+        let starHub = CGPoint(x: w * 0.82, y: 88)
+        let pulse: CGFloat = 1.0 + CGFloat(sin(time * 0.6)) * 0.04
+        context.stroke(circlePath(starHub, 82 * pulse), with: .color(gold.opacity(0.32)), lineWidth: 1.0)
+        context.stroke(circlePath(starHub, 56), with: .color(sepia.opacity(0.24)), style: StrokeStyle(lineWidth: 0.8, dash: [3, 4]))
+        drawElvenStar(context: &context, center: starHub, outer: 34 * pulse, color: gold.opacity(0.36))
+
+        // Eight radiating starlight beams
+        for i in 0..<8 {
+            let a = CGFloat(i) * (.pi / 4)
+            let len: CGFloat = i.isMultiple(of: 2) ? 116 : 74
+            var ray = Path()
+            ray.move(to: CGPoint(x: starHub.x + cos(a) * 18, y: starHub.y + sin(a) * 18))
+            ray.addLine(to: CGPoint(x: starHub.x + cos(a) * len, y: starHub.y + sin(a) * len))
+            context.stroke(ray, with: .color(gold.opacity(0.24)), lineWidth: 0.8)
+        }
+
+        // Graceful Mallorn vine arch at upper-left
+        var vine = Path()
+        vine.move(to: CGPoint(x: 16, y: 158))
+        vine.addCurve(to: CGPoint(x: w * 0.46, y: 42), control1: CGPoint(x: 24, y: 82), control2: CGPoint(x: w * 0.22, y: 46))
+        context.stroke(vine, with: .color(forest.opacity(0.34)), lineWidth: 1.15)
+        for pt in [CGPoint(x: 34, y: 110), CGPoint(x: 78, y: 72), CGPoint(x: 132, y: 50)] {
+            drawDiamond(context: &context, center: pt, rx: 4.5, ry: 2.5, color: forest.opacity(0.42))
+        }
+
+        // Mid-page subtle Elven rosette peeking between Bento tiles
+        let mid = CGPoint(x: w * 0.5, y: h * 0.48)
+        context.stroke(circlePath(mid, w * 0.40), with: .color(gold.opacity(0.22)), lineWidth: 0.9)
+    }
+
+    private func drawShireBookbinding(
+        context: inout GraphicsContext,
+        size: CGSize,
+        gold: Color,
+        sepia: Color
+    ) {
+        let w = size.width
+        let h = size.height
+
+        // Large engraved Leaf-of-Lórien medallion at upper-right
+        let hub = CGPoint(x: w * 0.84, y: 96)
+        context.stroke(circlePath(hub, 108), with: .color(gold.opacity(0.36)), lineWidth: 1.2)
+        context.stroke(circlePath(hub, 94), with: .color(gold.opacity(0.24)), style: StrokeStyle(lineWidth: 0.85, dash: [3, 4]))
+        context.stroke(circlePath(hub, 62), with: .color(sepia.opacity(0.22)), lineWidth: 0.85)
+
+        // Veined leaf crest inside the medallion
+        var leaf = Path()
+        leaf.move(to: CGPoint(x: hub.x - 24, y: hub.y + 26))
+        leaf.addQuadCurve(to: CGPoint(x: hub.x + 26, y: hub.y - 26), control: CGPoint(x: hub.x - 16, y: hub.y - 22))
+        leaf.addQuadCurve(to: CGPoint(x: hub.x - 24, y: hub.y + 26), control: CGPoint(x: hub.x + 22, y: hub.y + 18))
+        context.stroke(leaf, with: .color(gold.opacity(0.42)), lineWidth: 1.15)
+
+        var rib = Path()
+        rib.move(to: CGPoint(x: hub.x - 24, y: hub.y + 26))
+        rib.addLine(to: CGPoint(x: hub.x + 22, y: hub.y - 22))
+        context.stroke(rib, with: .color(gold.opacity(0.35)), lineWidth: 0.9)
+
+        // Lower-left bookbinding corner tooling arc
+        let lower = CGPoint(x: w * 0.12, y: h * 0.82)
+        context.stroke(circlePath(lower, 102), with: .color(gold.opacity(0.28)), lineWidth: 1.0)
+        context.stroke(circlePath(lower, 82), with: .color(sepia.opacity(0.22)), lineWidth: 0.8)
+    }
+
+    // MARK: Vector Helpers
+
+    private func circlePath(_ center: CGPoint, _ radius: CGFloat) -> Path {
+        Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
+    }
+
+    private func drawDiamond(context: inout GraphicsContext, center: CGPoint, rx: CGFloat, ry: CGFloat, color: Color) {
+        var p = Path()
+        p.move(to: CGPoint(x: center.x, y: center.y - ry))
+        p.addLine(to: CGPoint(x: center.x + rx, y: center.y))
+        p.addLine(to: CGPoint(x: center.x, y: center.y + ry))
+        p.addLine(to: CGPoint(x: center.x - rx, y: center.y))
+        p.closeSubpath()
+        context.fill(p, with: .color(color))
+    }
+
+    private func drawElvenStar(context: inout GraphicsContext, center: CGPoint, outer: CGFloat, color: Color) {
+        let inner = outer * 0.28
+        var star = Path()
+        for i in 0..<8 {
+            let a = CGFloat(i) * (.pi / 4) - .pi / 2
+            let r = i.isMultiple(of: 2) ? outer : inner
+            let pt = CGPoint(x: center.x + cos(a) * r, y: center.y + sin(a) * r)
+            if i == 0 { star.move(to: pt) } else { star.addLine(to: pt) }
+        }
+        star.closeSubpath()
+        context.fill(star, with: .color(color))
+    }
+
+    private func drawTolkienMountains(
+        context: inout GraphicsContext,
+        originX: CGFloat,
+        baseY: CGFloat,
+        span: CGFloat,
+        peaks: Int,
+        maxHeight: CGFloat,
+        color: Color
+    ) {
+        guard peaks > 0 else { return }
+        let step = span / CGFloat(peaks)
+        var ridge = Path()
+        var shadows = Path()
+        for i in 0..<peaks {
+            let x0 = originX + CGFloat(i) * step
+            let xMid = x0 + step * 0.5
+            let x1 = x0 + step
+            let heightFactor: CGFloat = (i % 2 == 0) ? 1.0 : 0.68
+            let peakY = baseY - maxHeight * heightFactor
+
+            ridge.move(to: CGPoint(x: x0 - step * 0.12, y: baseY))
+            ridge.addLine(to: CGPoint(x: xMid, y: peakY))
+            ridge.addLine(to: CGPoint(x: x1 + step * 0.12, y: baseY))
+
+            // Classic Tolkien right-slope shading hatch
+            shadows.move(to: CGPoint(x: xMid, y: peakY))
+            shadows.addLine(to: CGPoint(x: xMid + step * 0.14, y: baseY))
+            shadows.move(to: CGPoint(x: xMid + step * 0.10, y: peakY + (baseY - peakY) * 0.35))
+            shadows.addLine(to: CGPoint(x: xMid + step * 0.30, y: baseY))
+        }
+        context.stroke(ridge, with: .color(color), style: StrokeStyle(lineWidth: 1.05, lineCap: .round, lineJoin: .round))
+        context.stroke(shadows, with: .color(color.opacity(0.65)), lineWidth: 0.7)
     }
 }

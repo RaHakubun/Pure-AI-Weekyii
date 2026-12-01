@@ -152,8 +152,8 @@ struct WeekCard<Content: View>: View {
 
     @ViewBuilder
     private func themedAccentBar(_ surface: ThemeSurfaceSkin) -> some View {
-        if skin.glyphs == .lotr {
-            // The basalt design keeps cards quiet; task type is shown in its chip.
+        if skin.glyphs == .lotr || skin.glyphs == .astrolabe {
+            // The basalt and astrolabe designs keep cards quiet; task type is shown in its chip.
             EmptyView()
         } else if surface.hidesAccentBar && surface.tintsWithAccent {
             // The accent is already the surface wash.
@@ -459,6 +459,8 @@ struct WeekFeatureActionModifier: ViewModifier {
                 Text(verbatim: "]")
             }
             .font(.caption.weight(.semibold))
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
             .foregroundColor(ink)
             .background(fill)
         }
@@ -537,6 +539,10 @@ struct WeekSectionHeader: View {
                         ruleLine(section, color: rule.color)
                         if skin.glyphs == .cat {
                             CatGlyphView(glyph: .paw)
+                                .frame(width: 12, height: 12)
+                                .foregroundStyle(mark.color)
+                        } else if skin.glyphs == .astrolabe {
+                            AstrolabeGlyphView(glyph: .northStar)
                                 .frame(width: 12, height: 12)
                                 .foregroundStyle(mark.color)
                         } else {

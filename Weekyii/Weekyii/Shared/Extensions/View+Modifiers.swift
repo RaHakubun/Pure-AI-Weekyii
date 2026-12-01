@@ -336,7 +336,66 @@ struct ThemeBackdropOverlay: View {
             draftingGrid(ink)
         case .vellum(let fibre, let vignette, let topLight):
             vellum(fibre: fibre, vignette: vignette, topLight: topLight)
+        case .starChart(let line, let star):
+            starChart(line: line, star: star)
         }
+    }
+
+    /// Celestial planisphere backdrop: subtle concentric ecliptic latitude arcs
+    /// from the upper-right horizon, fine degree ticks, and deterministic stars.
+    private func starChart(line: ThemeHexPair, star: ThemeHexPair) -> some View {
+        let lineColor = line.color
+        let starColor = star.color
+        return Canvas { context, canvas in
+            let origin = CGPoint(x: canvas.width * 0.92, y: canvas.height * 0.06)
+            let maxSpan = hypot(canvas.width, canvas.height)
+            for factor in [0.34, 0.54, 0.76] {
+                let r = maxSpan * CGFloat(factor)
+                let rect = CGRect(x: origin.x - r, y: origin.y - r, width: r * 2, height: r * 2)
+                context.stroke(
+                    Path(ellipseIn: rect),
+                    with: .color(lineColor),
+                    style: StrokeStyle(lineWidth: 0.7, dash: factor == 0.54 ? [4, 6] : [])
+                )
+            }
+
+            let midR = maxSpan * 0.54
+            for step in stride(from: 95.0, through: 175.0, by: 5.0) {
+                let rad = CGFloat(step * .pi / 180)
+                let len: CGFloat = step.truncatingRemainder(dividingBy: 15) == 0 ? 7 : 3.5
+                var tick = Path()
+                tick.move(to: CGPoint(x: origin.x + cos(rad) * (midR - len / 2), y: origin.y + sin(rad) * (midR - len / 2)))
+                tick.addLine(to: CGPoint(x: origin.x + cos(rad) * (midR + len / 2), y: origin.y + sin(rad) * (midR + len / 2)))
+                context.stroke(tick, with: .color(lineColor), lineWidth: 0.65)
+            }
+
+            var seed: UInt64 = 0x517CC1B727220A95
+            func next() -> CGFloat {
+                seed = seed &* 6364136223846793005 &+ 1442695040888963407
+                return CGFloat((seed >> 33) % 10_000) / 10_000
+            }
+            for index in 0..<22 {
+                let x = next() * canvas.width
+                let y = next() * canvas.height
+                let radius: CGFloat = index % 6 == 0 ? 1.6 : 0.95
+                if index % 6 == 0 {
+                    var cross = Path()
+                    cross.move(to: CGPoint(x: x - 3.2, y: y))
+                    cross.addLine(to: CGPoint(x: x + 3.2, y: y))
+                    cross.move(to: CGPoint(x: x, y: y - 3.2))
+                    cross.addLine(to: CGPoint(x: x, y: y + 3.2))
+                    context.stroke(cross, with: .color(starColor), lineWidth: 0.7)
+                } else {
+                    context.fill(
+                        Path(ellipseIn: CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2)),
+                        with: .color(starColor)
+                    )
+                }
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     /// Short scattered fibres, a darkened edge and a warm light from the top.
@@ -484,10 +543,68 @@ extension View {
         modifier(ThemedGroupedListModifier())
     }
 
+    /// Page-level scene background. Keeps `Color.backgroundPrimary` for all other
+    /// themes while rendering multi-realm observatory canvases under `astrolabe`.
+    func weekSceneBackground(
+        _ variant: AstrolabeSceneVariant = .meridianDome,
+        animationsActive: Bool = false
+    ) -> some View {
+        modifier(WeekSceneBackgroundModifier(variant: variant, animationsActive: animationsActive))
+    }
+
     /// Row fill for grouped lists. Apply to the rows' container (a `Group` of
     /// sections); `nil` on classic themes keeps the system cell background.
     func themedListRows() -> some View {
         modifier(ThemedListRowsModifier())
+    }
+}
+
+struct ThemeSceneBackdropCanvas: View {
+    let backdrop: ThemeSceneBackdrop?
+    let variant: AstrolabeSceneVariant
+    var animationsActive: Bool = false
+
+    var body: some View {
+        switch backdrop {
+        case .astrolabe:
+            AstrolabeSceneBackground(variant: variant, animationsActive: animationsActive)
+        case .quenya:
+            QuenyaSceneBackground(variant: variant, animationsActive: animationsActive)
+        case .cat:
+            CatSceneBackground(variant: variant, animationsActive: animationsActive)
+        case .brutal:
+            BrutalSceneBackground(variant: variant, animationsActive: animationsActive)
+        case .neon:
+            NeonSceneBackground(variant: variant, animationsActive: animationsActive)
+        case .paper:
+            PaperSceneBackground(variant: variant, animationsActive: animationsActive)
+        case .terminal:
+            TerminalSceneBackground(variant: variant, animationsActive: animationsActive)
+        case nil:
+            EmptyView()
+        }
+    }
+}
+
+private struct WeekSceneBackgroundModifier: ViewModifier {
+    let variant: AstrolabeSceneVariant
+    let animationsActive: Bool
+    @Environment(\.themeSkin) private var skin
+    @Environment(\.themePaletteIdentity) private var paletteIdentity
+
+    func body(content: Content) -> some View {
+        let _ = paletteIdentity
+        content.background {
+            ZStack {
+                Color.backgroundPrimary
+                ThemeSceneBackdropCanvas(
+                    backdrop: skin.sceneBackdrop,
+                    variant: variant,
+                    animationsActive: animationsActive
+                )
+            }
+            .ignoresSafeArea()
+        }
     }
 }
 
@@ -504,7 +621,20 @@ private struct ThemedGroupedListModifier: ViewModifier {
         let skinned = skin.card != nil
         content
             .scrollContentBackground(skinned ? .hidden : .automatic)
-            .background(skinned ? Color.backgroundPrimary.ignoresSafeArea() : Color.clear.ignoresSafeArea())
+            .background {
+                if skinned {
+                    ZStack {
+                        Color.backgroundPrimary
+                        ThemeSceneBackdropCanvas(
+                            backdrop: skin.sceneBackdrop,
+                            variant: .horologyVault
+                        )
+                    }
+                    .ignoresSafeArea()
+                } else {
+                    Color.clear.ignoresSafeArea()
+                }
+            }
     }
 }
 

@@ -16,6 +16,7 @@ struct PendingView: View {
     @Environment(\.modelContext) private var modelContext
     @EnvironmentObject private var appState: AppState
     @EnvironmentObject private var settings: UserSettings
+    @Environment(\.themeSkin) private var skin
     @State private var viewModel: PendingViewModel?
     @State private var selectedMonth = Date()
     @State private var selectedDate = Date()
@@ -38,11 +39,11 @@ struct PendingView: View {
         NavigationStack {
             ScrollView {
                 if let viewModel {
+                    let weeks = viewModel.weeks(in: selectedMonth)
                     VStack(alignment: .leading, spacing: WeekSpacing.lg) {
-                        if displayMode == .weekList {
-                            MonthPickerView(month: $selectedMonth, restriction: .futureOnly)
+                        pendingMonthHeaderCard(weekCount: weeks.count)
 
-                            let weeks = viewModel.weeks(in: selectedMonth)
+                        if displayMode == .weekList {
                             if weeks.isEmpty {
                                 emptyStateView
                             } else {
@@ -57,10 +58,10 @@ struct PendingView: View {
                     ProgressView()
                 }
             }
-            .background(Color.backgroundPrimary.ignoresSafeArea())
+            .weekSceneBackground(.navigationChart)
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Color.backgroundPrimary, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
+            .toolbarBackground(skin.hasSceneBackdrop ? .hidden : .visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .principal) {
                     WeekLogo(size: .small, animated: false)
@@ -290,8 +291,6 @@ struct PendingView: View {
 
     private var monthOverview: some View {
         VStack(spacing: WeekSpacing.md) {
-            MonthPickerView(month: $selectedMonth, restriction: .futureOnly)
-
             monthCalendarSurface
 
             selectedDaySurface
@@ -311,11 +310,21 @@ struct PendingView: View {
             // 月份变化时强制重建日历格视图树，消除 LazyVGrid cell 跨月复用时的 identity 错乱。
             .id(calendar.dateComponents([.year, .month], from: selectedMonth))
         }
+        .overlay {
+            if skin.isQuenya {
+                QuenyaCornerFiligree(color: Color(hex: "#C49A58").opacity(0.42), inset: 7, armLength: 12)
+            }
+        }
     }
 
     private var selectedDaySurface: some View {
         pendingMonthSurface {
             selectedDayDetailCard
+        }
+        .overlay {
+            if skin.isQuenya {
+                QuenyaCornerFiligree(color: Color(hex: "#C49A58").opacity(0.32), inset: 7, armLength: 10)
+            }
         }
     }
 
@@ -378,31 +387,53 @@ struct PendingView: View {
         }
     }
     
+    @ViewBuilder
+    private func pendingMonthHeaderCard(weekCount: Int) -> some View {
+        let isQuenya = skin.isQuenya
+        let gold = Color(hex: "#E9CA8D")
+        let ivory = Color(hex: "#F8EEDB")
+        let muted = Color(hex: "#C5D4C8")
+
+        let headerContent = VStack(alignment: .leading, spacing: WeekSpacing.sm) {
+            MonthPickerView(
+                month: $selectedMonth,
+                restriction: .futureOnly,
+                presentation: .integrated,
+                titleColor: isQuenya ? gold : nil,
+                controlColor: isQuenya ? gold : nil,
+                showsButtonBackground: !isQuenya
+            )
+
+            HStack(spacing: WeekSpacing.sm) {
+                Text(String(localized: "pending.total_weeks"))
+                    .font(.caption)
+                    .foregroundStyle(isQuenya ? muted : Color.textSecondary)
+
+                Text("\(weekCount)")
+                    .font(.titleSmall.weight(.bold))
+                    .monospacedDigit()
+                    .foregroundStyle(isQuenya ? ivory : Color.accentOrange)
+
+                Spacer(minLength: 0)
+            }
+        }
+
+        if isQuenya {
+            headerContent
+                .padding(WeekSpacing.base)
+                .quenyaRealmSurface(.lothlorien, cornerRadius: skin.card?.cornerRadius ?? 16)
+        } else {
+            WeekCard(accentColor: .accentOrange) {
+                headerContent
+            }
+        }
+    }
+
     // MARK: - Weeks List
     
     private func weeksList(weeks: [WeekModel]) -> some View {
         // .id 确保月份切换时整个列表整体替换而非逐个 diff，消除跨月卡片的残留动画。
         VStack(spacing: WeekSpacing.md) {
-            // 统计信息
-            WeekCard(accentColor: .accentOrange) {
-                HStack {
-                    VStack(alignment: .leading, spacing: WeekSpacing.xs) {
-                        Text(String(localized: "pending.total_weeks"))
-                            .font(.caption)
-                            .foregroundColor(.textSecondary)
-                        Text("\(weeks.count)")
-                            .font(.titleLarge)
-                            .foregroundColor(.accentOrange)
-                    }
-                    
-                    Spacer()
-                    
-                    CatCoveredSymbol(systemName: "calendar.badge.clock", pointSize: 40)
-                        .font(.system(size: 40))
-                        .foregroundColor(.accentOrange.opacity(0.3))
-                }
-            }
-            
             // 周卡片列表
             ForEach(weeks) { week in
                 PendingWeekCard(
@@ -423,6 +454,16 @@ private struct PendingSelectedDaySection: View {
     let isSelectedDatePast: Bool
     let onTaskTap: (TaskItem) -> Void
     @Environment(\.taskTypePresentationCatalog) private var taskTypeCatalog
+    @Environment(\.themeSkin) private var skin
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var chipCornerRadius: CGFloat {
+        (skin.card?.cornerRadius ?? 12) <= 6 ? WeekRadius.small : 999
+    }
+
+    private var chipShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: chipCornerRadius, style: .continuous)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: WeekSpacing.md) {
@@ -439,15 +480,13 @@ private struct PendingSelectedDaySection: View {
     private var header: some View {
         HStack(alignment: .center, spacing: WeekSpacing.md) {
             VStack(alignment: .leading, spacing: WeekSpacing.xs) {
-                Text(
-                    String(
+                ThemedSectionTitle(
+                    title: String(
                         format: String(localized: "pending.month.schedule"),
                         locale: Locale.current,
                         selectedDate.formatted(Date.FormatStyle().weekday(.abbreviated))
                     )
                 )
-                    .font(.titleMedium.weight(.bold))
-                    .foregroundStyle(Color.textPrimary)
 
                 HStack(spacing: WeekSpacing.xs) {
                     Text(selectedDate, format: Date.FormatStyle().month().day())
@@ -465,6 +504,8 @@ private struct PendingSelectedDaySection: View {
             Spacer(minLength: WeekSpacing.sm)
 
             if !tasks.isEmpty {
+                let isQuenya = skin.isQuenya
+                let badgeFill = Color(hex: colorScheme == .dark ? "#3E7555" : "#2E5940")
                 Text(
                     String(
                         format: String(localized: "pending.month.task_count"),
@@ -473,11 +514,16 @@ private struct PendingSelectedDaySection: View {
                     )
                 )
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(Color.weekyiiPrimary)
+                    .foregroundStyle(isQuenya ? QuenyaWaxSealBadgeColors.ivoryInk : Color.weekyiiPrimary)
                     .monospacedDigit()
                     .padding(.horizontal, WeekSpacing.sm)
                     .padding(.vertical, WeekSpacing.xs)
-                    .background(Color.weekyiiPrimary.opacity(0.10), in: Capsule())
+                    .background(isQuenya ? badgeFill : Color.weekyiiPrimary.opacity(0.10), in: chipShape)
+                    .overlay {
+                        if isQuenya {
+                            chipShape.stroke(Color(hex: "#E9CA8D").opacity(0.45), lineWidth: 0.75)
+                        }
+                    }
                     .accessibilityIdentifier("pendingSelectedDayTaskCount")
             }
 
@@ -564,9 +610,9 @@ private struct PendingSelectedDaySection: View {
         .foregroundStyle(color)
         .padding(.horizontal, WeekSpacing.md)
         .padding(.vertical, WeekSpacing.sm)
-        .background(color.opacity(0.10), in: Capsule())
+        .background(color.opacity(0.10), in: chipShape)
         .overlay {
-            Capsule()
+            chipShape
                 .stroke(color.opacity(0.16), lineWidth: 0.75)
         }
     }
@@ -717,9 +763,15 @@ private struct PendingMonthCalendarView: View {
     let showRegular: Bool
     let showDDL: Bool
     let showLeisure: Bool
+    @Environment(\.themeSkin) private var skin
+    @Environment(\.colorScheme) private var colorScheme
 
     private let calendar = Calendar(identifier: .iso8601)
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
+
+    private struct CalendarWeekRow: Identifiable {
+        let id: String
+        let days: [PendingCalendarDay]
+    }
 
     private let weekdaySymbols: [String] = {
         var cal = Calendar(identifier: .iso8601)
@@ -765,14 +817,27 @@ private struct PendingMonthCalendarView: View {
         return days
     }
 
+    private var calendarWeeks: [CalendarWeekRow] {
+        let days = calendarDays
+        return stride(from: 0, to: days.count, by: 7).map { start in
+            let slice = Array(days[start..<min(start + 7, days.count)])
+            return CalendarWeekRow(id: slice.first?.id ?? "\(start)", days: slice)
+        }
+    }
+
     var body: some View {
         // 与「过去」月历保持同一垂直节奏：星期标题、日期格标记行、底部图例。
         // 未来页仍以任务类型表达当天计划，不复用过去页的完成／过期语义。
         VStack(spacing: WeekSpacing.sm) {
             weekdayHeader
-            LazyVGrid(columns: columns, spacing: 0) {
-                ForEach(calendarDays) { day in
-                    dayCell(day)
+            VStack(spacing: 0) {
+                ForEach(calendarWeeks) { week in
+                    HStack(spacing: 0) {
+                        ForEach(week.days) { day in
+                            dayCell(day)
+                                .frame(maxWidth: .infinity)
+                        }
+                    }
                 }
             }
 
@@ -782,7 +847,7 @@ private struct PendingMonthCalendarView: View {
     }
 
     private var weekdayHeader: some View {
-        LazyVGrid(columns: columns, spacing: 0) {
+        HStack(spacing: 0) {
             ForEach(weekdaySymbols, id: \.self) { symbol in
                 Text(symbol)
                     .font(.caption)
@@ -817,25 +882,72 @@ private struct PendingMonthCalendarView: View {
         } label: {
             // 保留未来任务类型的色彩编码，但把标记独立到日期数字下方，
             // 让日期网格的高度和「过去」页一致。
+            let isAvailable = day.isCurrentMonth && !isPastDate
             VStack(spacing: 3) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: WeekRadius.medium, style: .continuous)
-                        .fill(
-                            dayCellBackground(
-                                isSelected: isSelected,
-                                isAvailable: day.isCurrentMonth && !isPastDate,
-                                hasVisibleMarker: hasVisibleMarker,
-                                showsDDLMarker: showsDDLMarker,
-                                showsLeisureMarker: showsLeisureMarker
+                    if skin.isQuenya {
+                        if isSelected && isAvailable {
+                            Circle()
+                                .fill(
+                                    LinearGradient(
+                                        colors: [
+                                            Color(hex: colorScheme == .dark ? "#3D7356" : "#34624A"),
+                                            Color(hex: colorScheme == .dark ? "#224633" : "#1D3D2B")
+                                        ],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
+                                .frame(width: 36, height: 36)
+                                .overlay {
+                                    Circle()
+                                        .strokeBorder(Color(hex: "#E9CA8D").opacity(0.55), lineWidth: 1)
+                                        .padding(2.5)
+                                }
+                                .shadow(color: Color(hex: "#152B1E").opacity(0.32), radius: 3, y: 1.5)
+                        } else if isToday && isAvailable {
+                            if hasVisibleMarker {
+                                Circle()
+                                    .fill(
+                                        quenyaDayMarkerTint(
+                                            showsDDLMarker: showsDDLMarker,
+                                            showsLeisureMarker: showsLeisureMarker
+                                        )
+                                    )
+                                    .frame(width: 36, height: 36)
+                            }
+                            Circle()
+                                .stroke(Color(hex: "#C49A58"), lineWidth: 1.5)
+                                .frame(width: 36, height: 36)
+                        } else if isAvailable && hasVisibleMarker {
+                            Circle()
+                                .fill(
+                                    quenyaDayMarkerTint(
+                                        showsDDLMarker: showsDDLMarker,
+                                        showsLeisureMarker: showsLeisureMarker
+                                    )
+                                )
+                                .frame(width: 36, height: 36)
+                        }
+                    } else {
+                        RoundedRectangle(cornerRadius: WeekRadius.medium, style: .continuous)
+                            .fill(
+                                dayCellBackground(
+                                    isSelected: isSelected,
+                                    isAvailable: isAvailable,
+                                    hasVisibleMarker: hasVisibleMarker,
+                                    showsDDLMarker: showsDDLMarker,
+                                    showsLeisureMarker: showsLeisureMarker
+                                )
                             )
-                        )
 
-                    if isSelected && day.isCurrentMonth && !isPastDate {
-                        RoundedRectangle(cornerRadius: WeekRadius.medium, style: .continuous)
-                            .stroke(Color.white.opacity(0.24), lineWidth: 1)
-                    } else if isToday && day.isCurrentMonth && !isPastDate {
-                        RoundedRectangle(cornerRadius: WeekRadius.medium, style: .continuous)
-                            .stroke(Color.weekyiiPrimary, lineWidth: 1.5)
+                        if isSelected && isAvailable {
+                            RoundedRectangle(cornerRadius: WeekRadius.medium, style: .continuous)
+                                .stroke(Color.white.opacity(0.24), lineWidth: 1)
+                        } else if isToday && isAvailable {
+                            RoundedRectangle(cornerRadius: WeekRadius.medium, style: .continuous)
+                                .stroke(Color.weekyiiPrimary, lineWidth: 1.5)
+                        }
                     }
 
                     Text("\(dayNumber)")
@@ -852,28 +964,46 @@ private struct PendingMonthCalendarView: View {
                 .frame(width: 38, height: 40)
 
                 HStack(spacing: 3) {
-                    if day.isCurrentMonth && !isPastDate && showsRegularMarker {
-                        Circle()
-                            .fill(Color.accentGreen)
-                            .frame(width: 5, height: 5)
+                    if isAvailable && showsRegularMarker {
+                        if skin.isQuenya {
+                            LotrGlyphView(glyph: .sting)
+                                .frame(width: 9, height: 9)
+                                .foregroundStyle(quenyaRegularMarkerColor)
+                        } else {
+                            Circle()
+                                .fill(Color.accentGreen)
+                                .frame(width: 5, height: 5)
+                        }
                     }
-                    if day.isCurrentMonth && !isPastDate && showsDDLMarker {
-                        Image(systemName: TaskType.ddl.monthMarkerIconName)
-                            .font(.system(size: 7, weight: .bold))
-                            .foregroundStyle(Color.taskDDL)
+                    if isAvailable && showsDDLMarker {
+                        if skin.isQuenya {
+                            LotrGlyphView(glyph: .mountDoom)
+                                .frame(width: 9, height: 9)
+                                .foregroundStyle(quenyaDDLMarkerColor)
+                        } else {
+                            Image(systemName: TaskType.ddl.monthMarkerIconName)
+                                .font(.system(size: 7, weight: .bold))
+                                .foregroundStyle(Color.taskDDL)
+                        }
                     }
-                    if day.isCurrentMonth && !isPastDate && showsLeisureMarker {
-                        Image(systemName: TaskType.leisure.monthMarkerIconName)
-                            .font(.system(size: 7, weight: .bold))
-                            .foregroundStyle(Color.taskLeisure)
+                    if isAvailable && showsLeisureMarker {
+                        if skin.isQuenya {
+                            LotrGlyphView(glyph: .pipe)
+                                .frame(width: 9, height: 9)
+                                .foregroundStyle(quenyaLeisureMarkerColor)
+                        } else {
+                            Image(systemName: TaskType.leisure.monthMarkerIconName)
+                                .font(.system(size: 7, weight: .bold))
+                                .foregroundStyle(Color.taskLeisure)
+                        }
                     }
                 }
-                .frame(height: 10)
+                .frame(height: skin.isQuenya ? 12 : 10)
                 .opacity(hasVisibleMarker ? 1 : 0)
             }
             .frame(maxWidth: .infinity)
             .weekSoftShadow(
-                color: isSelected ? Color.weekyiiPrimary.opacity(0.18) : Color.clear,
+                color: (!skin.isQuenya && isSelected) ? Color.weekyiiPrimary.opacity(0.18) : Color.clear,
                 radius: 6,
                 y: 3
             )
@@ -891,18 +1021,55 @@ private struct PendingMonthCalendarView: View {
         )
     }
 
+    private var quenyaRegularMarkerColor: Color {
+        Color(hex: colorScheme == .dark ? "#7EC494" : "#3E6B4E")
+    }
+
+    private var quenyaDDLMarkerColor: Color {
+        Color(hex: colorScheme == .dark ? "#E06D61" : "#A83226")
+    }
+
+    private var quenyaLeisureMarkerColor: Color {
+        Color(hex: colorScheme == .dark ? "#D6AE66" : "#9A7432")
+    }
+
+    private func quenyaDayMarkerTint(showsDDLMarker: Bool, showsLeisureMarker: Bool) -> Color {
+        let base: Color
+        if showsDDLMarker {
+            base = Color(hex: "#8F2D24")
+            return base.opacity(colorScheme == .dark ? 0.24 : 0.12)
+        } else if showsLeisureMarker {
+            base = Color(hex: "#C49A58")
+            return base.opacity(colorScheme == .dark ? 0.24 : 0.14)
+        } else {
+            base = Color(hex: "#2E5940")
+            return base.opacity(colorScheme == .dark ? 0.24 : 0.12)
+        }
+    }
+
     private var typeLegend: some View {
         HStack(spacing: WeekSpacing.lg) {
             if showRegular {
-                legendItem(color: .accentGreen, icon: nil, text: String(localized: "pending.month.legend.regular"))
+                legendItem(
+                    color: skin.isQuenya ? quenyaRegularMarkerColor : .accentGreen,
+                    icon: nil,
+                    lotrGlyph: skin.isQuenya ? .sting : nil,
+                    text: String(localized: "pending.month.legend.regular")
+                )
             }
             if showDDL {
-                legendItem(color: .taskDDL, icon: TaskType.ddl.monthMarkerIconName, text: "DDL")
+                legendItem(
+                    color: skin.isQuenya ? quenyaDDLMarkerColor : .taskDDL,
+                    icon: TaskType.ddl.monthMarkerIconName,
+                    lotrGlyph: skin.isQuenya ? .mountDoom : nil,
+                    text: "DDL"
+                )
             }
             if showLeisure {
                 legendItem(
-                    color: .taskLeisure,
+                    color: skin.isQuenya ? quenyaLeisureMarkerColor : .taskLeisure,
                     icon: TaskType.leisure.monthMarkerIconName,
+                    lotrGlyph: skin.isQuenya ? .pipe : nil,
                     text: String(localized: "pending.month.legend.leisure")
                 )
             }
@@ -911,9 +1078,13 @@ private struct PendingMonthCalendarView: View {
         .accessibilityIdentifier("pendingMonthTypeLegend")
     }
 
-    private func legendItem(color: Color, icon: String?, text: String) -> some View {
+    private func legendItem(color: Color, icon: String?, lotrGlyph: LotrGlyph?, text: String) -> some View {
         HStack(spacing: 4) {
-            if let icon {
+            if let lotrGlyph {
+                LotrGlyphView(glyph: lotrGlyph)
+                    .frame(width: 11, height: 11)
+                    .foregroundStyle(color)
+            } else if let icon {
                 Image(systemName: icon)
                     .font(.system(size: 10))
                     .foregroundStyle(color)
@@ -982,16 +1153,16 @@ private struct PendingMonthCalendarView: View {
 
     private func dayNumberColor(day: PendingCalendarDay, isSelected: Bool, isToday: Bool, isPastDate: Bool) -> Color {
         if !day.isCurrentMonth {
-            return .textTertiary.opacity(0.3)
+            return .textTertiary.opacity(0.52)
         }
         if isPastDate {
-            return .textTertiary.opacity(0.55)
+            return .textTertiary.opacity(0.68)
         }
         if isSelected {
-            return .weekyiiOnPrimary
+            return skin.isQuenya ? QuenyaWaxSealBadgeColors.ivoryInk : .weekyiiOnPrimary
         }
         if isToday {
-            return .weekyiiPrimary
+            return skin.isQuenya ? Color(hex: colorScheme == .dark ? "#E9CA8D" : "#8A6228") : .weekyiiPrimary
         }
         return .textPrimary
     }

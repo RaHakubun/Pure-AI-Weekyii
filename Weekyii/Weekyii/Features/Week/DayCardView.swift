@@ -2,9 +2,10 @@ import SwiftUI
 
 struct DayCardView: View {
     let day: DayModel
+    @Environment(\.themeSkin) private var skin
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let content = VStack(alignment: .leading, spacing: 6) {
             Text(day.dayOfWeek)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -14,7 +15,13 @@ struct DayCardView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(.ultraThinMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: WeekRadius.scaled(12), style: .continuous))
+
+        if let card = skin.card {
+            content.themedSurface(card)
+        } else {
+            content
+                .background(.ultraThinMaterial)
+                .clipShape(RoundedRectangle(cornerRadius: WeekRadius.scaled(12), style: .continuous))
+        }
     }
 }

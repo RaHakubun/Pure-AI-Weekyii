@@ -229,7 +229,7 @@ final class DraftReorderUITests: XCTestCase {
         XCTAssertEqual(mindFrame.minY, suspendedFrame.minY, accuracy: tolerance)
         XCTAssertEqual(mindFrame.width, suspendedFrame.width, accuracy: tolerance)
         XCTAssertEqual(mindFrame.height, suspendedFrame.height, accuracy: tolerance)
-        XCTAssertEqual(mindFrame.width, mindFrame.height, accuracy: tolerance)
+        XCTAssertEqual(mindFrame.width / mindFrame.height, 1.12, accuracy: 0.08)
         XCTAssertGreaterThan(projectsFrame.minY, max(mindFrame.maxY, suspendedFrame.maxY))
     }
 
@@ -454,7 +454,7 @@ final class DraftReorderUITests: XCTestCase {
 
         let confirmButton = app.buttons["startFlowPrimaryButton"]
         XCTAssertTrue(confirmButton.exists)
-        XCTAssertEqual(confirmButton.label, "确认开始")
+        XCTAssertEqual(confirmButton.label, "长按开启今日")
     }
 
     func testProjectDisplaySwitchKeepsExistingProjectAndOpensDetail() {

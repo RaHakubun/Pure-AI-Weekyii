@@ -15,8 +15,8 @@ enum VIPLegalLinks {
 /// button is pinned to the bottom edge together with the renewal line and the
 /// legal links that App Review expects next to it.
 ///
-/// The page always uses the amber palette (light or dark, following the system)
-/// so it looks the same whichever theme the user currently has selected.
+/// Follows the user's active theme and appearance mode so the VIP page stays
+/// visually unified with the rest of the app.
 struct VIPServiceView: View {
     var highlightedFeature: VIPFeature?
     var showsCloseButton = false
@@ -24,14 +24,19 @@ struct VIPServiceView: View {
     @Environment(PurchaseService.self) private var purchases
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.themeSkin) private var skin
+    @Environment(\.themePaletteIdentity) private var themePaletteIdentity
     @State private var selectedPlan: WeekyiiProduct = .yearly
     @State private var showsFAQ = false
     @State private var showingManageSubscriptions = false
     @State private var alertMessage: String?
 
-    private var palette: VIPPagePalette { VIPPagePalette(isDark: colorScheme == .dark) }
+    private var palette: VIPPagePalette {
+        VIPPagePalette(theme: WeekTheme.activeTheme, skin: skin, isDark: colorScheme == .dark)
+    }
 
     var body: some View {
+        let _ = themePaletteIdentity
         ScrollView {
             VStack(spacing: 0) {
                 VIPThemeCarousel(palette: palette)
@@ -134,6 +139,10 @@ struct VIPServiceView: View {
     private var pageBackground: some View {
         ZStack(alignment: .top) {
             palette.background
+            ThemeSceneBackdropCanvas(
+                backdrop: skin.sceneBackdrop,
+                variant: .horologyVault
+            )
             RadialGradient(
                 colors: [palette.glow, palette.glow.opacity(0)],
                 center: .top,
@@ -147,10 +156,29 @@ struct VIPServiceView: View {
 
     // MARK: Header
 
+    private var heroTitleFont: Font {
+        if skin.isQuenya {
+            return .custom("Cinzel-Regular", size: 30)
+        }
+        if skin.glyphs == .cat {
+            return .system(size: 30, weight: .heavy, design: .rounded)
+        }
+        if skin.typography.titleDesign == .monospaced {
+            return .system(size: 28, weight: .bold, design: .monospaced)
+        }
+        if skin.typography.titleDesign == .default {
+            return .system(size: 30, weight: skin.typography.titleWeight ?? .bold, design: .default)
+        }
+        if skin.card != nil {
+            return .system(size: 30, weight: .bold, design: .serif)
+        }
+        return .system(size: 30, weight: .heavy, design: .rounded)
+    }
+
     private var header: some View {
         VStack(spacing: 6) {
             Text(verbatim: "Weekyii VIP")
-                .font(.system(size: 30, weight: .heavy, design: .rounded))
+                .font(heroTitleFont)
                 .foregroundStyle(
                     LinearGradient(colors: palette.titleGradient, startPoint: .leading, endPoint: .trailing)
                 )
@@ -267,19 +295,29 @@ struct VIPServiceView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 16)
             .background {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                RoundedRectangle(cornerRadius: palette.cardRadius, style: .continuous)
                     .fill(isSelected ? AnyShapeStyle(palette.selectedFill) : AnyShapeStyle(palette.surface))
             }
             .overlay {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(isSelected ? palette.primary : palette.border, lineWidth: isSelected ? 2 : 1)
+                RoundedRectangle(cornerRadius: palette.cardRadius, style: .continuous)
+                    .strokeBorder(
+                        isSelected ? palette.primary : palette.border,
+                        lineWidth: isSelected ? max(2, palette.cardBorderWidth) : palette.cardBorderWidth
+                    )
+            }
+            .background {
+                if let hardShadow = palette.hardShadow {
+                    RoundedRectangle(cornerRadius: palette.cardRadius, style: .continuous)
+                        .fill(hardShadow.color.color)
+                        .offset(x: hardShadow.x, y: hardShadow.y)
+                }
             }
             .overlay(alignment: .topTrailing) {
                 featuredBadge(pricing: pricing)
                     .offset(x: -14, y: -11)
             }
             .compositingGroup()
-            .shadow(color: palette.primary.opacity(isSelected ? 0.15 : 0), radius: 12, y: 6)
+            .shadow(color: palette.softShadows ? palette.primary.opacity(isSelected ? 0.15 : 0) : .clear, radius: 12, y: 6)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -298,12 +336,16 @@ struct VIPServiceView: View {
         let text = parts.isEmpty
             ? String(localized: "vip.plan.recommended", defaultValue: "推荐")
             : parts.joined(separator: " · ")
+        let badgeShape = RoundedRectangle(
+            cornerRadius: palette.buttonRadius <= 6 ? min(palette.buttonRadius, 4) : 999,
+            style: .continuous
+        )
         return Text(text)
             .font(.caption2.weight(.heavy))
-            .foregroundStyle(.white)
+            .foregroundStyle(palette.onPrimary)
             .padding(.horizontal, 9)
             .padding(.vertical, 3)
-            .background(palette.primary, in: Capsule())
+            .background(palette.primary, in: badgeShape)
     }
 
     private func compactPlanCard(_ item: WeekyiiProduct, product: Product) -> some View {
@@ -332,12 +374,22 @@ struct VIPServiceView: View {
             .padding(.horizontal, 6)
             .padding(.vertical, 12)
             .background {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                RoundedRectangle(cornerRadius: palette.cardRadius, style: .continuous)
                     .fill(isSelected ? AnyShapeStyle(palette.selectedFill) : AnyShapeStyle(palette.surface))
             }
             .overlay {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(isSelected ? palette.primary : palette.border, lineWidth: isSelected ? 2 : 1)
+                RoundedRectangle(cornerRadius: palette.cardRadius, style: .continuous)
+                    .strokeBorder(
+                        isSelected ? palette.primary : palette.border,
+                        lineWidth: isSelected ? max(2, palette.cardBorderWidth) : palette.cardBorderWidth
+                    )
+            }
+            .background {
+                if let hardShadow = palette.hardShadow {
+                    RoundedRectangle(cornerRadius: palette.cardRadius, style: .continuous)
+                        .fill(hardShadow.color.color)
+                        .offset(x: hardShadow.x, y: hardShadow.y)
+                }
             }
             .contentShape(Rectangle())
         }
@@ -367,9 +419,11 @@ struct VIPServiceView: View {
             Button {
                 Task { await buy(selectedPlan) }
             } label: {
+                let buttonShape = RoundedRectangle(cornerRadius: palette.buttonRadius, style: .continuous)
+                let fillColors = palette.usesSolidPrimaryButton ? [palette.primary, palette.primary] : [palette.accent, palette.primary]
                 ZStack {
                     if purchases.purchasingProduct != nil {
-                        ProgressView().tint(.white)
+                        ProgressView().tint(palette.onPrimary)
                     } else {
                         Text(ctaTitle)
                             .font(.headline)
@@ -377,13 +431,25 @@ struct VIPServiceView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .frame(height: 54)
-                .foregroundStyle(.white)
+                .foregroundStyle(palette.onPrimary)
                 .background(
-                    LinearGradient(colors: [palette.accent, palette.primary], startPoint: .leading, endPoint: .trailing),
-                    in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    LinearGradient(colors: fillColors, startPoint: .leading, endPoint: .trailing),
+                    in: buttonShape
                 )
+                .overlay {
+                    if palette.usesSolidPrimaryButton {
+                        buttonShape.strokeBorder(palette.border, lineWidth: palette.cardBorderWidth)
+                    }
+                }
+                .background {
+                    if let hardShadow = palette.hardShadow {
+                        buttonShape
+                            .fill(hardShadow.color.color)
+                            .offset(x: hardShadow.x, y: hardShadow.y)
+                    }
+                }
                 .compositingGroup()
-                .shadow(color: palette.primary.opacity(0.30), radius: 12, y: 6)
+                .shadow(color: palette.softShadows ? palette.primary.opacity(0.30) : .clear, radius: 12, y: 6)
             }
             .buttonStyle(.plain)
             .disabled(purchases.purchasingProduct != nil || purchases.products[selectedPlan] == nil)
@@ -458,15 +524,20 @@ struct VIPServiceView: View {
     // MARK: Status
 
     private var memberCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        let crownShape = RoundedRectangle(cornerRadius: palette.buttonRadius <= 6 ? palette.buttonRadius : 23, style: .continuous)
+        return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 14) {
                 Image(systemName: "crown.fill")
                     .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(palette.onPrimary)
                     .frame(width: 46, height: 46)
                     .background(
-                        LinearGradient(colors: [palette.accent, palette.primary], startPoint: .topLeading, endPoint: .bottomTrailing),
-                        in: Circle()
+                        LinearGradient(
+                            colors: palette.usesSolidPrimaryButton ? [palette.primary, palette.primary] : [palette.accent, palette.primary],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        in: crownShape
                     )
                 VStack(alignment: .leading, spacing: 3) {
                     Text(statusTitle)
@@ -489,10 +560,10 @@ struct VIPServiceView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(palette.selectedFill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(palette.selectedFill, in: RoundedRectangle(cornerRadius: palette.cardRadius, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(palette.primary.opacity(0.5), lineWidth: 1.5)
+            RoundedRectangle(cornerRadius: palette.cardRadius, style: .continuous)
+                .strokeBorder(palette.primary.opacity(0.5), lineWidth: max(1.5, palette.cardBorderWidth))
         }
     }
 
@@ -709,7 +780,7 @@ struct VIPServiceView: View {
 
 // MARK: - Palette
 
-/// Fixed amber palette for the VIP page, resolved for the current light/dark scheme.
+/// Theme-reactive palette for the VIP page, matching the user's selected theme and skin.
 private struct VIPPagePalette {
     let background: Color
     let surface: Color
@@ -720,45 +791,75 @@ private struct VIPPagePalette {
     let textPrimary: Color
     let textSecondary: Color
     let textTertiary: Color
+    let onPrimary: Color
     let glow: Color
     let selectedFill: LinearGradient
     let titleGradient: [Color]
+    let cardRadius: CGFloat
+    let cardBorderWidth: CGFloat
+    let buttonRadius: CGFloat
+    let hardShadow: ThemeShadowSkin?
+    let softShadows: Bool
+    let usesSolidPrimaryButton: Bool
     let isDark: Bool
 
-    init(isDark: Bool) {
-        let amber = WeekTheme.amber.palette(for: .system, systemIsDark: isDark)
-        let primary = Color(hex: amber.primary)
+    init(theme: WeekTheme, skin: ThemeSkin, isDark: Bool) {
+        let active = theme.palette(for: .system, systemIsDark: isDark)
+        let primary = Color(hex: active.primary)
+        let surface = skin.card?.fill?.color ?? Color(hex: active.backgroundSecondary)
+        let border = skin.card?.border.color ?? (isDark ? Color.white.opacity(0.10) : primary.opacity(0.14))
+        let hardShadow = (skin.card?.shadow?.radius == 0) ? skin.card?.shadow : nil
+        let isSolidStyle = hardShadow != nil || !skin.softShadows
+
         self.isDark = isDark
         self.primary = primary
-        background = Color(hex: amber.backgroundPrimary)
-        surface = Color(hex: amber.backgroundSecondary)
-        border = isDark ? Color.white.opacity(0.10) : primary.opacity(0.14)
-        primaryDark = isDark ? Color(hex: amber.primaryLight) : Color(hex: amber.primaryDark)
-        accent = Color(hex: amber.accentOrange)
-        textPrimary = Color(hex: amber.textPrimary)
-        textSecondary = Color(hex: amber.textSecondary)
-        textTertiary = Color(hex: amber.textTertiary)
-        glow = Color(hex: amber.accentOrange).opacity(isDark ? 0.18 : 0.22)
-        selectedFill = LinearGradient(
-            colors: [primary.opacity(isDark ? 0.22 : 0.12), Color(hex: amber.backgroundSecondary)],
+        self.background = Color(hex: active.backgroundPrimary)
+        self.surface = surface
+        self.border = border
+        self.primaryDark = isDark ? Color(hex: active.primaryLight) : Color(hex: active.primaryDark)
+        self.accent = Color(hex: active.accentOrange)
+        self.textPrimary = Color(hex: active.textPrimary)
+        self.textSecondary = Color(hex: active.textSecondary)
+        self.textTertiary = Color(hex: active.textTertiary)
+        self.onPrimary = skin.onPrimary?.color ?? .white
+        self.glow = Color(hex: active.accentOrange).opacity(isDark ? 0.18 : 0.22)
+        self.selectedFill = LinearGradient(
+            colors: [primary.opacity(isDark ? 0.22 : 0.12), surface],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )
-        titleGradient = isDark
-            ? [Color(hex: amber.primaryLight), primary]
-            : [Color(hex: amber.primaryDark), primary, Color(hex: amber.accentOrange)]
+        if skin.typography.titleDesign == .monospaced || skin.typography.titleWeight == .black {
+            self.titleGradient = [primary, primary]
+        } else {
+            self.titleGradient = isDark
+                ? [Color(hex: active.primaryLight), primary]
+                : [Color(hex: active.primaryDark), primary, Color(hex: active.accentOrange)]
+        }
+        self.cardRadius = skin.card?.cornerRadius ?? 16
+        self.cardBorderWidth = skin.card?.borderWidth ?? 1
+        self.buttonRadius = (skin.card?.cornerRadius ?? 16) <= 6 ? (skin.card?.cornerRadius ?? 4) : 16
+        self.hardShadow = hardShadow
+        self.softShadows = skin.softShadows
+        self.usesSolidPrimaryButton = isSolidStyle
     }
 }
 
 private extension View {
     func vipCard(_ palette: VIPPagePalette) -> some View {
-        background(palette.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        background(palette.surface, in: RoundedRectangle(cornerRadius: palette.cardRadius, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(palette.border, lineWidth: 1)
+                RoundedRectangle(cornerRadius: palette.cardRadius, style: .continuous)
+                    .strokeBorder(palette.border, lineWidth: palette.cardBorderWidth)
+            }
+            .background {
+                if let hardShadow = palette.hardShadow {
+                    RoundedRectangle(cornerRadius: palette.cardRadius, style: .continuous)
+                        .fill(hardShadow.color.color)
+                        .offset(x: hardShadow.x, y: hardShadow.y)
+                }
             }
             .compositingGroup()
-            .shadow(color: Color.black.opacity(palette.isDark ? 0 : 0.05), radius: 10, y: 4)
+            .shadow(color: palette.softShadows && !palette.isDark ? Color.black.opacity(0.05) : .clear, radius: 10, y: 4)
     }
 }
 
@@ -792,11 +893,21 @@ private struct VIPBenefitCard: View {
         .padding(.vertical, 10)
         .background(
             isHighlighted ? AnyShapeStyle(palette.selectedFill) : AnyShapeStyle(palette.surface),
-            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+            in: RoundedRectangle(cornerRadius: palette.cardRadius, style: .continuous)
         )
         .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(isHighlighted ? palette.primary : palette.border, lineWidth: isHighlighted ? 2 : 1)
+            RoundedRectangle(cornerRadius: palette.cardRadius, style: .continuous)
+                .strokeBorder(
+                    isHighlighted ? palette.primary : palette.border,
+                    lineWidth: isHighlighted ? max(2, palette.cardBorderWidth) : palette.cardBorderWidth
+                )
+        }
+        .background {
+            if let hardShadow = palette.hardShadow {
+                RoundedRectangle(cornerRadius: palette.cardRadius, style: .continuous)
+                    .fill(hardShadow.color.color)
+                    .offset(x: hardShadow.x, y: hardShadow.y)
+            }
         }
         .overlay(alignment: .topTrailing) {
             if isUnlocked {
@@ -807,7 +918,7 @@ private struct VIPBenefitCard: View {
             }
         }
         .compositingGroup()
-        .shadow(color: Color.black.opacity(palette.isDark ? 0 : 0.05), radius: 10, y: 4)
+        .shadow(color: palette.softShadows && !palette.isDark ? Color.black.opacity(0.05) : .clear, radius: 10, y: 4)
         .accessibilityElement(children: .combine)
     }
 
@@ -949,15 +1060,16 @@ private struct VIPThemePreviewCard: View {
         let isDark = colorScheme == .dark
         let colors = theme.palette(for: .system, systemIsDark: isDark)
         let style = theme.visualStyle
-        let artworkRadius = min(style.cornerRadius, 14)
+        let skin = theme.skin
+        let artworkRadius = min(skin.card?.cornerRadius ?? style.cornerRadius, 14)
 
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(Date.now.formatted(.dateTime.weekday(.wide)))
-                    .font(.system(size: 10))
+                    .font(previewFont(size: 10, weight: .regular, theme: theme))
                     .foregroundStyle(Color(hex: colors.textTertiary))
                 Text(String(localized: "vip.preview.today", defaultValue: "今日"))
-                    .font(.system(size: 17, weight: .bold))
+                    .font(previewTitleFont(size: 17, theme: theme))
                     .foregroundStyle(Color(hex: colors.textPrimary))
             }
             ThemeStatusArtwork(theme: theme, renderingMode: .staticImage)
@@ -1017,7 +1129,7 @@ private struct VIPThemePreviewCard: View {
 
         return VStack(alignment: .leading, spacing: 5) {
             Text(title)
-                .font(.system(size: 11, weight: .semibold))
+                .font(previewFont(size: 11, weight: .semibold, theme: theme))
                 .foregroundStyle(Color(hex: colors.textPrimary))
                 .lineLimit(1)
             if let progress {
@@ -1053,6 +1165,16 @@ private struct VIPThemePreviewCard: View {
             x: shadow.x * 0.75,
             y: shadow.y * 0.75
         )
+    }
+
+    private func previewTitleFont(size: CGFloat, theme: WeekTheme) -> Font {
+        let skin = theme.skin
+        if skin.isQuenya { return .custom("Cinzel-Regular", size: size) }
+        return .system(size: size, weight: skin.typography.titleWeight ?? .bold, design: skin.typography.titleDesign)
+    }
+
+    private func previewFont(size: CGFloat, weight: Font.Weight, theme: WeekTheme) -> Font {
+        .system(size: size, weight: weight, design: theme.skin.typography.bodyDesign)
     }
 }
 

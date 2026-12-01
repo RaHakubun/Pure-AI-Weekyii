@@ -26,7 +26,7 @@ struct HabitDetailView: View {
             .padding(.vertical, WeekSpacing.md)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .background(Color.backgroundPrimary.ignoresSafeArea())
+        .weekSceneBackground(.nebulaConstellations)
         .navigationTitle(habit.name)
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("habitDetailView")
@@ -263,7 +263,7 @@ struct HabitDetailView: View {
                     defaultValue: "今日已存在该习惯任务"
                 )
             case .dayLocked:
-                alertMessage = String(localized: "habit.error.day_locked", defaultValue: "日期已锁定")
+                alertMessage = String(localized: "habit.error.day_locked", defaultValue: "无法添加至已经启动或已结束的当天")
             case .pastKillTime:
                 alertMessage = String(
                     localized: "habit.error.past_kill_time",

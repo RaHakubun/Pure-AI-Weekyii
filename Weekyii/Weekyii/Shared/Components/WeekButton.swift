@@ -46,11 +46,19 @@ struct WeekButton: View {
             .foregroundColor(foregroundForStyle)
             .clipShape(.rect(cornerRadius: WeekRadius.xlarge))
             .overlay(outlineOverlay)
+            .background(hardShadowOverlay)
         }
         .buttonStyle(ScaleButtonStyle())
         .weekSoftShadow(color: shadowForStyle.color, radius: shadowForStyle.radius, x: shadowForStyle.x, y: shadowForStyle.y)
         .disabled(!isEnabled)
         .opacity(isEnabled ? 1.0 : 0.5)
+    }
+
+    private var hardCardShadow: ThemeShadowSkin? {
+        guard style == .primary,
+              let shadow = skin.card?.shadow,
+              shadow.radius == 0 else { return nil }
+        return shadow
     }
     
     @ViewBuilder
@@ -59,6 +67,8 @@ struct WeekButton: View {
         case .primary:
             if let gilded = skin.gildedFill {
                 gilded.gradient
+            } else if let card = skin.card, !skin.softShadows || card.shadow?.radius == 0 {
+                Color.weekyiiPrimary
             } else {
                 Color.weekyiiGradient
             }
@@ -89,6 +99,18 @@ struct WeekButton: View {
             // Gilt hairline just inside the leather edge.
             RoundedRectangle(cornerRadius: WeekRadius.xlarge)
                 .strokeBorder(gilded.hairline.color, lineWidth: 1)
+        } else if style == .primary, let card = skin.card, !skin.softShadows || card.shadow?.radius == 0 {
+            RoundedRectangle(cornerRadius: WeekRadius.xlarge)
+                .strokeBorder(card.border.color, lineWidth: card.borderWidth)
+        }
+    }
+
+    @ViewBuilder
+    private var hardShadowOverlay: some View {
+        if let shadow = hardCardShadow {
+            RoundedRectangle(cornerRadius: WeekRadius.xlarge)
+                .fill(shadow.color.color)
+                .offset(x: shadow.x, y: shadow.y)
         }
     }
 
