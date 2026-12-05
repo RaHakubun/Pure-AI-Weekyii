@@ -39,6 +39,9 @@ struct SettingsView: View {
     @State private var showingResetCloudSyncStateConfirm = false
     @State private var showingInitialCloudSyncDecision = false
     @State private var showingAutoStartEnableConfirm = false
+    #if DEBUG
+    @State private var showingCompletionAnimationPreview = false
+    #endif
     
     var body: some View {
         NavigationStack {
@@ -66,6 +69,11 @@ struct SettingsView: View {
             }
             .environment(purchaseService)
         }
+        #if DEBUG
+        .sheet(isPresented: $showingCompletionAnimationPreview) {
+            TodayCompletionAnimationPreviewSheet()
+        }
+        #endif
         .onChange(of: reminderSignature) { _, _ in
             rescheduleTodayKillTimeReminderIfNeeded()
             rescheduleSuspendedReminders()
@@ -153,6 +161,7 @@ struct SettingsView: View {
                     // Replacing the store underneath sync would make the old
                     // baselines delete/overwrite the restored data in iCloud.
                     try CloudSyncLocalReplacementGuard.prepareForLocalReplacement(settings: settings)
+                    WeekyiiPersistence.markStoreReplacedPendingRestart()
                     try BackupRecoveryService.restoreSnapshot(named: latest.folderName, to: storeURL)
                     seedAlertMessage = "已回滚到 \(latest.folderName)。请立即重启应用。"
                 } catch {
@@ -483,13 +492,57 @@ struct SettingsView: View {
 
     private var todayRhythmSettingsPage: some View {
         Form { Group {
-            Section("执行方式") {
+            Section {
                 executionModeSettings
-                killTimeSettings
-                autoStartSettings
+            } header: {
+                SettingsSectionHeader(title: "执行模式")
             }
-            Section("提醒") {
-                reminderSettings
+
+            Section {
+                killTimeSettings
+                killTimeReminderSettingRow
+                autoStartSettings
+                morningReminderSettingRow
+                fixedReminderSettings
+            } header: {
+                SettingsSectionHeader(title: String(localized: "settings.section.daily_rhythm", defaultValue: "每日起止与提醒"))
+            } footer: {
+                Text(String(
+                    localized: "settings.reminder.auto.footer",
+                    defaultValue: "系统会在晨间时刻与截止前最后 5 分钟自动提醒，固定时刻提醒用于你的个人节奏。"
+                ))
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+            }
+
+            Section {
+                focusReminderSettings
+            } header: {
+                HStack(spacing: 6) {
+                    SettingsSectionHeader(title: String(localized: "settings.section.focus_reminder", defaultValue: "专注卡片提醒"))
+                    if !settings.hasVIPAccess {
+                        HStack(spacing: 3) {
+                            Image(systemName: "lock.fill")
+                                .font(.system(size: 9, weight: .bold))
+                            Text("VIP")
+                                .font(.system(size: 10, weight: .bold))
+                        }
+                        .foregroundStyle(Color.accentOrange)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(
+                            Capsule()
+                                .fill(Color.accentOrange.opacity(0.14))
+                        )
+                    }
+                }
+            } footer: {
+                Text(String(
+                    localized: "settings.focus_reminder.guidance",
+                    defaultValue: "到点只响一声，不改变任务状态；不会超过当日的截止时间"
+                ))
+                .font(.caption2)
+                .foregroundStyle(.secondary)
             }
         }.themedListRows() }.themedGroupedList()
         .navigationTitle("今日节奏")
@@ -524,31 +577,23 @@ struct SettingsView: View {
                     SettingsIcon(icon: "play.circle.fill", color: .orange)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("启动托管")
-                        Text("自动开始今日草稿任务")
+                        Text(autoStartEffectiveDescription)
                             .font(.caption2)
                             .foregroundStyle(.secondary)
+                            .lineLimit(2)
                     }
                 }
             }
 
-            DatePicker(selection: autoStartTimeBinding, displayedComponents: .hourAndMinute) {
-                HStack(spacing: 12) {
-                    SettingsIcon(icon: "clock.fill", color: .orange)
-                    Text("每日启动时间")
+            if settings.autoStartConfiguration.isEnabled {
+                DatePicker(selection: autoStartTimeBinding, displayedComponents: .hourAndMinute) {
+                    HStack(spacing: 12) {
+                        SettingsIcon(icon: "clock.fill", color: .orange)
+                        Text("每日启动时间")
+                    }
                 }
+                .datePickerStyle(.compact)
             }
-            .datePickerStyle(.compact)
-
-            Text(autoStartEffectiveDescription)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.vertical, 2)
-
-            Text("到达设定时间后，若今日已有草稿任务，将自动进入专注。App 未运行时会在下次打开后补启动。启动后无法撤回。")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -1418,6 +1463,12 @@ struct SettingsView: View {
                     Text(String(localized: "settings.debug.clear"))
                 }
 
+                #if DEBUG
+                Button("预览今日结算动画") {
+                    showingCompletionAnimationPreview = true
+                }
+                #endif
+
                 Button("立即重算状态") {
                     let coordinator = makeHealthCoordinator()
                     let report = coordinator.reconcile(trigger: .manualResync, force: true)
@@ -1580,6 +1631,128 @@ struct SettingsView: View {
         }
     }
 
+    // MARK: - Focus Reminder Settings
+
+    @ViewBuilder
+    private var focusReminderSettings: some View {
+        let isLocked = !settings.hasVIPAccess
+
+        HStack(spacing: 12) {
+            SettingsIcon(icon: "hourglass", color: .orange)
+            Text(String(localized: "settings.focus_reminder", defaultValue: "默认时长"))
+            Spacer(minLength: 8)
+            if isLocked {
+                Button {
+                    paywallFeature = .flexibleMode
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(String(
+                            format: String(localized: "focus.reminder.minutes", defaultValue: "%lld 分钟"),
+                            Int64(settings.focusReminderMinutes)
+                        ))
+                        .monospacedDigit()
+                        Image(systemName: "lock.fill")
+                            .font(.caption2.weight(.semibold))
+                    }
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("settings.focusReminder")
+            } else {
+                Menu {
+                    ForEach(FocusReminderLadder.standard, id: \.self) { minutes in
+                        Button {
+                            settings.focusReminderMinutes = minutes
+                        } label: {
+                            HStack {
+                                Text(String(
+                                    format: String(localized: "focus.reminder.minutes", defaultValue: "%lld 分钟"),
+                                    Int64(minutes)
+                                ))
+                                if settings.focusReminderMinutes == minutes {
+                                    Image(systemName: "checkmark")
+                                }
+                            }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(String(
+                            format: String(localized: "focus.reminder.minutes", defaultValue: "%lld 分钟"),
+                            Int64(settings.focusReminderMinutes)
+                        ))
+                        .monospacedDigit()
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.caption2.weight(.semibold))
+                    }
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Color.weekyiiPrimary)
+                }
+                .accessibilityIdentifier("settings.focusReminder")
+            }
+        }
+        .opacity(isLocked ? 0.78 : 1)
+
+        HStack(spacing: 12) {
+            SettingsIcon(icon: "speaker.wave.2.fill", color: .orange)
+            Text(String(localized: "settings.focus_reminder.sound", defaultValue: "到期提示音"))
+            Spacer(minLength: 8)
+            if isLocked {
+                Button {
+                    paywallFeature = .flexibleMode
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(settings.focusReminderSound.displayName)
+                        Image(systemName: "lock.fill")
+                            .font(.caption2.weight(.semibold))
+                    }
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("settings.focusReminderSound")
+            } else {
+                Menu {
+                    ForEach(FocusReminderSound.allCases) { sound in
+                        Button {
+                            settings.focusReminderSound = sound
+                            FocusChime.play(sound: sound)
+                        } label: {
+                            HStack {
+                                Text(sound.displayName)
+                                if settings.focusReminderSound == sound {
+                                    Image(systemName: "checkmark")
+                                }
+                            }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(settings.focusReminderSound.displayName)
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.caption2.weight(.semibold))
+                    }
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Color.weekyiiPrimary)
+                }
+                .accessibilityIdentifier("settings.focusReminderSound")
+            }
+
+            Button {
+                FocusChime.play(sound: settings.focusReminderSound)
+            } label: {
+                Image(systemName: "play.circle.fill")
+                    .font(.system(size: 20))
+                    .foregroundStyle(isLocked ? Color.secondary : Color.weekyiiPrimary)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(String(localized: "settings.focus_reminder.sound.preview", defaultValue: "试听提示音"))
+            .accessibilityIdentifier("settings.focusReminderSoundPreview")
+        }
+        .opacity(isLocked ? 0.78 : 1)
+    }
+
     // MARK: - Kill Time Settings
     @ViewBuilder
     private var killTimeSettings: some View {
@@ -1723,8 +1896,7 @@ struct SettingsView: View {
     }
     
     // MARK: - Reminder Settings
-    @ViewBuilder
-    private var reminderSettings: some View {
+    private var killTimeReminderSettingRow: some View {
         Picker(selection: Binding(
             get: { settings.killTimeReminderMinutes },
             set: { settings.killTimeReminderMinutes = $0 }
@@ -1741,7 +1913,10 @@ struct SettingsView: View {
                 Text(String(localized: "settings.kill_time_reminder"))
             }
         }
+    }
 
+    @ViewBuilder
+    private var fixedReminderSettings: some View {
         Toggle(isOn: Binding(
             get: { settings.fixedReminderEnabled },
             set: { settings.fixedReminderEnabled = $0 }
@@ -1761,49 +1936,27 @@ struct SettingsView: View {
             }
             .datePickerStyle(.compact)
         }
-
-        morningReminderSettingRow
-
-        HStack(spacing: 12) {
-            Color.clear
-                .frame(width: 28, height: 28)
-            Text(String(localized: "settings.reminder.auto.footer", defaultValue: "系统会在晨间时刻与截止前最后 5 分钟自动提醒，固定时刻提醒用于你的个人节奏。"))
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-            Spacer()
-        }
     }
 
     private var morningReminderSettingRow: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 12) {
-                SettingsIcon(icon: "sunrise.fill", color: .orange)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(String(localized: "settings.reminder.morning", defaultValue: "晨间提醒时刻"))
-                    Text(String(localized: "settings.reminder.morning.subtitle", defaultValue: "每天在这个时间提醒今日未完成项；悬置箱的早间提醒也跟随这个时刻。"))
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
-            HStack(spacing: 12) {
-                Text("提醒时间")
-                    .font(.subheadline.weight(.medium))
+        HStack(spacing: 12) {
+            SettingsIcon(icon: "sunrise.fill", color: .orange)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(String(localized: "settings.reminder.morning", defaultValue: "晨间提醒时刻"))
+                Text(String(localized: "settings.reminder.morning.subtitle", defaultValue: "同步用于今日未完成项与悬置箱"))
+                    .font(.caption2)
                     .foregroundStyle(.secondary)
-                Spacer(minLength: 12)
-                DatePicker(
-                    "晨间提醒时刻",
-                    selection: morningReminderDateBinding,
-                    displayedComponents: .hourAndMinute
-                )
-                .labelsHidden()
-                .datePickerStyle(.compact)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.leading, 40)
+            Spacer(minLength: 8)
+            DatePicker(
+                "",
+                selection: morningReminderDateBinding,
+                displayedComponents: .hourAndMinute
+            )
+            .labelsHidden()
+            .datePickerStyle(.compact)
         }
-        .padding(.vertical, 4)
     }
 
     private var seedOptions: SeedOptions {
@@ -3499,49 +3652,65 @@ private struct ExecutionModeOptionCard: View {
     let isSelected: Bool
     var requiresVIP = false
 
+    private struct CapabilityRow: Identifiable {
+        let id: String
+        let icon: String
+        let title: String
+        let detail: String
+        let isHighlight: Bool
+    }
+
     private var accentColor: Color {
         mode == .strict ? .accentOrange : .weekyiiPrimary
     }
 
     private var symbolName: String {
-        mode == .strict ? "lock.fill" : "arrow.triangle.2.circlepath"
+        mode == .strict ? "lock.fill" : "sparkles"
     }
 
     private var summary: String {
-        mode == .strict ? "把今天当成一份已经签下的清单。" : "保留专注，也为真实变化留出入口。"
+        mode == .strict
+            ? "签下今日清单，心无旁骛按序推进。"
+            : "守住单焦点，同时从容应对突发变化。"
     }
 
-    private var detailRows: [(String, String)] {
+    private var capabilities: [CapabilityRow] {
         switch mode {
         case .strict:
             return [
-                ("开始后", "按既定顺序推进"),
-                ("今日队列", "保持冻结"),
-                ("允许变化", "仅后移到未来"),
-                ("过期任务", "不显示明细，仅留计数")
+                CapabilityRow(id: "queue", icon: "snowflake", title: "今日队列", detail: "全程冻结，按既定顺序推进", isHighlight: false),
+                CapabilityRow(id: "change", icon: "calendar.badge.clock", title: "任务调整", detail: "仅支持后移到未来日期", isHighlight: false),
+                CapabilityRow(id: "focus", icon: "target", title: "专注卡片", detail: "极简纯粹，无额外控制项", isHighlight: false),
+                CapabilityRow(id: "settle", icon: "moon.stars", title: "到期结算", detail: "过期不留明细，仅保留计数", isHighlight: false)
             ]
         case .flexible:
             return [
-                ("开始后", "仍只专注一件事"),
-                ("今日队列", "默认保持冻结"),
-                ("主动解冻后", "可增改、排序、交换"),
-                ("过期任务", "不显示明细，仅留计数")
+                CapabilityRow(id: "queue", icon: "flame.fill", title: "解冻队列 & 紧急插队", detail: "增改排序、任选顶上或立即插队", isHighlight: true),
+                CapabilityRow(id: "reminder", icon: "hourglass", title: "专注提醒 & 灵动岛", detail: "无级倒计时、自定义铃声与锁屏同步", isHighlight: true),
+                CapabilityRow(id: "steps", icon: "checklist", title: "卡片内联步骤 & 附件", detail: "专注中直接勾选步骤、速览图片与附件", isHighlight: true),
+                CapabilityRow(id: "suspend", icon: "tray.and.arrow.down", title: "直转悬置箱", detail: "无绑定任务设定期限即可搁置分流", isHighlight: true)
             ]
         }
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack(alignment: .top, spacing: 7) {
-                Image(systemName: isSelected ? "checkmark.circle.fill" : symbolName)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(isSelected ? accentColor : .secondary)
-                    .frame(width: 18, height: 18)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center, spacing: 7) {
+                ZStack {
+                    Circle()
+                        .fill(isSelected ? accentColor : accentColor.opacity(0.16))
+                        .frame(width: 24, height: 24)
+                    Image(systemName: isSelected ? "checkmark" : symbolName)
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(isSelected ? Color.white : accentColor)
+                }
 
                 Text(mode.displayName)
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
+
+                Spacer(minLength: 2)
 
                 if requiresVIP {
                     VIPBadge()
@@ -3555,31 +3724,46 @@ private struct ExecutionModeOptionCard: View {
 
             Divider()
 
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(detailRows, id: \.0) { row in
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(row.0)
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                        Text(row.1)
-                            .font(.caption2)
-                            .foregroundStyle(.primary)
-                            .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(capabilities) { item in
+                    HStack(alignment: .top, spacing: 7) {
+                        Image(systemName: item.icon)
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(item.isHighlight ? accentColor : .secondary)
+                            .frame(width: 14, height: 14)
+                            .padding(.top, 1)
+
+                        VStack(alignment: .leading, spacing: 1.5) {
+                            Text(item.title)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.primary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text(item.detail)
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                 }
             }
         }
         .padding(12)
-        .frame(maxWidth: .infinity, minHeight: 246, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: 278, alignment: .topLeading)
         .background(
-            isSelected ? accentColor.opacity(0.12) : Color.backgroundSecondary,
-            in: RoundedRectangle(cornerRadius: WeekRadius.scaled(14), style: .continuous)
+            LinearGradient(
+                colors: isSelected
+                    ? [accentColor.opacity(0.15), accentColor.opacity(0.06)]
+                    : [Color.backgroundSecondary, Color.backgroundSecondary],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            ),
+            in: RoundedRectangle(cornerRadius: WeekRadius.scaled(16), style: .continuous)
         )
         .overlay {
-            RoundedRectangle(cornerRadius: WeekRadius.scaled(14), style: .continuous)
-                .stroke(isSelected ? accentColor : Color.backgroundTertiary, lineWidth: isSelected ? 2 : 1)
+            RoundedRectangle(cornerRadius: WeekRadius.scaled(16), style: .continuous)
+                .stroke(isSelected ? accentColor : Color.backgroundTertiary, lineWidth: isSelected ? 1.8 : 1)
         }
-        .contentShape(RoundedRectangle(cornerRadius: WeekRadius.scaled(14), style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: WeekRadius.scaled(16), style: .continuous))
     }
 }
 
@@ -3804,6 +3988,7 @@ private struct RecoveryPointsView: View {
         pendingSnapshot = nil
         do {
             try CloudSyncLocalReplacementGuard.prepareForLocalReplacement(settings: settings)
+            WeekyiiPersistence.markStoreReplacedPendingRestart()
             try BackupRecoveryService.restoreSnapshot(named: snapshot.folderName, to: WeekyiiPersistence.persistentStoreURL())
             message = "恢复完成。请立即完全退出并重新打开 Weekyii。"
         } catch {

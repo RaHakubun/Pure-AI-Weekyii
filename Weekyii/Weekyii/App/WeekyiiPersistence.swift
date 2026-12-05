@@ -1,8 +1,38 @@
 import Foundation
 import SwiftData
 import CryptoKit
+#if canImport(OSLog)
+import OSLog
+#endif
+#if canImport(UIKit)
+import UIKit
+#endif
 
 enum WeekyiiPersistence {
+    enum BootstrapStage: String, Equatable {
+        case legacyConsolidation
+        case preflightBackup
+        case openContainer
+        case seedTaskTypes
+        case invariantRepair
+        case consistencyCheck
+    }
+
+    struct BootstrapFailureRecord: Equatable {
+        let timestamp: Date
+        let stage: BootstrapStage
+        let attemptCount: Int
+        let isTransient: Bool
+        let errorType: String
+        let errorDomain: String
+        let errorCode: Int
+        let errorDescription: String
+        let errorReflection: String
+        let isProtectedDataAvailable: Bool?
+        let storeFilesSummary: String
+        let coreDataLogLines: [String]
+    }
+
     enum StoreMode: Equatable {
         case persistent
         case inMemory
@@ -36,12 +66,35 @@ enum WeekyiiPersistence {
     }
 
     static let currentSchema = Schema(versionedSchema: WeekyiiSchemaV8.self)
+    static let preflightV8CompletedKey = "weekyii.preflightBackupCompleted.v8"
+    static let didReplaceStorePendingRestartNotification = Notification.Name(
+        "WeekyiiPersistence.didReplaceStorePendingRestart"
+    )
 
     /// The production container opened during this process lifetime. The UI launch
     /// path and the Live Activity intent bridge (which can run after a background
     /// launch, before any scene exists) must share it instead of each opening the
     /// store again.
     @MainActor private static var sharedLaunchState: LaunchState?
+    @MainActor private(set) static var lastBootstrapFailure: BootstrapFailureRecord?
+    /// Set to `true` right before a live Settings recovery-point restore replaces
+    /// `Weekyii.store` on disk while an existing `ModelContainer` is still open.
+    /// Background reconcilers, timers, and Live Activity intents check this flag
+    /// so they never write to the replaced store before the user restarts.
+    @MainActor private(set) static var isStoreReplacedPendingRestart = false
+
+    @MainActor
+    static func markStoreReplacedPendingRestart() {
+        isStoreReplacedPendingRestart = true
+        NotificationCenter.default.post(name: didReplaceStorePendingRestartNotification, object: nil)
+    }
+
+    @MainActor
+    static func resetSharedStateForTesting() {
+        sharedLaunchState = nil
+        lastBootstrapFailure = nil
+        isStoreReplacedPendingRestart = false
+    }
 
     /// Opens the production store once per process and returns the cached result
     /// afterwards. Failed attempts are not cached, so a later call retries.
@@ -57,16 +110,159 @@ enum WeekyiiPersistence {
         return state
     }
 
+    /// Async production bootstrap with a protected-data gate and bounded retry for
+    /// transient SQLite / SwiftData open failures (e.g. BFU prewarming or brief
+    /// filesystem lock). Returns `.resolving` when protected data is not yet
+    /// available so callers wait for `protectedDataDidBecomeAvailableNotification`
+    /// instead of latching into `.failed`.
+    @MainActor
+    static func bootstrapSharedPersistentContainerWithRetry(
+        isProtectedDataAvailable: @MainActor () -> Bool = defaultProtectedDataAvailable,
+        maxAttempts: Int = 3,
+        retryDelaysNanoseconds: [UInt64] = [150_000_000, 400_000_000],
+        sleep: @Sendable (UInt64) async -> Void = { nanoseconds in
+            try? await Task.sleep(nanoseconds: nanoseconds)
+        },
+        attemptBootstrap: (@MainActor () -> LaunchState)? = nil
+    ) async -> LaunchState {
+        if let cached = sharedLaunchState, case .ready = cached {
+            return cached
+        }
+        guard isProtectedDataAvailable() else {
+            return .resolving
+        }
+
+        let boundedAttempts = max(maxAttempts, 1)
+        var lastFailedMessage = "数据库初始化失败。"
+
+        for attempt in 1...boundedAttempts {
+            if let cached = sharedLaunchState, case .ready = cached {
+                return cached
+            }
+            guard isProtectedDataAvailable() else {
+                return .resolving
+            }
+
+            let state = attemptBootstrap?() ?? bootstrapPersistentContainer()
+            switch state {
+            case .ready:
+                if attemptBootstrap == nil {
+                    sharedLaunchState = state
+                }
+                lastBootstrapFailure = nil
+                return state
+            case .resolving:
+                return .resolving
+            case .failed(let message):
+                lastFailedMessage = message
+                if let failure = lastBootstrapFailure {
+                    lastBootstrapFailure = BootstrapFailureRecord(
+                        timestamp: failure.timestamp,
+                        stage: failure.stage,
+                        attemptCount: attempt,
+                        isTransient: failure.isTransient,
+                        errorType: failure.errorType,
+                        errorDomain: failure.errorDomain,
+                        errorCode: failure.errorCode,
+                        errorDescription: failure.errorDescription,
+                        errorReflection: failure.errorReflection,
+                        isProtectedDataAvailable: failure.isProtectedDataAvailable,
+                        storeFilesSummary: failure.storeFilesSummary,
+                        coreDataLogLines: failure.coreDataLogLines
+                    )
+                }
+                let shouldRetry = attempt < boundedAttempts
+                    && !Task.isCancelled
+                    && (lastBootstrapFailure?.isTransient ?? true)
+                if shouldRetry {
+                    let delayIndex = min(attempt - 1, max(retryDelaysNanoseconds.count - 1, 0))
+                    let delay = retryDelaysNanoseconds.isEmpty ? 0 : retryDelaysNanoseconds[delayIndex]
+                    if delay > 0 {
+                        await sleep(delay)
+                    }
+                    continue
+                }
+                return .failed(lastFailedMessage)
+            }
+        }
+
+        return .failed(lastFailedMessage)
+    }
+
     /// Used after restoring a snapshot, which opens the store explicitly.
     @MainActor
     static func replaceSharedLaunchState(_ state: LaunchState) {
         if case .ready = state {
             sharedLaunchState = state
+            lastBootstrapFailure = nil
         } else {
             sharedLaunchState = nil
         }
     }
 
+    /// Restores the latest valid local snapshot while enforcing the iCloud sync
+    /// local-replacement guard so stale sync baselines can never overwrite or
+    /// delete the restored data.
+    @MainActor
+    static func restoreLatestSnapshotGuarded(
+        storeURL: URL = persistentStoreURL(),
+        settings: UserSettings,
+        metadataStore: CloudSyncMetadataStore = CloudSyncMetadataStore()
+    ) -> LaunchState {
+        do {
+            guard BackupRecoveryService.listSnapshots(storeURL: storeURL).contains(where: \.isValid) else {
+                return .failed("没有找到可用的本地恢复点。")
+            }
+            try CloudSyncLocalReplacementGuard.prepareForLocalReplacement(
+                settings: settings,
+                metadataStore: metadataStore
+            )
+            guard try BackupRecoveryService.restoreLatestValidSnapshot(to: storeURL) != nil else {
+                return .failed("没有找到可用的本地恢复点。")
+            }
+            let restoredState = bootstrapPersistentContainer(storeURL: storeURL)
+            replaceSharedLaunchState(restoredState)
+            return restoredState
+        } catch {
+            return .failed("恢复本地数据库失败：\(error.localizedDescription)")
+        }
+    }
+
+    static func isTransientOpenFailure(_ error: Error) -> Bool {
+        if error is LegacyStoreConsolidator.ConsolidationError {
+            return false
+        }
+        if error is WeekyiiPersistenceError {
+            return false
+        }
+        if error is SwiftDataError {
+            return true
+        }
+        let nsError = error as NSError
+        if nsError.domain == NSCocoaErrorDomain {
+            // File read / permission / lock errors during store open
+            return [256, 257, 258, 513].contains(nsError.code)
+        }
+        if nsError.domain == NSPOSIXErrorDomain {
+            return [Int(EPERM), Int(EACCES), Int(EBUSY), Int(EAGAIN)].contains(nsError.code)
+        }
+        if nsError.domain == "NSSQLiteErrorDomain" {
+            // SQLITE_BUSY (5), SQLITE_LOCKED (6), SQLITE_CANTOPEN (14)
+            return [5, 6, 14].contains(nsError.code)
+        }
+        return false
+    }
+
+    @MainActor
+    private static func defaultProtectedDataAvailable() -> Bool {
+        #if canImport(UIKit)
+        UIApplication.shared.isProtectedDataAvailable
+        #else
+        true
+        #endif
+    }
+
+    @MainActor
     static func bootstrapPersistentContainer(
         storeURL: URL? = nil,
         storeMode: StoreMode = .persistent,
@@ -78,6 +274,7 @@ enum WeekyiiPersistence {
         let resolvedStoreURL = storeURL ?? persistentStoreURL()
         let resolvedLegacyStoreURL = legacyStoreURL
             ?? LegacyStoreConsolidator.legacyStoreURL(beside: resolvedStoreURL)
+        var currentStage: BootstrapStage = .legacyConsolidation
 
         do {
             // This must precede every production open of the canonical ModelContainer.
@@ -88,12 +285,16 @@ enum WeekyiiPersistence {
                 legacyStoreURL: resolvedLegacyStoreURL,
                 defaults: defaults
             )
-            backupPersistentStoreIfExists(storeURL: resolvedStoreURL)
+            currentStage = .preflightBackup
+            backupPersistentStoreIfExists(storeURL: resolvedStoreURL, defaults: defaults)
+            currentStage = .openContainer
             let container = try makeModelContainer(
                 storeURL: resolvedStoreURL,
                 storeMode: storeMode
             )
+            currentStage = .seedTaskTypes
             try TaskTypeCatalog.seedBuiltInTypesIfNeeded(in: container.mainContext)
+            currentStage = .invariantRepair
             let repairReport: DataInvariantRepairReport
             if let invariantRepair {
                 repairReport = try invariantRepair(container, referenceDate)
@@ -101,7 +302,9 @@ enum WeekyiiPersistence {
                 repairReport = try DataInvariantRepairService(modelContainer: container)
                     .repairForBootstrap(referenceDate: referenceDate)
             }
+            currentStage = .consistencyCheck
             let consistency = try validateContainerConsistency(container: container)
+            lastBootstrapFailure = nil
             return .ready(
                 container,
                 diagnostics: PersistenceBootstrapDiagnostics(
@@ -110,7 +313,38 @@ enum WeekyiiPersistence {
                 )
             )
         } catch {
-            print("Weekyii: persistent ModelContainer init failed: \(error.localizedDescription)")
+            let nsError = error as NSError
+            let protectedAvailable: Bool? = {
+                #if canImport(UIKit)
+                return UIApplication.shared.isProtectedDataAvailable
+                #else
+                return nil
+                #endif
+            }()
+            let record = BootstrapFailureRecord(
+                timestamp: Date(),
+                stage: currentStage,
+                attemptCount: 1,
+                isTransient: (currentStage == .openContainer || currentStage == .legacyConsolidation)
+                    && isTransientOpenFailure(error),
+                errorType: String(describing: type(of: error)),
+                errorDomain: nsError.domain,
+                errorCode: nsError.code,
+                errorDescription: error.localizedDescription,
+                errorReflection: String(reflecting: error),
+                isProtectedDataAvailable: protectedAvailable,
+                storeFilesSummary: storeFilesDiagnostics(for: resolvedStoreURL),
+                coreDataLogLines: recentCoreDataErrorLogs()
+            )
+            lastBootstrapFailure = record
+            print(
+                "Weekyii: persistent ModelContainer init failed "
+                    + "stage=\(record.stage.rawValue) "
+                    + "transient=\(record.isTransient) "
+                    + "protectedData=\(record.isProtectedDataAvailable.map(String.init) ?? "unknown") "
+                    + "domain=\(record.errorDomain) code=\(record.errorCode) "
+                    + "error=\(record.errorReflection)"
+            )
             return .failed("本地数据整理或数据库初始化失败，应用已停止启动以保护数据：\(error.localizedDescription)。请先保留 Application Support/Weekyii 下的文件，再处理恢复或迁移。")
         }
     }
@@ -152,17 +386,28 @@ enum WeekyiiPersistence {
         return folder.appendingPathComponent("Weekyii.store")
     }
 
-    static func backupPersistentStoreIfExists(storeURL: URL) {
+    static func backupPersistentStoreIfExists(
+        storeURL: URL,
+        defaults: UserDefaults? = nil
+    ) {
         let preflightReason = "preflight-v8"
+        if let defaults, defaults.bool(forKey: preflightV8CompletedKey) {
+            return
+        }
         let alreadyProtected = BackupRecoveryService.hasValidSnapshot(
             storeURL: storeURL,
             reason: preflightReason
         )
-        guard !alreadyProtected else { return }
-        _ = try? BackupRecoveryService.createSnapshot(
+        if alreadyProtected {
+            defaults?.set(true, forKey: preflightV8CompletedKey)
+            return
+        }
+        if let created = try? BackupRecoveryService.createSnapshot(
             storeURL: storeURL,
             reason: preflightReason
-        )
+        ), created.isValid {
+            defaults?.set(true, forKey: preflightV8CompletedKey)
+        }
     }
 
     fileprivate static func pruneSnapshots(in backupFolder: URL) {
@@ -180,19 +425,103 @@ enum WeekyiiPersistence {
         writeManifest(for: folder, files: files)
     }
 
-    static func failureDiagnostics() -> String {
-        let storeURL = persistentStoreURL()
-        let snapshots = BackupRecoveryService.listSnapshots(storeURL: storeURL)
+    @MainActor
+    static func failureDiagnostics(storeURL: URL? = nil) -> String {
+        let resolvedStoreURL = storeURL ?? persistentStoreURL()
+        let snapshots = BackupRecoveryService.listSnapshots(storeURL: resolvedStoreURL)
         let recent = snapshots.prefix(5).map { snapshot in
             "\(snapshot.folderName) verified=\(snapshot.isValid ? "yes" : "no") files=\(snapshot.fileCount)"
         }
 
-        return [
-            "store=\(storeURL.path)",
+        var lines = [
+            "store=\(resolvedStoreURL.path)",
             "schema=8.0.0",
-            "snapshot_count=\(snapshots.count)",
-            "recent=\n\(recent.joined(separator: "\n"))"
-        ].joined(separator: "\n")
+            "store_files=\(storeFilesDiagnostics(for: resolvedStoreURL))",
+        ]
+        #if canImport(UIKit)
+        lines.append("protected_data_available=\(UIApplication.shared.isProtectedDataAvailable)")
+        #endif
+        if let failure = lastBootstrapFailure {
+            lines.append("failure_stage=\(failure.stage.rawValue)")
+            lines.append("failure_attempts=\(failure.attemptCount)")
+            lines.append("failure_transient=\(failure.isTransient)")
+            lines.append("failure_type=\(failure.errorType)")
+            lines.append("failure_domain=\(failure.errorDomain)")
+            lines.append("failure_code=\(failure.errorCode)")
+            lines.append("failure_reflection=\(failure.errorReflection)")
+            lines.append("failure_description=\(failure.errorDescription)")
+            lines.append("failure_protected_data=\(failure.isProtectedDataAvailable.map(String.init) ?? "unknown")")
+            if !failure.coreDataLogLines.isEmpty {
+                lines.append("coredata_logs=\n\(failure.coreDataLogLines.joined(separator: "\n"))")
+            }
+        }
+        lines.append("snapshot_count=\(snapshots.count)")
+        lines.append("recent=\n\(recent.joined(separator: "\n"))")
+        return lines.joined(separator: "\n")
+    }
+
+    static func recentCoreDataErrorLogs(
+        seconds: TimeInterval = 15,
+        limit: Int = 12
+    ) -> [String] {
+        #if canImport(OSLog)
+        guard #available(iOS 15.0, *),
+              let store = try? OSLogStore(scope: .currentProcessIdentifier) else {
+            return []
+        }
+        let start = store.position(date: Date().addingTimeInterval(-seconds))
+        guard let entries = try? store.getEntries(at: start) else {
+            return []
+        }
+        var matched: [String] = []
+        for entry in entries {
+            guard let log = entry as? OSLogEntryLog else { continue }
+            let message = log.composedMessage
+            let isRelevantSubsystem = log.subsystem.contains("coredata")
+                || log.subsystem.contains("swiftdata")
+                || log.category.localizedCaseInsensitiveContains("CoreData")
+                || log.category.localizedCaseInsensitiveContains("DataStore")
+                || message.contains("CoreData:")
+                || message.contains("NSCocoaErrorDomain")
+                || message.contains("NSSQLiteErrorDomain")
+                || message.contains("Unresolved error loading container")
+            guard isRelevantSubsystem else { continue }
+            let isErrorLike = log.level == .error || log.level == .fault
+                || message.contains("error:")
+                || message.contains("Code=")
+                || message.contains("Store failed")
+            guard isErrorLike else { continue }
+            let singleLine = message
+                .replacingOccurrences(of: "\n", with: " ")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !singleLine.isEmpty else { continue }
+            let clipped = singleLine.count > 240 ? String(singleLine.prefix(240)) + "…" : singleLine
+            matched.append(clipped)
+        }
+        return Array(matched.suffix(max(limit, 1)))
+        #else
+        return []
+        #endif
+    }
+
+    private static func storeFilesDiagnostics(for storeURL: URL) -> String {
+        let fileManager = FileManager.default
+        let candidates = [
+            storeURL,
+            URL(fileURLWithPath: storeURL.path + "-wal"),
+            URL(fileURLWithPath: storeURL.path + "-shm"),
+        ]
+        return candidates.map { url in
+            let name = url.lastPathComponent
+            guard fileManager.fileExists(atPath: url.path) else {
+                return "\(name):absent"
+            }
+            let attrs = try? fileManager.attributesOfItem(atPath: url.path)
+            let size = (attrs?[.size] as? NSNumber)?.int64Value ?? -1
+            let protection = (attrs?[.protectionKey] as? FileProtectionType)?.rawValue ?? "none"
+            let readable = fileManager.isReadableFile(atPath: url.path)
+            return "\(name):size=\(size),readable=\(readable),protection=\(protection)"
+        }.joined(separator: ";")
     }
 
     private static func validateContainerConsistency(

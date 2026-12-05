@@ -117,6 +117,84 @@ final class NotificationService: NotificationScheduling {
         UNUserNotificationCenter.current().add(request)
     }
 
+    nonisolated static let focusReminderIdentifier = "focus-reminder-active"
+    @MainActor private var focusReminderScheduleTask: Task<Void, Never>?
+
+    /// Schedules a local notification for when the active focus reminder finishes.
+    /// While the app is in the foreground, `NotificationPresentationDelegate` suppresses
+    /// it so `FocusChime` plays cleanly without a duplicate banner; in the background,
+    /// iOS delivers the alert + sound as expected.
+    @MainActor
+    func scheduleFocusReminderNotification(fireDate: Date, taskTitle: String) {
+        cancelFocusReminderNotification()
+        let interval = fireDate.timeIntervalSinceNow
+        guard interval > 0 else { return }
+
+        let trimmedTitle = taskTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = String(localized: "focus.reminder.title", defaultValue: "专注提醒")
+        let body: String
+        if trimmedTitle.isEmpty {
+            body = String(
+                localized: "focus.reminder.notification.body.generic",
+                defaultValue: "当前专注提醒倒计时已到期"
+            )
+        } else {
+            body = String(
+                format: String(
+                    localized: "focus.reminder.notification.body",
+                    defaultValue: "「%@」的专注提醒倒计时已到期"
+                ),
+                trimmedTitle
+            )
+        }
+
+        focusReminderScheduleTask = Task {
+            let center = UNUserNotificationCenter.current()
+            let settings = await center.notificationSettings()
+            guard !Task.isCancelled else { return }
+            let authorized: Bool
+            switch settings.authorizationStatus {
+            case .authorized, .provisional, .ephemeral:
+                authorized = true
+            case .notDetermined:
+                authorized = await self.requestAuthorization()
+            case .denied:
+                authorized = false
+            @unknown default:
+                authorized = false
+            }
+            guard authorized, !Task.isCancelled else { return }
+
+            let remaining = fireDate.timeIntervalSinceNow
+            guard remaining > 0, !Task.isCancelled else { return }
+
+            let content = UNMutableNotificationContent()
+            content.title = title
+            content.body = body
+            content.sound = .default
+
+            let trigger = UNTimeIntervalNotificationTrigger(
+                timeInterval: max(1, remaining),
+                repeats: false
+            )
+            let request = UNNotificationRequest(
+                identifier: Self.focusReminderIdentifier,
+                content: content,
+                trigger: trigger
+            )
+            try? await center.add(request)
+        }
+    }
+
+    @MainActor
+    func cancelFocusReminderNotification() {
+        focusReminderScheduleTask?.cancel()
+        focusReminderScheduleTask = nil
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [Self.focusReminderIdentifier])
+        center.removeDeliveredNotifications(withIdentifiers: [Self.focusReminderIdentifier])
+    }
+
     func scheduleKillTimeNotification(for day: DayModel, reminderMinutes: Int, fixedReminder: DateComponents?) {
         cancelKillTimeNotification(for: day)
         let plan = killTimeReminderPlan(

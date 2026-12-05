@@ -122,6 +122,8 @@ struct PastView: View {
     private let analyticsHeaderID = "pastAnalyticsHeader"
     private let analyticsExpandedID = "pastAnalyticsExpanded"
     private let analyticsService = PastAnalyticsService()
+    @Environment(\.weekyiiReduceMotion) private var reduceMotion
+    @Namespace private var pastZoomNamespace
     private let calendar = Calendar(identifier: .iso8601)
 
     /// Week list or month calendar. Stored in `UserSettings` (device-local), so
@@ -140,13 +142,17 @@ struct PastView: View {
 
                         if displayMode == .weekList {
                             let weeks = weeksInSelectedMonth
-                            if weeks.isEmpty {
-                                emptyStateView
-                            } else {
-                                weeksList(weeks: weeks)
+                            Group {
+                                if weeks.isEmpty {
+                                    emptyStateView
+                                } else {
+                                    weeksList(weeks: weeks)
+                                }
                             }
+                            .transition(WeekMotion.modeSwitchTransition(reduceMotion: reduceMotion))
                         } else {
                             monthOverview
+                                .transition(WeekMotion.modeSwitchTransition(reduceMotion: reduceMotion))
                         }
 
                         analyticsHeaderButton
@@ -315,12 +321,13 @@ struct PastView: View {
 
     private var switchModeButton: some View {
         Button {
-            withAnimation(.easeInOut(duration: 0.18)) {
+            withAnimation(WeekMotion.snappy(reduceMotion: reduceMotion)) {
                 displayMode = displayMode == .weekList ? .month : .weekList
             }
         } label: {
             HStack(spacing: WeekSpacing.xs) {
                 Image(systemName: displayMode == .weekList ? "calendar" : "list.bullet.rectangle")
+                    .contentTransition(.symbolEffect(.replace))
                 Text(displayMode == .weekList ? "月历" : "周列表")
             }
             .font(.subheadline.weight(.semibold))
@@ -632,14 +639,124 @@ struct PastView: View {
     private func weeksList(weeks: [WeekModel]) -> some View {
         VStack(spacing: WeekSpacing.md) {
             ForEach(weeks) { week in
-                PastWeekCard(week: week)
+                PastWeekCard(week: week, zoomNamespace: pastZoomNamespace)
             }
         }
     }
 }
 
+/// Pure value-type summary for a single Past week card.
+/// Kept separate from SwiftUI views so analytics are computed once per render
+/// and can be unit-tested without SwiftUI or stack pressure.
+struct PastWeekCardMetrics: Equatable {
+    enum DayOutcome: Equatable {
+        case completed
+        case expired
+        case inactive
+    }
+
+    struct DayDot: Identifiable, Equatable {
+        let id: String
+        let weekdayLabel: String
+        let outcome: DayOutcome
+    }
+
+    let completedCount: Int
+    let expiredCount: Int
+    let focusDurationSeconds: TimeInterval
+    let completionRate: Double?
+    let isPerfectWeek: Bool
+    let dayDots: [DayDot]
+    let completedHighlights: [String]
+    let extraCompletedCount: Int
+
+    var totalTrackedCount: Int { completedCount + expiredCount }
+
+    var formattedCompletionPercent: String {
+        guard let rate = completionRate else { return "—" }
+        return "\(Int((rate * 100).rounded()))%"
+    }
+
+    var formattedFocusDuration: String {
+        let totalMinutes = Int((focusDurationSeconds / 60).rounded())
+        guard totalMinutes > 0 else { return "0m" }
+        if totalMinutes < 60 {
+            return "\(totalMinutes)m"
+        }
+        let hours = Double(totalMinutes) / 60.0
+        return String(format: "%.1fh", hours)
+    }
+
+    static func build(
+        from week: WeekModel,
+        weekdaySymbols: [String] = ["一", "二", "三", "四", "五", "六", "日"]
+    ) -> PastWeekCardMetrics {
+        let sortedDays = week.days.sorted { $0.date < $1.date }
+        let completed = max(0, week.completedTasksCount)
+        let expired = max(0, week.expiredTasksCount)
+        let total = completed + expired
+        let rate: Double? = total > 0 ? Double(completed) / Double(total) : nil
+        let isPerfect = completed > 0 && expired == 0
+
+        var focusSeconds: TimeInterval = 0
+        var completedTitles: [String] = []
+        let calendar = Calendar(identifier: .iso8601)
+
+        let dots: [DayDot] = sortedDays.map { day in
+            let weekday = calendar.component(.weekday, from: day.date)
+            // ISO 8601: Sunday = 1, Monday = 2 ... Saturday = 7 -> map to 0...6 (Mon...Sun)
+            let mondayIndex = (weekday + 5) % 7
+            let label = weekdaySymbols.indices.contains(mondayIndex) ? weekdaySymbols[mondayIndex] : ""
+
+            for task in day.completedTasks {
+                let trimmed = task.title.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty {
+                    completedTitles.append(trimmed)
+                }
+                if let start = task.startedAt, let end = task.endedAt, end > start {
+                    focusSeconds += end.timeIntervalSince(start)
+                }
+            }
+
+            let outcome: DayOutcome
+            switch day.status {
+            case .completed:
+                outcome = .completed
+            case .expired:
+                outcome = .expired
+            case .empty, .draft, .execute:
+                outcome = day.expiredCount > 0 ? .expired : (!day.completedTasks.isEmpty ? .completed : .inactive)
+            }
+
+            return DayDot(id: day.dayId, weekdayLabel: label, outcome: outcome)
+        }
+
+        let maxHighlights = 2
+        let highlights = Array(completedTitles.prefix(maxHighlights))
+        let extra = max(0, completedTitles.count - highlights.count)
+
+        return PastWeekCardMetrics(
+            completedCount: completed,
+            expiredCount: expired,
+            focusDurationSeconds: focusSeconds,
+            completionRate: rate,
+            isPerfectWeek: isPerfect,
+            dayDots: dots,
+            completedHighlights: highlights,
+            extraCompletedCount: extra
+        )
+    }
+}
+
 private struct PastWeekCard: View {
+    @Environment(\.weekyiiReduceMotion) private var reduceMotion
     let week: WeekModel
+    let zoomNamespace: Namespace.ID?
+
+    init(week: WeekModel, zoomNamespace: Namespace.ID? = nil) {
+        self.week = week
+        self.zoomNamespace = zoomNamespace
+    }
 
     private static let monthDayFormatter: DateFormatter = {
         let formatter = DateFormatter()
@@ -647,70 +764,250 @@ private struct PastWeekCard: View {
         return formatter
     }()
 
+    private static let weekdaySymbols: [String] = {
+        let isChinese = Locale.current.language.languageCode?.identifier.hasPrefix("zh") == true
+        return isChinese
+            ? ["一", "二", "三", "四", "五", "六", "日"]
+            : ["M", "T", "W", "T", "F", "S", "S"]
+    }()
+
     var body: some View {
+        let metrics = PastWeekCardMetrics.build(from: week, weekdaySymbols: Self.weekdaySymbols)
+        let accent: Color = metrics.isPerfectWeek
+            ? .accentGreen
+            : (metrics.expiredCount > 0 ? .taskDDL : .weekyiiPrimary)
+
         NavigationLink {
             PastWeekDetailView(week: week)
+                .weekZoomNavigationDestination(
+                    sourceID: week.weekId,
+                    in: zoomNamespace,
+                    reduceMotion: reduceMotion
+                )
         } label: {
-            WeekCard(accentColor: week.expiredTasksCount > 0 ? .taskDDL : .accentGreen) {
-                VStack(alignment: .leading, spacing: WeekSpacing.md) {
-                    HStack {
-                        CatCoveredSymbol(systemName: "calendar.badge.checkmark", pointSize: 18)
-                            .font(.body)
-                            .foregroundColor(.weekyiiPrimary)
-                        Text(week.relativeWeekLabel(referenceDate: Date()))
-                            .font(.titleSmall)
-                            .foregroundColor(.textPrimary)
-
-                        Spacer()
-
-                        Image(systemName: "chevron.right")
-                            .font(.caption)
-                            .foregroundColor(.textTertiary)
-                    }
-
-                    HStack(spacing: WeekSpacing.xs) {
-                        CatCoveredSymbol(systemName: "clock", pointSize: 13)
-                            .font(.caption)
-                            .foregroundColor(.textSecondary)
-                        Text(formatDateRange())
-                            .font(.bodyMedium)
-                            .foregroundColor(.textSecondary)
-                    }
-
-                    Divider()
-
-                    HStack(spacing: WeekSpacing.lg) {
-                        statBlock(
-                            title: String(localized: "past.completed"),
-                            value: week.completedTasksCount,
-                            color: .accentGreen
-                        )
-
-                        statBlock(
-                            title: String(localized: "past.expired"),
-                            value: week.expiredTasksCount,
-                            color: .taskDDL
-                        )
-
-                        Spacer()
-
-                        CatCoveredSymbol(systemName: "checkmark.seal.fill", pointSize: 32)
-                            .font(.system(size: 32))
-                            .foregroundColor(.accentGreen.opacity(0.3))
-                    }
-                }
+            WeekCard(accentColor: accent) {
+                erasedCardBody(metrics: metrics)
             }
+            .weekZoomTransitionSource(id: week.weekId, in: zoomNamespace)
         }
         .buttonStyle(ScaleButtonStyle())
     }
 
-    private func statBlock(title: String, value: Int, color: Color) -> some View {
-        VStack(alignment: .leading, spacing: WeekSpacing.xxs) {
+    // Erased on entry to keep NavigationLink + WeekCard frames shallow on device
+    // (1 MB main-thread stack budget).
+    @inline(never)
+    private func erasedCardBody(metrics: PastWeekCardMetrics) -> AnyView {
+        AnyView(
+            VStack(alignment: .leading, spacing: WeekSpacing.md) {
+                erasedHeader(metrics: metrics)
+                erasedAnalyticsRow(metrics: metrics)
+                if !metrics.dayDots.isEmpty {
+                    erasedWeekdayStrip(dots: metrics.dayDots)
+                }
+                if !metrics.completedHighlights.isEmpty {
+                    erasedCompletedHighlights(
+                        titles: metrics.completedHighlights,
+                        extraCount: metrics.extraCompletedCount
+                    )
+                }
+            }
+        )
+    }
+
+    @inline(never)
+    private func erasedHeader(metrics: PastWeekCardMetrics) -> AnyView {
+        AnyView(
+            HStack(alignment: .center, spacing: WeekSpacing.xs) {
+                Text(formatDateRange())
+                    .font(.titleSmall.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundColor(.textPrimary)
+
+                Text(week.relativeWeekLabel(referenceDate: Date()))
+                    .font(.caption2.weight(.medium))
+                    .foregroundColor(.textSecondary)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(
+                        Capsule()
+                            .fill(Color.backgroundSecondary)
+                    )
+
+                if metrics.isPerfectWeek {
+                    HStack(spacing: 3) {
+                        Image(systemName: "checkmark.seal.fill")
+                            .font(.system(size: 10, weight: .semibold))
+                        Text(String(localized: "past.week.perfect", defaultValue: "全完成"))
+                            .font(.caption2.weight(.semibold))
+                    }
+                    .foregroundColor(.accentGreen)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(
+                        Capsule()
+                            .fill(Color.accentGreen.opacity(0.14))
+                    )
+                }
+
+                Spacer(minLength: 4)
+
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(.textTertiary)
+            }
+        )
+    }
+
+    @inline(never)
+    private func erasedAnalyticsRow(metrics: PastWeekCardMetrics) -> AnyView {
+        let ringColor: Color = {
+            guard let rate = metrics.completionRate else { return .textTertiary }
+            if rate >= 0.8 { return .accentGreen }
+            if rate >= 0.4 { return .accentOrange }
+            return .taskDDL
+        }()
+
+        return AnyView(
+            HStack(alignment: .center, spacing: WeekSpacing.md) {
+                // Real completion rate ring
+                ZStack {
+                    Circle()
+                        .stroke(Color.backgroundTertiary, lineWidth: 5)
+                    if let rate = metrics.completionRate {
+                        Circle()
+                            .trim(from: 0, to: max(0.02, min(1, rate)))
+                            .stroke(
+                                ringColor,
+                                style: StrokeStyle(lineWidth: 5, lineCap: .round)
+                            )
+                            .rotationEffect(.degrees(-90))
+                    }
+                    Text(metrics.formattedCompletionPercent)
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundColor(metrics.completionRate == nil ? .textTertiary : .textPrimary)
+                }
+                .frame(width: 50, height: 50)
+
+                VStack(alignment: .leading, spacing: WeekSpacing.xs) {
+                    HStack(spacing: WeekSpacing.md) {
+                        compactMetric(
+                            title: String(localized: "past.completed"),
+                            value: "\(metrics.completedCount)",
+                            color: .accentGreen
+                        )
+                        compactMetric(
+                            title: String(localized: "past.expired"),
+                            value: "\(metrics.expiredCount)",
+                            color: metrics.expiredCount > 0 ? .taskDDL : .textTertiary
+                        )
+                        compactMetric(
+                            title: String(localized: "past.focus_duration", defaultValue: "专注"),
+                            value: metrics.formattedFocusDuration,
+                            color: .weekyiiPrimary
+                        )
+                        Spacer(minLength: 0)
+                    }
+
+                    // Completed vs expired ratio bar
+                    GeometryReader { proxy in
+                        let total = max(1, metrics.totalTrackedCount)
+                        let completedRatio = metrics.totalTrackedCount > 0
+                            ? CGFloat(metrics.completedCount) / CGFloat(total)
+                            : 0
+                        ZStack(alignment: .leading) {
+                            Capsule()
+                                .fill(metrics.expiredCount > 0 ? Color.taskDDL.opacity(0.32) : Color.backgroundTertiary)
+                            if completedRatio > 0 {
+                                Capsule()
+                                    .fill(Color.accentGreen)
+                                    .frame(width: max(6, proxy.size.width * completedRatio))
+                            }
+                        }
+                    }
+                    .frame(height: 5)
+                }
+            }
+        )
+    }
+
+    @inline(never)
+    private func erasedWeekdayStrip(dots: [PastWeekCardMetrics.DayDot]) -> AnyView {
+        AnyView(
+            HStack(spacing: 6) {
+                ForEach(dots) { dot in
+                    VStack(spacing: 4) {
+                        Text(dot.weekdayLabel)
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundColor(.textTertiary)
+                        Capsule()
+                            .fill(dotColor(for: dot.outcome))
+                            .frame(height: 6)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(
+                RoundedRectangle(cornerRadius: WeekRadius.scaled(10), style: .continuous)
+                    .fill(Color.backgroundSecondary.opacity(0.7))
+            )
+        )
+    }
+
+    @inline(never)
+    private func erasedCompletedHighlights(titles: [String], extraCount: Int) -> AnyView {
+        AnyView(
+            VStack(alignment: .leading, spacing: 5) {
+                Divider()
+                ForEach(Array(titles.enumerated()), id: \.offset) { index, title in
+                    HStack(spacing: 6) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(.accentGreen.opacity(0.85))
+                        Text(title)
+                            .font(.caption)
+                            .foregroundColor(.textSecondary)
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        if index == titles.count - 1, extraCount > 0 {
+                            Text("+\(extraCount)")
+                                .font(.caption2.weight(.semibold))
+                                .monospacedDigit()
+                                .foregroundColor(.textTertiary)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 1)
+                                .background(
+                                    Capsule()
+                                        .fill(Color.backgroundSecondary)
+                                )
+                        }
+                    }
+                }
+            }
+        )
+    }
+
+    private func dotColor(for outcome: PastWeekCardMetrics.DayOutcome) -> Color {
+        switch outcome {
+        case .completed:
+            return .accentGreen
+        case .expired:
+            return .taskDDL.opacity(0.85)
+        case .inactive:
+            return Color.textTertiary.opacity(0.22)
+        }
+    }
+
+    private func compactMetric(title: String, value: String, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
             Text(title)
-                .font(.caption)
+                .font(.caption2)
                 .foregroundColor(.textSecondary)
-            Text("\(value)")
-                .font(.titleMedium)
+            Text(value)
+                .font(.subheadline.weight(.bold))
+                .monospacedDigit()
                 .foregroundColor(color)
         }
     }
@@ -730,6 +1027,8 @@ private struct PastMonthCalendarView: View {
     let summaries: [String: PastMonthDaySummary]
     let markerOptions: PastMonthMarkerOptions
 
+    @Environment(\.weekyiiReduceMotion) private var reduceMotion
+    @Namespace private var pastZoomNamespace
     private let calendar = Calendar(identifier: .iso8601)
 
     private struct CalendarWeekRow: Identifiable {
@@ -1212,6 +1511,8 @@ private struct PastWeekDetailView: View {
     @State private var selectedDayId: String = ""
     @State private var showsWeekAnalytics = true
 
+    @Environment(\.weekyiiReduceMotion) private var reduceMotion
+    @Namespace private var pastZoomNamespace
     private let calendar = Calendar(identifier: .iso8601)
     private let analyticsService = PastAnalyticsService()
 

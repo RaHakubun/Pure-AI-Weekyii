@@ -129,10 +129,14 @@ private struct LiveActivityPresentation {
     let state: TodayActivityAttributes.ContentState
     let phase: Phase
     let bundle: Bundle
+    let now: Date
 
     init(state: TodayActivityAttributes.ContentState, isStale: Bool, now: Date = Date()) {
         self.state = state
-        if isStale || state.killTime <= now {
+        self.now = now
+        // Only treat `isStale` as overdue when there is no earlier focus-reminder
+        // staleDate, so finishing a focus reminder cleanly reverts to `killTime`.
+        if state.killTime <= now || (isStale && state.focusReminderEndsAt == nil) {
             phase = .overdue
         } else if state.killTime.timeIntervalSince(now) <= Self.urgentThreshold {
             phase = .urgent
@@ -145,11 +149,27 @@ private struct LiveActivityPresentation {
     var theme: LiveActivityThemeSnapshot { state.liveTheme }
     var isOverdue: Bool { phase == .overdue }
 
+    /// Active focus reminder window when armed and not yet finished.
+    var focusReminderWindow: ClosedRange<Date>? {
+        guard !isOverdue,
+              let start = state.focusReminderStartedAt,
+              let end = state.focusReminderEndsAt,
+              start < end,
+              end > now else { return nil }
+        return start...end
+    }
+
+    var isFocusReminderActive: Bool { focusReminderWindow != nil }
+
     /// Start of today's window (when the user started the day) up to the deadline.
     var timeWindow: ClosedRange<Date>? {
         let start = state.dayStartedAt ?? Calendar.current.startOfDay(for: state.killTime)
         guard start < state.killTime else { return nil }
         return start...state.killTime
+    }
+
+    var activeTimeWindow: ClosedRange<Date>? {
+        focusReminderWindow ?? timeWindow
     }
 
     // MARK: Type styling
@@ -279,10 +299,18 @@ private struct LiveCountdownText: View {
     let model: LiveActivityPresentation
 
     var body: some View {
-        (model.isOverdue ? Text(verbatim: "+") + Text(model.state.killTime, style: .timer) : Text(model.state.killTime, style: .timer))
-            .monospacedDigit()
-            .lineLimit(1)
-            .multilineTextAlignment(.trailing)
+        Group {
+            if let window = model.focusReminderWindow {
+                Text(timerInterval: window, countsDown: true)
+            } else if model.isOverdue {
+                Text(verbatim: "+") + Text(model.state.killTime, style: .timer)
+            } else {
+                Text(model.state.killTime, style: .timer)
+            }
+        }
+        .monospacedDigit()
+        .lineLimit(1)
+        .multilineTextAlignment(.trailing)
     }
 }
 
@@ -323,8 +351,8 @@ private struct LiveTimeBar: View {
             Capsule()
                 .fill(overdueColor)
                 .frame(height: barHeight)
-        } else if let window = model.timeWindow {
-            ProgressView(timerInterval: window, countsDown: false) {
+        } else if let window = model.activeTimeWindow {
+            ProgressView(timerInterval: window, countsDown: model.isFocusReminderActive) {
                 EmptyView()
             } currentValueLabel: {
                 EmptyView()
@@ -720,14 +748,22 @@ private struct IslandCompactTrailing: View {
     /// cap sized for its longest expected form.
     private var maxWidth: CGFloat {
         if model.isOverdue { return 64 }
+        if model.isFocusReminderActive { return 58 }
         return model.state.killTime.timeIntervalSinceNow >= 3600 ? 56 : 44
     }
 
     var body: some View {
-        LiveCountdownText(model: model)
-            .font(.system(size: 15, weight: .bold, design: .rounded))
-            .foregroundStyle(model.islandTint)
-            .frame(maxWidth: maxWidth, alignment: .trailing)
+        HStack(spacing: 3) {
+            if model.isFocusReminderActive {
+                Image(systemName: "hourglass")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(model.islandTint)
+            }
+            LiveCountdownText(model: model)
+                .font(.system(size: 15, weight: .bold, design: .rounded))
+                .foregroundStyle(model.islandTint)
+        }
+        .frame(maxWidth: maxWidth, alignment: .trailing)
     }
 }
 
@@ -736,8 +772,7 @@ private struct IslandMinimal: View {
 
     var body: some View {
         ZStack {
-            if !model.isOverdue, let window = model.timeWindow {
-                // Ring empties from "day started" to the deadline, driven by the system.
+            if !model.isOverdue, let window = model.activeTimeWindow {
                 ProgressView(timerInterval: window, countsDown: true) {
                     EmptyView()
                 } currentValueLabel: {
@@ -749,7 +784,7 @@ private struct IslandMinimal: View {
                 Circle()
                     .stroke(model.isOverdue ? model.islandTint : Color.white.opacity(0.18), lineWidth: 2.5)
             }
-            Image(systemName: model.glyphSymbol)
+            Image(systemName: model.isFocusReminderActive ? "hourglass" : model.glyphSymbol)
                 .font(.system(size: 10, weight: .bold))
                 .foregroundStyle(model.islandGlyphColor)
         }

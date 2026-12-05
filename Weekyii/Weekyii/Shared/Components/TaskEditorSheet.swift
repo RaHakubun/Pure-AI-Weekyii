@@ -19,6 +19,9 @@ struct TaskEditorSheet: View {
     // Config for save callback: returns necessary data
     var onSave: (String, String, TaskType, [TaskStep], [TaskAttachment]) -> Void
     var onSaveWithTypeId: ((String, String, TaskType, String, [TaskStep], [TaskAttachment]) -> Void)?
+    let showsImmediateFocusOption: Bool
+    var onSaveWithImmediateFocus: ((String, String, TaskType, String, [TaskStep], [TaskAttachment], Bool) -> Void)?
+    @State private var promoteImmediately: Bool = false
     
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
@@ -42,11 +45,14 @@ struct TaskEditorSheet: View {
         initialTypeIdRaw: String? = nil,
         initialSteps: [TaskStep] = [],
         initialAttachments: [TaskAttachment] = [],
+        showsImmediateFocusOption: Bool = false,
         onSave: @escaping (String, String, TaskType, [TaskStep], [TaskAttachment]) -> Void,
-        onSaveWithTypeId: ((String, String, TaskType, String, [TaskStep], [TaskAttachment]) -> Void)? = nil
+        onSaveWithTypeId: ((String, String, TaskType, String, [TaskStep], [TaskAttachment]) -> Void)? = nil,
+        onSaveWithImmediateFocus: ((String, String, TaskType, String, [TaskStep], [TaskAttachment], Bool) -> Void)? = nil
     ) {
         self.title = title
         self.isReadOnly = isReadOnly
+        self.showsImmediateFocusOption = showsImmediateFocusOption
         _taskTitle = State(initialValue: initialTitle)
         _taskDescription = State(initialValue: initialDescription)
         _taskType = State(initialValue: initialType)
@@ -71,12 +77,35 @@ struct TaskEditorSheet: View {
         _attachments = State(initialValue: initialAttachments)
         self.onSave = onSave
         self.onSaveWithTypeId = onSaveWithTypeId
+        self.onSaveWithImmediateFocus = onSaveWithImmediateFocus
     }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: WeekSpacing.lg) {
+                    if showsImmediateFocusOption && !isReadOnly {
+                        WeekCard {
+                            Toggle(isOn: $promoteImmediately) {
+                                HStack(spacing: WeekSpacing.sm) {
+                                    Image(systemName: "bolt.fill")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(Color.weekyiiPrimary)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(String(localized: "flexible.interrupt.toggle.title", defaultValue: "立即切到专注（插队）"))
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(Color.textPrimary)
+                                        Text(String(localized: "flexible.interrupt.toggle.subtitle", defaultValue: "当前专注任务将顺延到待执行队首"))
+                                            .font(.caption)
+                                            .foregroundStyle(Color.textSecondary)
+                                    }
+                                }
+                            }
+                            .tint(.weekyiiPrimary)
+                            .accessibilityIdentifier("taskEditorImmediateFocusToggle")
+                        }
+                    }
+
                     WeekCard(accentColor: selectedTaskTypeDefinition.color) {
                         sectionHeader(
                             titleKey: "task.basic_info",
@@ -217,7 +246,17 @@ struct TaskEditorSheet: View {
                                         sortOrder: draft.sortOrder
                                     )
                                 }
-                            if let onSaveWithTypeId {
+                            if let onSaveWithImmediateFocus {
+                                onSaveWithImmediateFocus(
+                                    taskTitle,
+                                    taskDescription,
+                                    taskType,
+                                    taskTypeIdRaw,
+                                    normalizedSteps,
+                                    attachments,
+                                    promoteImmediately
+                                )
+                            } else if let onSaveWithTypeId {
                                 onSaveWithTypeId(taskTitle, taskDescription, taskType, taskTypeIdRaw, normalizedSteps, attachments)
                             } else {
                                 onSave(taskTitle, taskDescription, taskType, normalizedSteps, attachments)

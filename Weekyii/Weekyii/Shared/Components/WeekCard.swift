@@ -27,11 +27,19 @@ struct WeekCard<Content: View>: View {
     
     var body: some View {
         if useGradient, let feature = skin.feature {
-            featureBody(feature)
+            // The decorated surface lives in its own type. Keeping the eight-modifier
+            // chain inline here made `WeekCard.body` the last frame before the main
+            // thread ran out of stack on device; see `WeekCardFeatureShell`.
+            WeekCardFeatureShell(feature: feature, accentColor: accentColor) {
+                stack
+            }
         } else if !useGradient, let card = skin.card {
             stack
                 .themedSurface(statusSurface(card), tint: cardTint, tintOpacity: cardTintOpacity)
-                .overlay(themedAccentBar(card), alignment: ribbonAlignment(card))
+                .overlay(
+                    weekCardAccentBar(skin: skin, accentColor: accentColor, surface: card),
+                    alignment: weekCardRibbonAlignment(card)
+                )
         } else {
             classicBody
         }
@@ -70,139 +78,54 @@ struct WeekCard<Content: View>: View {
 
     // MARK: Themed (personalised skins)
 
-    /// Leading inset that makes room for the notebook margin rule.
-    private static var marginInset: CGFloat { 12 }
-
-    private func featureBody(_ feature: ThemeFeatureSkin) -> some View {
-        stack
-            .padding(.leading, feature.marginRule == nil ? 0 : Self.marginInset)
-            .padding(.top, feature.inscription == nil ? 0 : Self.inscriptionInset)
-            .overlay(alignment: .leading) { marginRule(feature.marginRule) }
-            .themedSurface(feature.surface)
-            .overlay(alignment: .top) { inscriptionBand(feature.inscription) }
-            .overlay(themedAccentBar(feature.surface), alignment: ribbonAlignment(feature.surface))
-            // Behind the panel, so only the tips of the ears and the loop of the
-            // tail show past its edges. Backgrounds are not clipped to the panel.
-            .background(alignment: .topTrailing) { catEars(feature.catEars) }
-            .background(alignment: .bottomTrailing) { catTail(feature.catEars) }
-    }
-
-    /// Two ears peeking over the top trailing edge of the panel (猫猫).
-    @ViewBuilder
-    private func catEars(_ cat: ThemeCatEars?) -> some View {
-        if let cat {
-            ZStack {
-                CatEarPairShape().fill(cat.fur.color)
-                CatEarPairShape(inner: true).fill(cat.innerEar.color)
-            }
-            .frame(width: 74, height: 20)
-            .padding(.trailing, 34)
-            .offset(y: -16)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-        }
-    }
-
-    /// A tail that drops out from under the bottom edge and curls back up (猫猫).
-    @ViewBuilder
-    private func catTail(_ cat: ThemeCatEars?) -> some View {
-        if let cat {
-            CatTailShape()
-                .stroke(cat.tail.color, style: StrokeStyle(lineWidth: 8, lineCap: .round, lineJoin: .round))
-                .frame(width: 60, height: 30)
-                .padding(.trailing, 26)
-                .offset(y: 24)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
-    }
-
-    /// Room above the content for the inscription band.
-    private static var inscriptionInset: CGFloat { 8 }
-
-    /// Ring-letter band tooled along the top of the cover, inside the gilt frame.
-    @ViewBuilder
-    private func inscriptionBand(_ ink: ThemeHexPair?) -> some View {
-        if let ink {
-            ElvishInscriptionBand(seed: 7, color: ink.color, opacity: 0.55, lineWidth: 0.85)
-            .frame(height: 10)
-            .padding(.horizontal, 22)
-            .padding(.top, 13)
-        }
-    }
-
-    @ViewBuilder
-    private func marginRule(_ rule: ThemeHexPair?) -> some View {
-        if let rule {
-            HStack(spacing: 2) {
-                Rectangle().frame(width: 1)
-                Rectangle().frame(width: 1)
-            }
-            .foregroundStyle(rule.color.opacity(0.7))
-            .padding(.leading, Self.marginInset)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-        }
-    }
-
-    private func ribbonAlignment(_ surface: ThemeSurfaceSkin) -> Alignment {
-        guard surface.ribbonAccent else { return .top }
-        return surface.ribbonTrailing ? .topTrailing : .topLeading
-    }
-
-    @ViewBuilder
-    private func themedAccentBar(_ surface: ThemeSurfaceSkin) -> some View {
-        if skin.glyphs == .lotr || skin.glyphs == .astrolabe {
-            // The basalt and astrolabe designs keep cards quiet; task type is shown in its chip.
-            EmptyView()
-        } else if surface.hidesAccentBar && surface.tintsWithAccent {
-            // The accent is already the surface wash.
-            EmptyView()
-        } else if let color = accentColor, surface.ribbonAccent {
-            // A silk bookmark hanging from the top rule.
-            BookmarkRibbonShape()
-                .fill(color)
-                .overlay(alignment: .top) {
-                    Rectangle().fill(Color.black.opacity(0.18)).frame(height: 1.5)
-                }
-                .frame(width: 13, height: 21)
-                .padding(surface.ribbonTrailing ? .trailing : .leading, surface.ribbonTrailing ? 48 : 18)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        } else if let color = accentColor {
-            VStack {
-                RoundedRectangle(cornerRadius: min(2, surface.cornerRadius))
-                    .fill(color)
-                    .frame(width: 40, height: 4)
-                    .padding(.top, WeekSpacing.md)
-                Spacer()
-            }
-            .allowsHitTesting(false)
-        }
-    }
-
     // MARK: Classic
 
     /// The original WeekCard drawing, unchanged for the ten classic themes.
+    ///
+    /// The modifier chain lives in `WeekCardClassicShell` for the same reason the
+    /// personalised path lives in `WeekCardFeatureShell`: kept inline here, the
+    /// chain became part of `WeekCard.body`'s return type, so every frame that
+    /// touched the card had to materialise it. On device that chain alone cost
+    /// about 200 KB of the 1 MB main-thread stack, which is what killed the
+    /// executing day under the classic themes.
     private var classicBody: some View {
-        let isPremiumTheme = WeekTheme.activeTheme.isPremiumTheme
+        WeekCardClassicShell(
+            content: stack,
+            useGradient: useGradient,
+            accentColor: accentColor,
+            shadow: shadow,
+            isPremiumTheme: WeekTheme.activeTheme.isPremiumTheme
+        )
+    }
+}
 
-        return stack
+// MARK: - Classic surface
+
+/// The paper-and-shadow drawing shared by the ten classic themes.
+private struct WeekCardClassicShell<Content: View>: View {
+    let content: Content
+    let useGradient: Bool
+    let accentColor: Color?
+    let shadow: WeekShadow
+    let isPremiumTheme: Bool
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        content
             .background(backgroundView)
             .clipShape(.rect(cornerRadius: WeekRadius.large))
             .overlay(
                 RoundedRectangle(cornerRadius: WeekRadius.large)
-                    .stroke(borderColor(isPremiumTheme: isPremiumTheme), lineWidth: 1)
+                    .stroke(borderColor, lineWidth: 1)
                     .allowsHitTesting(false)
             )
             .shadow(color: shadow.color, radius: shadow.radius, x: shadow.x, y: shadow.y)
-            .overlay(accentBar(isPremiumTheme: isPremiumTheme), alignment: .top)
+            .overlay(accentBar, alignment: .top)
     }
-    
+
     @ViewBuilder
     private var backgroundView: some View {
-        let isPremiumTheme = WeekTheme.activeTheme.isPremiumTheme
-
         if useGradient {
             ZStack {
                 Color.weekyiiGradient
@@ -239,7 +162,7 @@ struct WeekCard<Content: View>: View {
         }
     }
 
-    private func borderColor(isPremiumTheme: Bool) -> Color {
+    private var borderColor: Color {
         if useGradient {
             return isPremiumTheme
                 ? Color.white.opacity(colorScheme == .dark ? 0.32 : 0.22)
@@ -250,9 +173,9 @@ struct WeekCard<Content: View>: View {
         }
         return colorScheme == .dark ? Color.white.opacity(0.12) : Color.backgroundTertiary
     }
-    
+
     @ViewBuilder
-    private func accentBar(isPremiumTheme: Bool) -> some View {
+    private var accentBar: some View {
         if let color = accentColor {
             let barStyle: AnyShapeStyle = isPremiumTheme
                 ? AnyShapeStyle(
@@ -272,6 +195,150 @@ struct WeekCard<Content: View>: View {
                 Spacer()
             }
             .allowsHitTesting(false)
+        }
+    }
+}
+
+// MARK: - Personalised feature surface
+
+/// The accent rule shared by both personalised card paths.
+@ViewBuilder
+fileprivate func weekCardAccentBar(
+    skin: ThemeSkin,
+    accentColor: Color?,
+    surface: ThemeSurfaceSkin
+) -> some View {
+    if skin.glyphs == .lotr || skin.glyphs == .astrolabe {
+        // The basalt and astrolabe designs keep cards quiet; task type is shown in its chip.
+        EmptyView()
+    } else if surface.hidesAccentBar && surface.tintsWithAccent {
+        // The accent is already the surface wash.
+        EmptyView()
+    } else if let color = accentColor, surface.ribbonAccent {
+        // A silk bookmark hanging from the top rule.
+        BookmarkRibbonShape()
+            .fill(color)
+            .overlay(alignment: .top) {
+                Rectangle().fill(Color.black.opacity(0.18)).frame(height: 1.5)
+            }
+            .frame(width: 13, height: 21)
+            .padding(surface.ribbonTrailing ? .trailing : .leading, surface.ribbonTrailing ? 48 : 18)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    } else if let color = accentColor {
+        VStack {
+            RoundedRectangle(cornerRadius: min(2, surface.cornerRadius))
+                .fill(color)
+                .frame(width: 40, height: 4)
+                .padding(.top, WeekSpacing.md)
+            Spacer()
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+fileprivate func weekCardRibbonAlignment(_ surface: ThemeSurfaceSkin) -> Alignment {
+    guard surface.ribbonAccent else { return .top }
+    return surface.ribbonTrailing ? .topTrailing : .topLeading
+}
+
+/// Decorated surface for the personalised skins.
+///
+/// This used to be an eight-modifier chain built inline in `WeekCard.body`. On
+/// device that chain was the last frame before the main thread ran out of stack
+/// while rendering an executing day — `Thread stack size exceeded`, 215 frames of
+/// `ViewBodyAccessor.updateBody`, the innermost of them `WeekCard.featureBody`.
+/// The simulator carries an 8 MB stack and never reproduced it.
+///
+/// Two things keep the depth down: the type lives outside `WeekCard`, so the
+/// card's own body no longer carries the chain, and the two paddings and the two
+/// backgrounds are merged into one each.
+private struct WeekCardFeatureShell<Content: View>: View {
+    let feature: ThemeFeatureSkin
+    let accentColor: Color?
+    let content: Content
+
+    @Environment(\.themeSkin) private var skin
+
+    init(feature: ThemeFeatureSkin, accentColor: Color?, @ViewBuilder content: () -> Content) {
+        self.feature = feature
+        self.accentColor = accentColor
+        self.content = content()
+    }
+
+    /// Leading inset that makes room for the notebook margin rule.
+    private static var marginInset: CGFloat { 12 }
+
+    /// Room above the content for the inscription band.
+    private static var inscriptionInset: CGFloat { 8 }
+
+    var body: some View {
+        content
+            .padding(EdgeInsets(
+                top: feature.inscription == nil ? 0 : Self.inscriptionInset,
+                leading: feature.marginRule == nil ? 0 : Self.marginInset,
+                bottom: 0,
+                trailing: 0
+            ))
+            .themedSurface(feature.surface)
+            .overlay(alignment: .leading) { marginRule }
+            .overlay(alignment: .top) { inscriptionBand }
+            .overlay(
+                weekCardAccentBar(skin: skin, accentColor: accentColor, surface: feature.surface),
+                alignment: weekCardRibbonAlignment(feature.surface)
+            )
+            // Behind the panel, so only the tips of the ears and the loop of the
+            // tail show past its edges. Backgrounds are not clipped to the panel.
+            .background { backDecoration }
+    }
+
+    @ViewBuilder
+    private var marginRule: some View {
+        if let rule = feature.marginRule {
+            HStack(spacing: 2) {
+                Rectangle().frame(width: 1)
+                Rectangle().frame(width: 1)
+            }
+            .foregroundStyle(rule.color.opacity(0.7))
+            .padding(.leading, Self.marginInset)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+
+    /// Ring-letter band tooled along the top of the cover, inside the gilt frame.
+    @ViewBuilder
+    private var inscriptionBand: some View {
+        if let ink = feature.inscription {
+            ElvishInscriptionBand(seed: 7, color: ink.color, opacity: 0.55, lineWidth: 0.85)
+                .frame(height: 10)
+                .padding(.horizontal, 22)
+                .padding(.top, 13)
+        }
+    }
+
+    @ViewBuilder
+    private var backDecoration: some View {
+        if let cat = feature.catEars {
+            ZStack {
+                ZStack {
+                    CatEarPairShape().fill(cat.fur.color)
+                    CatEarPairShape(inner: true).fill(cat.innerEar.color)
+                }
+                .frame(width: 74, height: 20)
+                .padding(.trailing, 34)
+                .offset(y: -16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+
+                CatTailShape()
+                    .stroke(cat.tail.color, style: StrokeStyle(lineWidth: 8, lineCap: .round, lineJoin: .round))
+                    .frame(width: 60, height: 30)
+                    .padding(.trailing, 26)
+                    .offset(y: 24)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
     }
 }
@@ -484,6 +551,7 @@ struct WeekSectionHeader: View {
     let count: Int
     let tint: Color
     @Environment(\.themeSkin) private var skin
+    @Environment(\.weekyiiReduceMotion) private var reduceMotion
 
     var body: some View {
         if let section = skin.section {
@@ -500,6 +568,9 @@ struct WeekSectionHeader: View {
 
                 Text("\(count)")
                     .font(.titleSmall)
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .animation(WeekMotion.micro(reduceMotion: reduceMotion), value: count)
                     .foregroundColor(tint)
             }
         }
@@ -521,6 +592,8 @@ struct WeekSectionHeader: View {
                 Spacer(minLength: WeekSpacing.sm)
 
                 countView(section.count)
+                    .contentTransition(.numericText())
+                    .animation(WeekMotion.micro(reduceMotion: reduceMotion), value: count)
             }
             if let rule = section.rule {
                 if section.ruleFades {

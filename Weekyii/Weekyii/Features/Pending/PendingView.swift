@@ -17,6 +17,8 @@ struct PendingView: View {
     @EnvironmentObject private var appState: AppState
     @EnvironmentObject private var settings: UserSettings
     @Environment(\.themeSkin) private var skin
+    @Environment(\.weekyiiReduceMotion) private var reduceMotion
+    @Namespace private var pendingZoomNamespace
     @State private var viewModel: PendingViewModel?
     @State private var selectedMonth = Date()
     @State private var selectedDate = Date()
@@ -44,13 +46,17 @@ struct PendingView: View {
                         pendingMonthHeaderCard(weekCount: weeks.count)
 
                         if displayMode == .weekList {
-                            if weeks.isEmpty {
-                                emptyStateView
-                            } else {
-                                weeksList(weeks: weeks)
+                            Group {
+                                if weeks.isEmpty {
+                                    emptyStateView
+                                } else {
+                                    weeksList(weeks: weeks)
+                                }
                             }
+                            .transition(WeekMotion.modeSwitchTransition(reduceMotion: reduceMotion))
                         } else {
                             monthOverview
+                                .transition(WeekMotion.modeSwitchTransition(reduceMotion: reduceMotion))
                         }
                     }
                     .weekPadding(WeekSpacing.base)
@@ -233,12 +239,13 @@ struct PendingView: View {
 
     private var switchModeButton: some View {
         Button {
-            withAnimation(.easeInOut(duration: 0.18)) {
+            withAnimation(WeekMotion.snappy(reduceMotion: reduceMotion)) {
                 displayMode = displayMode == .weekList ? .month : .weekList
             }
         } label: {
             HStack(spacing: WeekSpacing.xs) {
                 Image(systemName: displayMode == .weekList ? "calendar" : "list.bullet.rectangle")
+                    .contentTransition(.symbolEffect(.replace))
                 Text(
                     displayMode == .weekList
                         ? String(localized: "pending.month.toggle_month")
@@ -438,7 +445,8 @@ struct PendingView: View {
             ForEach(weeks) { week in
                 PendingWeekCard(
                     week: week,
-                    outlook: viewModel?.weekOutlook(for: week) ?? PendingViewModel.buildWeekOutlook(for: week)
+                    outlook: viewModel?.weekOutlook(for: week) ?? PendingViewModel.buildWeekOutlook(for: week),
+                    zoomNamespace: pendingZoomNamespace
                 )
             }
         }

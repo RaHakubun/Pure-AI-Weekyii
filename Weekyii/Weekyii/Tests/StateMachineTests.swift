@@ -1507,7 +1507,7 @@ final class StateMachineTests: XCTestCase {
     }
 
     @MainActor
-    func test_exchangeFocusWithFirstDraftResetsTimingAndPreservesUnlock() throws {
+    func test_exchangeFocusWithFirstDraftPreservesFocusStartAndUnlock() throws {
         let now = Date().startOfDay.addingTimeInterval(12 * 60 * 60)
         let timeProvider = MutableTimeProvider(mockDate: now)
         let (day, viewModel) = try makeExecutingToday(
@@ -1516,7 +1516,8 @@ final class StateMachineTests: XCTestCase {
             timeProvider: timeProvider
         )
         let originalFocus = try XCTUnwrap(day.focusTask)
-        originalFocus.startedAt = now.addingTimeInterval(-600)
+        let originalStart = now.addingTimeInterval(-600)
+        originalFocus.startedAt = originalStart
         try viewModel.setDraftZoneUnlocked(true)
         timeProvider.mockDate = now.addingTimeInterval(60)
 
@@ -1525,10 +1526,130 @@ final class StateMachineTests: XCTestCase {
         XCTAssertEqual(day.focusTask?.title, "Second")
         XCTAssertEqual(day.focusTask?.startedAt, timeProvider.now)
         XCTAssertEqual(day.frozenTasks.map(\.title), ["First", "Third"])
-        XCTAssertNil(originalFocus.startedAt)
+        // The task keeps the moment it first became the focus: the swap must not
+        // erase the ten minutes already spent on it.
+        XCTAssertEqual(originalFocus.startedAt, originalStart)
         XCTAssertEqual(day.focusTask?.order, 1)
         XCTAssertEqual(day.frozenTasks.map(\.order), [2, 3])
         XCTAssertTrue(day.isDraftZoneUnlocked)
+    }
+
+    @MainActor
+    func test_promotingSwappedTaskBackKeepsItsOriginalStart() throws {
+        let now = Date().startOfDay.addingTimeInterval(12 * 60 * 60)
+        let timeProvider = MutableTimeProvider(mockDate: now)
+        let (day, viewModel) = try makeExecutingToday(
+            mode: .flexible,
+            frozenTitles: ["Second"],
+            timeProvider: timeProvider
+        )
+        let originalFocus = try XCTUnwrap(day.focusTask)
+        let originalStart = now.addingTimeInterval(-600)
+        originalFocus.startedAt = originalStart
+        try viewModel.setDraftZoneUnlocked(true)
+
+        try viewModel.exchangeFocusWithFirstDraft()
+        timeProvider.mockDate = now.addingTimeInterval(300)
+        try viewModel.doneFocus()
+
+        XCTAssertEqual(day.focusTask?.title, "First")
+        XCTAssertEqual(day.focusTask?.startedAt, originalStart)
+    }
+
+    @MainActor
+    func test_promoteAnyExecutionTaskToFocusPreservesStartAndSlidesOldFocusToHead() throws {
+        let now = Date().startOfDay.addingTimeInterval(12 * 60 * 60)
+        let timeProvider = MutableTimeProvider(mockDate: now)
+        let (day, viewModel) = try makeExecutingToday(
+            mode: .flexible,
+            frozenTitles: ["Second", "Third"],
+            timeProvider: timeProvider
+        )
+        let originalFocus = try XCTUnwrap(day.focusTask)
+        let originalStart = now.addingTimeInterval(-300)
+        originalFocus.startedAt = originalStart
+        let third = try XCTUnwrap(day.frozenTasks.last)
+        try viewModel.setDraftZoneUnlocked(true)
+
+        try viewModel.promoteExecutionTaskToFocus(third)
+
+        XCTAssertEqual(day.focusTask?.title, "Third")
+        XCTAssertEqual(day.focusTask?.order, 1)
+        XCTAssertEqual(day.frozenTasks.map(\.title), ["First", "Second"])
+        XCTAssertEqual(day.frozenTasks.map(\.order), [2, 3])
+        XCTAssertEqual(originalFocus.startedAt, originalStart)
+    }
+
+    @MainActor
+    func test_addExecutionTaskWithPromoteImmediatelyInterruptsCurrentFocus() throws {
+        let now = Date().startOfDay.addingTimeInterval(12 * 60 * 60)
+        let timeProvider = MutableTimeProvider(mockDate: now)
+        let (day, viewModel) = try makeExecutingToday(
+            mode: .flexible,
+            frozenTitles: ["Second"],
+            timeProvider: timeProvider
+        )
+        try viewModel.setDraftZoneUnlocked(true)
+
+        try viewModel.addExecutionTask(
+            title: "Urgent Interrupt",
+            type: .ddl,
+            promoteImmediately: true
+        )
+
+        XCTAssertEqual(day.focusTask?.title, "Urgent Interrupt")
+        XCTAssertEqual(day.frozenTasks.map(\.title), ["First", "Second"])
+        XCTAssertEqual(day.frozenTasks.map(\.order), [2, 3])
+    }
+
+    @MainActor
+    func test_toggleFocusStepInFlexibleMode() throws {
+        let (day, viewModel) = try makeExecutingToday(mode: .flexible, frozenTitles: [])
+        let focus = try XCTUnwrap(day.focusTask)
+        let step = TaskStep(title: "Outline draft", isCompleted: false, sortOrder: 0)
+        step.task = focus
+        focus.steps = [step]
+
+        try viewModel.toggleFocusStep(step)
+        XCTAssertTrue(step.isCompleted)
+
+        try viewModel.toggleFocusStep(step)
+        XCTAssertFalse(step.isCompleted)
+    }
+
+    @MainActor
+    func test_moveTaskToSuspendedBoxEnforcesAdmissionAndPromotesNextFocus() throws {
+        let now = Date().startOfDay.addingTimeInterval(12 * 60 * 60)
+        let timeProvider = MutableTimeProvider(mockDate: now)
+        let (day, viewModel) = try makeExecutingToday(
+            mode: .flexible,
+            frozenTitles: ["Second"],
+            timeProvider: timeProvider
+        )
+        let focus = try XCTUnwrap(day.focusTask)
+        let step = TaskStep(title: "Substep A", isCompleted: true, sortOrder: 0)
+        step.task = focus
+        focus.steps = [step]
+
+        // Bound project task must be rejected by admission check.
+        let context = container.mainContext
+        let project = ProjectModel(name: "P1", startDate: now, endDate: now.addingTimeInterval(86400 * 7))
+        context.insert(project)
+        focus.project = project
+        XCTAssertFalse(TodayViewModel.isEligibleForSuspendedBox(focus))
+        XCTAssertThrowsError(try viewModel.moveTaskToSuspendedBox(focus, countdownDays: 5))
+
+        // Unbound task succeeds and promotes next focus.
+        focus.project = nil
+        XCTAssertTrue(TodayViewModel.isEligibleForSuspendedBox(focus))
+        try viewModel.moveTaskToSuspendedBox(focus, countdownDays: 7)
+
+        XCTAssertEqual(day.focusTask?.title, "Second")
+        let suspended = try context.fetch(FetchDescriptor<SuspendedTaskItem>())
+        XCTAssertEqual(suspended.count, 1)
+        XCTAssertEqual(suspended.first?.title, "First")
+        XCTAssertEqual(suspended.first?.preferredCountdownDays, 7)
+        XCTAssertEqual(suspended.first?.steps.map { $0.title }, ["Substep A"])
     }
 
     @MainActor

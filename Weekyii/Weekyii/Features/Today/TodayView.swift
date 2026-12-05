@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import QuickLook
 
 private struct QuenyaStatusAnchorKey: PreferenceKey {
     static var defaultValue: Anchor<CGRect>? { nil }
@@ -93,6 +94,7 @@ struct TodayView: View {
     }
 
     private let floatingStartOverlayReserveHeight: CGFloat = 120
+    @Environment(\.weekyiiReduceMotion) private var reduceMotion
     let animationsActive: Bool
 
     init(animationsActive: Bool = true) {
@@ -151,6 +153,14 @@ struct TodayView: View {
     @State private var showingPostponeWeekCreationConfirm = false
     @State private var paywallFeature: VIPFeature?
     @State private var pendingFlexibleUpgradeAfterPaywall = false
+    @State private var focusReminder = FocusReminderEngine.shared
+    @State private var isFocusReminderExpanded = false
+    @State private var isFocusStepsExpanded = false
+    @State private var isFocusAttachmentsExpanded = false
+    @AppStorage("todayCompletedZoneCollapsed") private var isCompletedZoneCollapsed = false
+    @State private var focusImagePreview: ImagePreviewItem?
+    @State private var focusFilePreviewURL: FocusFilePreviewItem?
+    @State private var taskForSuspend: TaskItem?
     
 
     var body: some View {
@@ -210,6 +220,13 @@ struct TodayView: View {
         .onChange(of: userSettings.defaultKillTimeMinute) { _, _ in
             viewModel?.refresh()
         }
+        .onChange(of: userSettings.focusReminderMinutes) { _, newValue in
+            // Changing the default moves any dial that is not counting down — even
+            // when the change happens in draft/completed state before the reminder
+            // row is mounted. A running reminder keeps the rung chosen for its task.
+            guard !focusReminder.isArmed else { return }
+            focusReminder.retune(to: newValue, now: Date())
+        }
         .onChange(of: viewModel?.today?.dayId) { _, _ in
             invalidateKillTimeEditingIfNeeded(for: viewModel?.today)
         }
@@ -219,12 +236,26 @@ struct TodayView: View {
                 startFlowStamp = nil
                 startFlowCoordinator.cancel()
             }
+            // The reminder belongs to a running day. Once the day is settled there
+            // is nothing left to nudge, and the chime must not fire on top of the
+            // kill-time reminder that already owns that moment. Resetting the dial
+            // to the configured default keeps the next day from inheriting a
+            // one-off drag from yesterday.
+            if viewModel?.today?.status != .execute {
+                focusReminder.expireWithDay()
+                focusReminder.retune(to: userSettings.focusReminderMinutes, now: Date())
+                isFocusReminderExpanded = false
+                isFocusStepsExpanded = false
+                isFocusAttachmentsExpanded = false
+            }
         }
         .onChange(of: viewModel?.today?.killTimeHour) { _, _ in
             invalidateKillTimeEditingIfNeeded(for: viewModel?.today)
+            clampFocusReminderToDeadline(for: viewModel?.today)
         }
         .onChange(of: viewModel?.today?.killTimeMinute) { _, _ in
             invalidateKillTimeEditingIfNeeded(for: viewModel?.today)
+            clampFocusReminderToDeadline(for: viewModel?.today)
         }
         .refreshOnStateTransitions(using: appState) {
             viewModel?.refresh()
@@ -287,6 +318,29 @@ struct TodayView: View {
             .presentationBackground(Color.backgroundPrimary)
             .presentationCornerRadius(26)
         }
+        .sheet(item: $taskForSuspend) { task in
+            MoveToSuspendedBoxSheet(
+                taskTitle: task.title,
+                initialCountdownDays: userSettings.suspendedDefaultCountdownDays,
+                onConfirm: { countdownDays in
+                    guard let viewModel else { return }
+                    do {
+                        try viewModel.moveTaskToSuspendedBox(task, countdownDays: countdownDays)
+                        taskForSuspend = nil
+                    } catch {
+                        taskForSuspend = nil
+                        errorMessage = error.localizedDescription
+                    }
+                },
+                onCancel: {
+                    taskForSuspend = nil
+                }
+            )
+            .presentationDetents([.fraction(0.46), .medium])
+            .presentationDragIndicator(.visible)
+            .presentationBackground(Color.backgroundPrimary)
+            .presentationCornerRadius(26)
+        }
         .sheet(item: $paywallFeature, onDismiss: {
             if pendingFlexibleUpgradeAfterPaywall {
                 pendingFlexibleUpgradeAfterPaywall = false
@@ -303,6 +357,13 @@ struct TodayView: View {
                 VIPServiceView(highlightedFeature: feature, showsCloseButton: true)
             }
             .environment(PurchaseService.shared)
+        }
+        .sheet(item: $focusFilePreviewURL) { item in
+            FocusQuickLookSheet(url: item.url)
+                .ignoresSafeArea()
+        }
+        .fullScreenCover(item: $focusImagePreview) { item in
+            ImageViewerScreen(image: item.image)
         }
         .alert("确认后移任务", isPresented: $showingPostponeConfirm) {
             Button(String(localized: "action.cancel"), role: .cancel) {
@@ -388,7 +449,10 @@ struct TodayView: View {
     private func taskFlowSection(day: DayModel, viewModel: TodayViewModel) -> some View {
         VStack(alignment: .leading, spacing: WeekSpacing.lg) {
             stateContent(day: day, viewModel: viewModel)
+                .id(day.status)
+                .transition(WeekMotion.dayStateTransition(reduceMotion: reduceMotion))
         }
+        .animation(WeekMotion.gentle(reduceMotion: reduceMotion), value: day.status)
     }
 
     private func stateContent(day: DayModel, viewModel: TodayViewModel) -> AnyView {
@@ -802,65 +866,475 @@ struct TodayView: View {
     
     // MARK: - Execute State
     
+    /// The three cards of an executing day are erased one at a time.
+    ///
+    /// Built inline, this function's own frame had to hold the type of all three
+    /// cards at once — measured at roughly 320 KB of the 1 MB main-thread stack,
+    /// which is what tipped the classic themes over when the day went live.
     @ViewBuilder
     private func executeStateContent(day: DayModel, viewModel: TodayViewModel) -> some View {
+        if day.focusTask != nil {
+            erasedFocusCard(day: day, viewModel: viewModel)
+        }
+        if day.executionMode == .flexible || !day.frozenTasks.isEmpty {
+            erasedExecutionQueueCard(day: day, viewModel: viewModel)
+        }
+        if !day.completedTasks.isEmpty {
+            erasedCompletedCard(day: day)
+        }
+    }
+
+    @inline(never)
+    private func erasedFocusCard(day: DayModel, viewModel: TodayViewModel) -> AnyView {
+        AnyView(focusCard(day: day, viewModel: viewModel))
+    }
+
+    @inline(never)
+    private func erasedExecutionQueueCard(day: DayModel, viewModel: TodayViewModel) -> AnyView {
+        AnyView(executionQueueCard(day: day, viewModel: viewModel))
+    }
+
+    @inline(never)
+    private func erasedCompletedCard(day: DayModel) -> AnyView {
+        AnyView(completedCard(day: day))
+    }
+
+    @ViewBuilder
+    private func focusCard(day: DayModel, viewModel: TodayViewModel) -> some View {
         // 专注任务
         if let focusTask = day.focusTask {
             WeekCard(useGradient: true) {
-                VStack(alignment: .leading, spacing: WeekSpacing.md) {
-                    HStack(alignment: .center, spacing: 6) {
-                        WeekFeatureLabel(systemImage: "target", title: String(localized: "focus.title"))
-                            .layoutPriority(1)
-                        if todaySkin.isQuenya {
-                            Text("\u{E02E}\u{E046}\u{E022}\u{E046}\u{E010}")
-                                .font(.custom("AlcarinTengwar-Regular", size: 13))
-                                .foregroundColor(.weekyiiPrimaryLight.opacity(0.82))
-                                .lineLimit(1)
-                                .accessibilityHidden(true)
-                        }
-                        Spacer(minLength: 4)
-                        FocusExecutionModeSwitch(
-                            mode: day.executionMode,
-                            hasVIPAccess: userSettings.hasVIPAccess,
-                            theme: userSettings.selectedTheme
-                        ) {
-                            toggleFocusExecutionMode(for: day, viewModel: viewModel)
-                        }
-                    }
-                    
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(focusTask.title)
-                            .font(.titleMedium)
-                            .foregroundColor(.weekyiiOnFeature)
-                            .onTapGesture {
-                                selectedTaskForDetail = focusTask
-                            }
+                erasedFocusCardBody(day: day, focusTask: focusTask, viewModel: viewModel)
+            }
+            .id(focusTask.id)
+            .transition(WeekMotion.focusPromoteTransition(reduceMotion: reduceMotion))
+            .animation(WeekMotion.gentle(reduceMotion: reduceMotion), value: focusTask.id)
+        }
+    }
 
-                        WeekFeatureCursor()
+    /// The focus card's content is erased before it reaches `WeekCard`.
+    ///
+    /// Inline, the card's content type was carried by every frame between the
+    /// page and the card — 300 KB of the 1 MB main-thread stack on device, more
+    /// than the card's own drawing cost.
+    @inline(never)
+    private func erasedFocusCardBody(day: DayModel, focusTask: TaskItem, viewModel: TodayViewModel) -> AnyView {
+        AnyView(focusCardBody(day: day, focusTask: focusTask, viewModel: viewModel))
+    }
 
+    @ViewBuilder
+    private func focusCardBody(day: DayModel, focusTask: TaskItem, viewModel: TodayViewModel) -> some View {
+        let showsReminderTray = day.executionMode == .flexible
+            && (isFocusReminderExpanded || focusReminder.isArmed)
+
+        VStack(alignment: .leading, spacing: WeekSpacing.md) {
+            // Zone 1: Status + started time + mode switcher
+            HStack(alignment: .center, spacing: 6) {
+                WeekFeatureLabel(systemImage: "target", title: String(localized: "focus.title"))
+                    .layoutPriority(1)
+                if todaySkin.isQuenya {
+                    Text("\u{E02E}\u{E046}\u{E022}\u{E046}\u{E010}")
+                        .font(.custom("AlcarinTengwar-Regular", size: 13))
+                        .foregroundColor(.weekyiiPrimaryLight.opacity(0.82))
+                        .lineLimit(1)
+                        .accessibilityHidden(true)
+                }
+                if focusTask.startedAt != nil {
+                    Text("·")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(.weekyiiOnFeatureSecondary.opacity(0.7))
+                        .accessibilityHidden(true)
+                    focusStartedTimeView(startedAt: focusTask.startedAt)
+                }
+                Spacer(minLength: 4)
+                FocusExecutionModeSwitch(
+                    mode: day.executionMode,
+                    hasVIPAccess: userSettings.hasVIPAccess,
+                    theme: userSettings.selectedTheme
+                ) {
+                    toggleFocusExecutionMode(for: day, viewModel: viewModel)
+                }
+            }
+
+            // Task hero + optional origin chips below title
+            VStack(alignment: .leading, spacing: WeekSpacing.xs) {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(focusTask.title)
+                        .font(.titleMedium)
+                        .foregroundColor(.weekyiiOnFeature)
+                        .onTapGesture {
+                            selectedTaskForDetail = focusTask
+                        }
+
+                    WeekFeatureCursor()
+                }
+
+                let hasFlexibleExtras = day.executionMode == .flexible
+                    && (!focusTask.steps.isEmpty || !focusTask.attachments.isEmpty)
+                if focusTask.project != nil || focusTask.habit != nil || hasFlexibleExtras {
+                    HStack(spacing: WeekSpacing.xs) {
                         if focusTask.project != nil {
-                            Spacer(minLength: WeekSpacing.sm)
                             TaskProjectOriginBadge(
                                 project: focusTask.project,
                                 isOnDarkBackground: true
                             )
                         }
-
                         if focusTask.habit != nil {
-                            Spacer(minLength: WeekSpacing.sm)
                             TaskHabitOriginBadge(
                                 habit: focusTask.habit,
                                 isOnDarkBackground: true
                             )
                         }
+                        if day.executionMode == .flexible, !focusTask.steps.isEmpty {
+                            erasedFocusStepsToggleChip(focusTask: focusTask)
+                        }
+                        if day.executionMode == .flexible, !focusTask.attachments.isEmpty {
+                            erasedFocusAttachmentsToggleChip(focusTask: focusTask)
+                        }
                     }
-                    
-                    focusActionBar(day: day, focusTask: focusTask, viewModel: viewModel)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            // Optional expanded steps checklist (flexible mode only, collapsed by default)
+            if day.executionMode == .flexible, isFocusStepsExpanded, !focusTask.steps.isEmpty {
+                erasedFocusStepsList(focusTask: focusTask, viewModel: viewModel)
+                    .transition(
+                        .asymmetric(
+                            insertion: .opacity.combined(with: .scale(scale: 0.96, anchor: .top)),
+                            removal: .opacity.combined(with: .scale(scale: 0.96, anchor: .top))
+                        )
+                    )
+            }
+
+            // Optional expanded attachments shelf (flexible mode only, collapsed by default)
+            if day.executionMode == .flexible, isFocusAttachmentsExpanded, !focusTask.attachments.isEmpty {
+                erasedFocusAttachmentsShelf(focusTask: focusTask)
+                    .transition(
+                        .asymmetric(
+                            insertion: .opacity.combined(with: .scale(scale: 0.96, anchor: .top)),
+                            removal: .opacity.combined(with: .scale(scale: 0.96, anchor: .top))
+                        )
+                    )
+            }
+
+            // Zone 2: Expandable focus reminder tray (flexible mode only, expands from middle)
+            if showsReminderTray {
+                erasedFocusReminderRow(day: day, focusTask: focusTask)
+                    .transition(
+                        .asymmetric(
+                            insertion: .opacity.combined(with: .scale(scale: 0.96, anchor: .top)),
+                            removal: .opacity.combined(with: .scale(scale: 0.96, anchor: .top))
+                        )
+                    )
+            }
+
+            // Zone 3: Unified bottom task action dock
+            focusActionBar(day: day, focusTask: focusTask, viewModel: viewModel)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .animation(.spring(response: 0.34, dampingFraction: 0.84), value: showsReminderTray)
+        .animation(.spring(response: 0.32, dampingFraction: 0.84), value: isFocusStepsExpanded)
+        .animation(.spring(response: 0.32, dampingFraction: 0.84), value: isFocusAttachmentsExpanded)
+        .onAppear {
+            focusReminder.discardIfStale(now: Date())
+            if let armedTask = focusReminder.taskId, armedTask != focusTask.id {
+                resetReminderForNewFocus()
+            } else if focusReminder.isArmed {
+                isFocusReminderExpanded = true
             }
         }
+        .onChange(of: focusTask.id) { _, _ in
+            // A different task is in the focus seat: the reminder belonged to the
+            // previous one, so it goes back to the configured default and collapses.
+            resetReminderForNewFocus()
+            isFocusStepsExpanded = false
+            isFocusAttachmentsExpanded = false
+        }
+    }
 
+    @inline(never)
+    private func erasedFocusStepsToggleChip(focusTask: TaskItem) -> AnyView {
+        AnyView(focusStepsToggleChip(focusTask: focusTask))
+    }
+
+    private func focusStepsToggleChip(focusTask: TaskItem) -> some View {
+        let total = focusTask.steps.count
+        let done = focusTask.steps.filter(\.isCompleted).count
+        return Button {
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+                isFocusStepsExpanded.toggle()
+                if isFocusStepsExpanded {
+                    isFocusAttachmentsExpanded = false
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: done == total ? "checkmark.circle.fill" : "checklist")
+                    .font(.system(size: 11, weight: .semibold))
+                Text("\(done)/\(total)")
+                    .font(.caption2.weight(.semibold))
+                    .monospacedDigit()
+                Image(systemName: isFocusStepsExpanded ? "chevron.up" : "chevron.down")
+                    .font(.system(size: 9, weight: .bold))
+            }
+            .foregroundColor(.weekyiiOnFeature)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(
+                Capsule()
+                    .fill(Color.weekyiiOnFeature.opacity(isFocusStepsExpanded ? 0.24 : 0.14))
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(String(localized: "flexible.steps.chip.label", defaultValue: "任务步骤"))
+        .accessibilityValue("\(done)/\(total)")
+        .accessibilityIdentifier("focusStepsToggleChip")
+    }
+
+    @inline(never)
+    private func erasedFocusStepsList(focusTask: TaskItem, viewModel: TodayViewModel) -> AnyView {
+        AnyView(focusStepsList(focusTask: focusTask, viewModel: viewModel))
+    }
+
+    private func focusStepsList(focusTask: TaskItem, viewModel: TodayViewModel) -> some View {
+        let sorted = TaskResourceIdentity.sortedSteps(focusTask.steps)
+        return VStack(alignment: .leading, spacing: 6) {
+            ForEach(sorted, id: \.id) { step in
+                Button {
+                    do {
+                        try viewModel.toggleFocusStep(step)
+                    } catch {
+                        errorMessage = error.localizedDescription
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: step.isCompleted ? "checkmark.circle.fill" : "circle")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(
+                                step.isCompleted
+                                    ? Color.weekyiiOnFeature.opacity(0.65)
+                                    : Color.weekyiiOnFeature
+                            )
+                        Text(step.title)
+                            .font(.caption.weight(.medium))
+                            .strikethrough(step.isCompleted, color: .weekyiiOnFeature.opacity(0.55))
+                            .foregroundColor(
+                                step.isCompleted
+                                    ? Color.weekyiiOnFeature.opacity(0.62)
+                                    : Color.weekyiiOnFeature
+                            )
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color.weekyiiOnFeature.opacity(0.11))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(Color.weekyiiOnFeature.opacity(0.16), lineWidth: 1)
+                )
+        )
+        .accessibilityIdentifier("focusStepsList")
+    }
+
+    @inline(never)
+    private func erasedFocusAttachmentsToggleChip(focusTask: TaskItem) -> AnyView {
+        AnyView(focusAttachmentsToggleChip(focusTask: focusTask))
+    }
+
+    private func focusAttachmentsToggleChip(focusTask: TaskItem) -> some View {
+        let count = focusTask.attachments.count
+        return Button {
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+                isFocusAttachmentsExpanded.toggle()
+                if isFocusAttachmentsExpanded {
+                    isFocusStepsExpanded = false
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "paperclip")
+                    .font(.system(size: 11, weight: .semibold))
+                Text("\(count)")
+                    .font(.caption2.weight(.semibold))
+                    .monospacedDigit()
+                Image(systemName: isFocusAttachmentsExpanded ? "chevron.up" : "chevron.down")
+                    .font(.system(size: 9, weight: .bold))
+            }
+            .foregroundColor(.weekyiiOnFeature)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(
+                Capsule()
+                    .fill(Color.weekyiiOnFeature.opacity(isFocusAttachmentsExpanded ? 0.24 : 0.14))
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(String(localized: "flexible.attachments.chip.label", defaultValue: "任务附件"))
+        .accessibilityValue("\(count)")
+        .accessibilityIdentifier("focusAttachmentsToggleChip")
+    }
+
+    @inline(never)
+    private func erasedFocusAttachmentsShelf(focusTask: TaskItem) -> AnyView {
+        AnyView(focusAttachmentsShelf(focusTask: focusTask))
+    }
+
+    private func focusAttachmentsShelf(focusTask: TaskItem) -> some View {
+        let sorted = focusTask.attachments.sorted { $0.createdAt < $1.createdAt }
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(sorted, id: \.id) { attachment in
+                    focusAttachmentTile(attachment)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+        }
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color.weekyiiOnFeature.opacity(0.11))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(Color.weekyiiOnFeature.opacity(0.16), lineWidth: 1)
+                )
+        )
+        .accessibilityIdentifier("focusAttachmentsShelf")
+    }
+
+    @ViewBuilder
+    private func focusAttachmentTile(_ attachment: TaskAttachment) -> some View {
+        if let data = attachment.data, let image = UIImage(data: data) {
+            Button {
+                focusImagePreview = ImagePreviewItem(image: image)
+            } label: {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 56, height: 56)
+                    .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .strokeBorder(Color.weekyiiOnFeature.opacity(0.26), lineWidth: 1)
+                    )
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(attachment.fileName.isEmpty ? "图片附件" : attachment.fileName)
+        } else {
+            let displayName = attachment.fileName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? "附件"
+                : attachment.fileName
+            let ext = (displayName as NSString).pathExtension.uppercased()
+            let iconName = ext == "PDF" ? "doc.richtext" : "doc.text"
+
+            Button {
+                openFileAttachment(attachment)
+            } label: {
+                HStack(spacing: 8) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(Color.weekyiiOnFeature.opacity(0.16))
+                            .frame(width: 32, height: 32)
+                        Image(systemName: iconName)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(.weekyiiOnFeature)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(displayName)
+                            .font(.caption.weight(.semibold))
+                            .foregroundColor(.weekyiiOnFeature)
+                            .lineLimit(1)
+                        Text(ext.isEmpty
+                             ? String(localized: "flexible.attachments.preview", defaultValue: "点击预览")
+                             : "\(ext) · \(String(localized: "flexible.attachments.preview", defaultValue: "点击预览"))")
+                            .font(.system(size: 10))
+                            .foregroundColor(.weekyiiOnFeature.opacity(0.72))
+                            .lineLimit(1)
+                    }
+                }
+                .padding(.horizontal, 10)
+                .frame(height: 56)
+                .frame(maxWidth: 164, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(Color.black.opacity(0.18))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                .strokeBorder(Color.weekyiiOnFeature.opacity(0.22), lineWidth: 1)
+                        )
+                )
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func openFileAttachment(_ attachment: TaskAttachment) {
+        guard let data = attachment.data else { return }
+        let safeName = attachment.fileName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "attachment-\(attachment.id.uuidString)"
+            : attachment.fileName.replacingOccurrences(of: "/", with: "_")
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("\(attachment.id.uuidString)-\(safeName)")
+        do {
+            try data.write(to: url, options: .atomic)
+            focusFilePreviewURL = FocusFilePreviewItem(url: url)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// The reminder tray is erased on the way in so its type is not carried by
+    /// every stack frame between the page and the focus card.
+    @inline(never)
+    private func erasedFocusReminderRow(day: DayModel, focusTask: TaskItem) -> AnyView {
+        AnyView(focusReminderRow(day: day, focusTask: focusTask))
+    }
+
+    private func focusReminderRow(day: DayModel, focusTask: TaskItem) -> some View {
+        FocusReminderRow(
+            taskId: focusTask.id,
+            taskTitle: focusTask.title,
+            deadline: KillTimeDeadline.date(
+                for: day.date,
+                hour: day.killTimeHour,
+                minute: day.killTimeMinute
+            ),
+            engine: focusReminder,
+            theme: userSettings.selectedTheme,
+            onChime: { FocusChime.play(sound: userSettings.focusReminderSound) },
+            onDismiss: {
+                withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
+                    isFocusReminderExpanded = false
+                }
+            }
+        )
+    }
+
+    private func resetReminderForNewFocus() {
+        focusReminder.disarm()
+        focusReminder.retune(to: userSettings.focusReminderMinutes, now: Date())
+        isFocusReminderExpanded = false
+    }
+
+    private func clampFocusReminderToDeadline(for day: DayModel?) {
+        guard let day,
+              let deadline = KillTimeDeadline.date(
+                for: day.date,
+                hour: day.killTimeHour,
+                minute: day.killTimeMinute
+              ) else { return }
+        focusReminder.clampToDeadline(deadline, now: Date())
+    }
+
+    @ViewBuilder
+    private func executionQueueCard(day: DayModel, viewModel: TodayViewModel) -> some View {
         if day.executionMode == .flexible || !day.frozenTasks.isEmpty {
             WeekCard {
                 ZStack(alignment: .topLeading) {
@@ -884,6 +1358,16 @@ struct TodayView: View {
                                 } catch {
                                     errorMessage = error.localizedDescription
                                 }
+                            },
+                            onPromoteToFocus: { task in
+                                do {
+                                    try viewModel.promoteExecutionTaskToFocus(task)
+                                } catch {
+                                    errorMessage = error.localizedDescription
+                                }
+                            },
+                            onMoveToSuspendedBox: { task in
+                                taskForSuspend = task
                             }
                         )
                         .transition(
@@ -924,39 +1408,141 @@ struct TodayView: View {
                 .animation(.spring(response: 0.38, dampingFraction: 0.84), value: day.executionMode)
             }
         }
+    }
 
-        // 已完成任务
+    @ViewBuilder
+    private func completedCard(day: DayModel) -> some View {
+        // 已完成任务（严格模式与灵动模式均支持折叠展开）
         if !day.completedTasks.isEmpty {
             WeekCard {
-                VStack(alignment: .leading, spacing: WeekSpacing.md) {
-                    WeekSectionHeader(
-                        systemImage: "checkmark.circle.fill",
-                        title: String(localized: "complete.title"),
-                        count: day.completedTasks.count,
-                        tint: .accentGreen
-                    )
-                    
-                    CompleteZoneView(tasks: day.completedTasks, onTapTask: { task in
-                        selectedTaskForDetail = task
-                    })
+                VStack(alignment: .leading, spacing: isCompletedZoneCollapsed ? 0 : WeekSpacing.md) {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.24)) {
+                            isCompletedZoneCollapsed.toggle()
+                        }
+                    } label: {
+                        HStack(spacing: WeekSpacing.xs) {
+                            WeekSectionHeader(
+                                systemImage: "checkmark.circle.fill",
+                                title: String(localized: "complete.title"),
+                                count: day.completedTasks.count,
+                                tint: .accentGreen
+                            )
+
+                            Image(systemName: "chevron.down")
+                                .font(.caption.weight(.semibold))
+                                .foregroundColor(.textTertiary)
+                                .rotationEffect(.degrees(isCompletedZoneCollapsed ? -90 : 0))
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(String(localized: "complete.title"))
+                    .accessibilityValue(isCompletedZoneCollapsed ? "已折叠" : "已展开")
+                    .accessibilityIdentifier("completedZoneToggleButton")
+
+                    if !isCompletedZoneCollapsed {
+                        CompleteZoneView(tasks: day.completedTasks, onTapTask: { task in
+                            selectedTaskForDetail = task
+                        })
+                        .transition(.opacity)
+                    }
                 }
+                .clipped()
             }
+            .animation(.easeInOut(duration: 0.24), value: isCompletedZoneCollapsed)
         }
-        
     }
-    
+
     @ViewBuilder
     private func focusActionBar(day: DayModel, focusTask: TaskItem, viewModel: TodayViewModel) -> some View {
         let isBracket = todaySkin.feature?.primaryAction.kind == .bracket
-        let horizontalPad: CGFloat = isBracket ? 6 : WeekSpacing.sm
-        let showsButtonIcons = !todaySkin.drawsMiddleEarthGlyphs && !isBracket
+        let bracketCompact = isBracket && day.executionMode == .flexible
+        let horizontalPad: CGFloat = bracketCompact ? 2 : ((isBracket || day.executionMode == .flexible) ? 6 : WeekSpacing.sm)
 
-        let buttons = HStack(spacing: isBracket ? 6 : WeekSpacing.sm) {
+        VStack(spacing: WeekSpacing.sm) {
+            Rectangle()
+                .fill(Color.weekyiiOnFeature.opacity(0.18))
+                .frame(height: 1)
+
+            erasedFocusActionButtons(
+                day: day,
+                focusTask: focusTask,
+                viewModel: viewModel,
+                isBracket: isBracket,
+                horizontalPad: horizontalPad
+            )
+        }
+        .animation(.spring(response: 0.36, dampingFraction: 0.82), value: day.executionMode)
+    }
+
+    /// Toggles the expandable focus reminder tray in the middle of the card.
+    ///
+    /// - Collapsed: expands the tray to show the stepless duration slider.
+    /// - Expanded & idle: collapses the tray back to strict-mode card height.
+    /// - Armed: stops the active reminder and collapses the tray.
+    private func toggleFocusReminderTray(day: DayModel) {
+        withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
+            if focusReminder.isArmed {
+                focusReminder.disarm()
+                isFocusReminderExpanded = false
+                return
+            }
+            if isFocusReminderExpanded {
+                isFocusReminderExpanded = false
+            } else if remainingMinutesBeforeDeadline(day: day) > 0 {
+                isFocusReminderExpanded = true
+            }
+        }
+    }
+
+    private func remainingMinutesBeforeDeadline(day: DayModel) -> Int {
+        guard let deadline = KillTimeDeadline.date(
+            for: day.date,
+            hour: day.killTimeHour,
+            minute: day.killTimeMinute
+        ) else { return FocusReminderLadder.fallbackMinutes }
+        let remaining = deadline.timeIntervalSince(Date()) / 60
+        guard remaining > 0 else { return 0 }
+        return max(1, Int(remaining.rounded(.down)))
+    }
+
+    /// The action row is erased so its button hierarchy stays out of the parent
+    /// focus-card stack frame.
+    @inline(never)
+    private func erasedFocusActionButtons(
+        day: DayModel,
+        focusTask: TaskItem,
+        viewModel: TodayViewModel,
+        isBracket: Bool,
+        horizontalPad: CGFloat
+    ) -> AnyView {
+        AnyView(focusActionButtons(
+            day: day,
+            focusTask: focusTask,
+            viewModel: viewModel,
+            isBracket: isBracket,
+            horizontalPad: horizontalPad
+        ))
+    }
+
+    @ViewBuilder
+    private func focusActionButtons(
+        day: DayModel,
+        focusTask: TaskItem,
+        viewModel: TodayViewModel,
+        isBracket: Bool,
+        horizontalPad: CGFloat
+    ) -> some View {
+        let bracketCompact = isBracket && day.executionMode == .flexible
+        let showsSecondaryIcons = !bracketCompact
+
+        HStack(spacing: bracketCompact ? 2 : (isBracket ? 4 : WeekSpacing.xs)) {
             Button {
                 taskForPostpone = focusTask
             } label: {
                 HStack(spacing: WeekSpacing.xs) {
-                    if showsButtonIcons {
+                    if showsSecondaryIcons {
                         ThemedSymbol(systemName: "calendar.badge.clock", size: 13)
                     }
                     Text("后移")
@@ -979,7 +1565,7 @@ struct TodayView: View {
                     }
                 } label: {
                     HStack(spacing: WeekSpacing.xs) {
-                        if showsButtonIcons {
+                        if showsSecondaryIcons {
                             Image(systemName: "arrow.triangle.swap")
                         }
                         Text("交换")
@@ -997,11 +1583,72 @@ struct TodayView: View {
                 .accessibilityIdentifier("focusExchangeButton")
                 .transition(
                     .asymmetric(
-                        insertion: .scale(scale: 0.84, anchor: .trailing).combined(with: .opacity),
-                        removal: .scale(scale: 0.84, anchor: .trailing).combined(with: .opacity)
+                        insertion: .scale(scale: 0.84, anchor: .leading).combined(with: .opacity),
+                        removal: .scale(scale: 0.84, anchor: .leading).combined(with: .opacity)
+                    )
+                )
+
+                if TodayViewModel.isEligibleForSuspendedBox(focusTask) {
+                    Button {
+                        taskForSuspend = focusTask
+                    } label: {
+                        HStack(spacing: WeekSpacing.xs) {
+                            if showsSecondaryIcons {
+                                Image(systemName: "tray.and.arrow.down")
+                            }
+                            Text(String(localized: "flexible.action.suspend_short", defaultValue: "悬置"))
+                        }
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.vertical, WeekSpacing.xs)
+                        .padding(.horizontal, horizontalPad)
+                    }
+                    .weekyiiFeatureAction()
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(String(localized: "flexible.action.move_to_suspended", defaultValue: "转入悬置箱"))
+                    .accessibilityIdentifier("focusSuspendButton")
+                    .transition(
+                        .asymmetric(
+                            insertion: .scale(scale: 0.84, anchor: .leading).combined(with: .opacity),
+                            removal: .scale(scale: 0.84, anchor: .leading).combined(with: .opacity)
+                        )
+                    )
+                }
+
+                Button {
+                    toggleFocusReminderTray(day: day)
+                } label: {
+                    HStack(spacing: WeekSpacing.xs) {
+                        if showsSecondaryIcons {
+                            Image(systemName: (focusReminder.isArmed || isFocusReminderExpanded)
+                                  ? "hourglass"
+                                  : "hourglass.bottomhalf.filled")
+                        }
+                        Text(String(localized: "focus.reminder.button", defaultValue: "提醒"))
+                    }
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .padding(.vertical, WeekSpacing.xs)
+                    .padding(.horizontal, horizontalPad)
+                }
+                .weekyiiFeatureAction()
+                .buttonStyle(.plain)
+                .accessibilityLabel(String(localized: "focus.reminder.title", defaultValue: "专注提醒"))
+                .accessibilityValue(focusReminder.isArmed
+                                    ? String(localized: "focus.reminder.on", defaultValue: "已开启")
+                                    : String(localized: "focus.reminder.off", defaultValue: "未开启"))
+                .accessibilityIdentifier("focusReminderButton")
+                .transition(
+                    .asymmetric(
+                        insertion: .scale(scale: 0.84, anchor: .leading).combined(with: .opacity),
+                        removal: .scale(scale: 0.84, anchor: .leading).combined(with: .opacity)
                     )
                 )
             }
+
+            Spacer(minLength: bracketCompact ? 2 : WeekSpacing.xs)
 
             Button {
                 do {
@@ -1010,8 +1657,8 @@ struct TodayView: View {
                     errorMessage = error.localizedDescription
                 }
             } label: {
-                HStack(spacing: WeekSpacing.xs) {
-                    if showsButtonIcons {
+                HStack(spacing: bracketCompact ? 2 : WeekSpacing.xs) {
+                    if showsSecondaryIcons {
                         ThemedSymbol(systemName: "checkmark.circle.fill", size: 13)
                     }
                     Text(String(localized: "action.done_focus"))
@@ -1020,41 +1667,22 @@ struct TodayView: View {
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
                 .padding(.vertical, WeekSpacing.xs)
-                .padding(.horizontal, horizontalPad)
+                .padding(.horizontal, bracketCompact ? 4 : horizontalPad)
             }
             .weekyiiFeatureAction(isPrimary: true)
             .buttonStyle(.plain)
         }
-
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: WeekSpacing.sm) {
-                focusStartedTimeView(startedAt: focusTask.startedAt)
-                Spacer(minLength: 4)
-                buttons
-            }
-            VStack(alignment: .leading, spacing: WeekSpacing.xs) {
-                focusStartedTimeView(startedAt: focusTask.startedAt)
-                HStack {
-                    Spacer(minLength: 0)
-                    buttons
-                }
-            }
-        }
-        .animation(.spring(response: 0.36, dampingFraction: 0.82), value: day.executionMode)
     }
 
     @ViewBuilder
     private func focusStartedTimeView(startedAt: Date?) -> some View {
         if let startedAt {
-            HStack(spacing: WeekSpacing.xs) {
-                ThemedSymbol(systemName: "clock", size: 13)
-                    .font(.caption)
-                Text(formatTime(startedAt))
-                    .font(.caption)
-            }
-            .lineLimit(1)
-            .fixedSize(horizontal: true, vertical: false)
-            .foregroundColor(.weekyiiOnFeatureSecondary)
+            Text(formatTime(startedAt))
+                .font(.caption.weight(.medium))
+                .monospacedDigit()
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .foregroundColor(.weekyiiOnFeatureSecondary)
         }
     }
 
@@ -1102,6 +1730,12 @@ struct TodayView: View {
 
         do {
             try modelContext.save()
+            if mode != .flexible {
+                focusReminder.disarm()
+                isFocusReminderExpanded = false
+                isFocusStepsExpanded = false
+                isFocusAttachmentsExpanded = false
+            }
         } catch {
             withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
                 day.executionMode = previousMode
@@ -1116,39 +1750,11 @@ struct TodayView: View {
     
     @ViewBuilder
     private func completedStateContent(day: DayModel) -> some View {
-        // 庆祝卡片
-        WeekCard(useGradient: true) {
-            VStack(spacing: WeekSpacing.lg) {
-                ThemedSymbol(systemName: "party.popper.fill", glyph: .whiteTree, size: 54)
-                    .font(.system(size: 50))
-                    .foregroundColor(.weekyiiOnFeature)
-                
-                Text(String(localized: "completed.congratulations"))
-                    .font(.titleMedium)
-                    .foregroundColor(.weekyiiOnFeature)
-                
-                Text(String(localized: "completed.message"))
-                    .font(.bodyMedium)
-                    .foregroundColor(.weekyiiOnFeatureSecondary)
-                    .multilineTextAlignment(.center)
-            }
-            .frame(maxWidth: .infinity)
-            .weekPaddingVertical(WeekSpacing.xl)
-        }
-        
-        // 完成任务列表
-        WeekCard {
-            VStack(alignment: .leading, spacing: WeekSpacing.md) {
-                WeekSectionHeader(
-                    systemImage: "checkmark.circle.fill",
-                    title: String(localized: "complete.title"),
-                    count: day.completedTasks.count,
-                    tint: .accentGreen
-                )
-                
-                CompleteZoneView(tasks: day.completedTasks)
-            }
-        }
+        TodayCompletedCelebrationSection(
+            completedTasks: day.completedTasks,
+            theme: userSettings.selectedTheme,
+            reduceMotion: reduceMotion
+        )
     }
     
     // MARK: - Expired State
@@ -1221,8 +1827,9 @@ struct TodayView: View {
                 title: String(localized: "draft.add_title"),
                 initialType: userSettings.defaultTaskType,
                 initialTypeIdRaw: userSettings.defaultTaskTypeIdRaw,
+                showsImmediateFocusOption: context == .flexibleExecution,
                 onSave: { _, _, _, _, _ in },
-                onSaveWithTypeId: { title, description, type, typeIdRaw, steps, attachments in
+                onSaveWithImmediateFocus: { title, description, type, typeIdRaw, steps, attachments, promoteImmediately in
                     guard let viewModel else { return }
                     do {
                         switch context {
@@ -1242,7 +1849,8 @@ struct TodayView: View {
                                 type: type,
                                 taskTypeIdRaw: typeIdRaw,
                                 steps: steps,
-                                attachments: attachments
+                                attachments: attachments,
+                                promoteImmediately: promoteImmediately
                             )
                         }
                         draftTaskEditorMode = nil
@@ -3419,7 +4027,7 @@ private struct HabitTaskDetailSheet: View {
         NavigationStack {
             ScrollView {
                 if let habit = task.habit {
-                    HabitTaskDetailContent(task: task, habit: habit)
+                    HabitIllustrationDetailContent(task: task, habit: habit)
                         .weekPadding(WeekSpacing.base)
                 }
             }
@@ -3434,6 +4042,1697 @@ private struct HabitTaskDetailSheet: View {
                 }
             }
         }
+    }
+}
+
+// MARK: - Health Habit Bespoke Detail (Visual Language Prototype)
+
+/// Pure value-type insights for the Health habit detail sheet.
+/// Computed once from `HabitModel` + `HabitStatisticsCalculator` so views stay
+/// lightweight, stack-safe, and directly unit-testable.
+struct HealthHabitInsights: Equatable {
+    struct PeriodBucket: Identifiable, Equatable {
+        let id: String
+        let label: String
+        let icon: String
+        let count: Int
+    }
+
+    let vitalityStageTitle: String
+    let remainingThisWeek: Int
+    let recentCheckpoints: [HabitTimelineNode]
+    let recentFootprints: [HabitTimelineNode]
+    let periodBuckets: [PeriodBucket]
+    let peakPeriodSummary: String?
+    let daysSinceStart: Int?
+
+    @MainActor
+    static func build(
+        for habit: HabitModel,
+        stats: HabitStatistics,
+        weekDays: [HabitWeekStripDay],
+        isDoneToday: Bool,
+        now: Date = Date()
+    ) -> HealthHabitInsights {
+        let timeline = HabitStatisticsCalculator.timeline(for: habit, today: now)
+
+        let scheduledThisWeek = weekDays.filter { $0.state != .rest }
+        let completedThisWeek = scheduledThisWeek.filter { $0.state == .completed }.count
+        let remainingThisWeek = max(0, scheduledThisWeek.count - completedThisWeek)
+
+        let stageTitle: String
+        if stats.currentStreak >= 7 {
+            stageTitle = "生机勃勃"
+        } else if stats.currentStreak >= 3 {
+            stageTitle = "稳态滋养"
+        } else if stats.currentStreak >= 1 || isDoneToday {
+            stageTitle = "蓄能中"
+        } else {
+            stageTitle = "萌芽期"
+        }
+
+        // Last 14 scheduled checkpoints (oldest -> newest) for the pulse strip
+        let recentCheckpoints = Array(timeline.prefix(14).reversed())
+        // Last 5 scheduled days (newest -> oldest) for the footprint log
+        let recentFootprints = Array(timeline.prefix(5))
+
+        // Time-of-day distribution from real `completedAt` timestamps
+        var morning = 0   // 05:00 - 11:59
+        var midday = 0    // 12:00 - 14:59
+        var afternoon = 0 // 15:00 - 18:59
+        var evening = 0   // 19:00 - 04:59
+        let calendar = Calendar(identifier: .iso8601)
+        var minuteSum = 0
+        var timestampCount = 0
+
+        for node in timeline where node.state == .completed {
+            guard let completedAt = node.completedAt else { continue }
+            let comps = calendar.dateComponents([.hour, .minute], from: completedAt)
+            let hour = comps.hour ?? 0
+            let minute = comps.minute ?? 0
+            minuteSum += hour * 60 + minute
+            timestampCount += 1
+            switch hour {
+            case 5..<12: morning += 1
+            case 12..<15: midday += 1
+            case 15..<19: afternoon += 1
+            default: evening += 1
+            }
+        }
+
+        let buckets: [PeriodBucket] = [
+            PeriodBucket(id: "morning", label: "晨间", icon: "sunrise.fill", count: morning),
+            PeriodBucket(id: "midday", label: "午间", icon: "sun.max.fill", count: midday),
+            PeriodBucket(id: "afternoon", label: "午后", icon: "sun.haze.fill", count: afternoon),
+            PeriodBucket(id: "evening", label: "夜间", icon: "moon.stars.fill", count: evening)
+        ]
+
+        let peakSummary: String?
+        if timestampCount > 0, let peak = buckets.max(by: { $0.count < $1.count }), peak.count > 0 {
+            let avgMinutes = minuteSum / timestampCount
+            let clock = String(format: "%02d:%02d", (avgMinutes / 60) % 24, avgMinutes % 60)
+            peakSummary = "常在\(peak.label) · 均于 \(clock)"
+        } else {
+            peakSummary = nil
+        }
+
+        let daysSinceStart: Int?
+        if let start = habit.startDate?.startOfDay {
+            let diff = calendar.dateComponents([.day], from: start, to: now.startOfDay).day ?? 0
+            daysSinceStart = max(1, diff + 1)
+        } else {
+            daysSinceStart = nil
+        }
+
+        return HealthHabitInsights(
+            vitalityStageTitle: stageTitle,
+            remainingThisWeek: remainingThisWeek,
+            recentCheckpoints: recentCheckpoints,
+            recentFootprints: recentFootprints,
+            periodBuckets: buckets,
+            peakPeriodSummary: peakSummary,
+            daysSinceStart: daysSinceStart
+        )
+    }
+}
+
+private struct HabitIllustrationDetailContent: View {
+    let task: TaskItem
+    let habit: HabitModel
+
+    private var stats: HabitStatistics { HabitStatisticsCalculator.statistics(for: habit) }
+    private var tint: Color { Color.weekyiiEmphasis(hex: habit.colorHex) }
+    private var isDoneToday: Bool { task.zone == .complete }
+    private var weekDays: [HabitWeekStripDay] { HabitWeekStripDay.currentWeek(for: habit) }
+
+    private var weekRatio: Double {
+        let scheduled = weekDays.filter { $0.state != .rest }
+        guard !scheduled.isEmpty else { return isDoneToday ? 1 : 0 }
+        let done = scheduled.filter { $0.state == .completed }.count
+        return Double(done) / Double(scheduled.count)
+    }
+
+    var body: some View {
+        let currentStats = stats
+        let currentWeekDays = weekDays
+
+        VStack(alignment: .leading, spacing: WeekSpacing.md) {
+            // Level 1 (Visual Hero): Full-width flat-vector still-life artwork + title
+            erasedHeroIllustrationCard()
+
+            // Level 2 (Secondary): Clean single rhythm card
+            erasedCompactRhythmCard(weekDays: currentWeekDays)
+
+            // Level 3 (Whisper): Quiet single-line continuity summary
+            if habit.scheduleKind != .once {
+                erasedQuietStatsLine(stats: currentStats)
+            }
+        }
+    }
+
+    @inline(never)
+    private func erasedHeroIllustrationCard() -> AnyView {
+        AnyView(
+            WeekCard(accentColor: tint) {
+                VStack(spacing: WeekSpacing.md) {
+                    HabitCategorySceneArtwork(
+                        iconName: habit.iconName,
+                        fallbackCategory: habit.category,
+                        fill: weekRatio,
+                        isDoneToday: isDoneToday
+                    )
+                    .frame(maxWidth: .infinity)
+                    .aspectRatio(16.0 / 10.0, contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: WeekRadius.scaled(14), style: .continuous))
+
+                    VStack(spacing: 6) {
+                        Text(habit.name)
+                            .font(.system(size: 25, weight: .semibold, design: .serif))
+                            .foregroundStyle(Color.textPrimary)
+                            .multilineTextAlignment(.center)
+                            .lineLimit(2)
+
+                        HStack(spacing: 8) {
+                            Text("\(habit.category.displayName) · \(habit.scheduleSummary)")
+                                .font(.caption)
+                                .foregroundStyle(Color.textSecondary)
+
+                            Text(isDoneToday ? "今日已打卡" : "今日待打卡")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(isDoneToday ? Color.accentGreen : tint)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(
+                                    (isDoneToday ? Color.accentGreen : tint).opacity(0.13),
+                                    in: Capsule()
+                                )
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.bottom, 2)
+                }
+            }
+        )
+    }
+
+    @inline(never)
+    private func erasedCompactRhythmCard(weekDays: [HabitWeekStripDay]) -> AnyView {
+        let scheduled = weekDays.filter { $0.state != .rest }
+        let doneCount = scheduled.filter { $0.state == .completed }.count
+
+        return AnyView(
+            WeekCard {
+                VStack(alignment: .leading, spacing: WeekSpacing.sm) {
+                    if habit.scheduleKind == .weekly {
+                        HStack {
+                            Text(String(localized: "habit.detail.rhythm.week", defaultValue: "本周节奏"))
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(Color.textTertiary)
+                            Spacer()
+                            Text("\(doneCount) / \(scheduled.count)")
+                                .font(.caption.weight(.medium))
+                                .monospacedDigit()
+                                .foregroundStyle(Color.textTertiary)
+                        }
+                        HabitDetailWeekStrip(days: weekDays, tint: tint)
+                    } else if habit.scheduleKind == .monthly {
+                        HStack {
+                            Text(Date().formatted(.dateTime.month(.wide)))
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(Color.textTertiary)
+                            Spacer()
+                        }
+                        HabitDetailMonthGrid(habit: habit, tint: tint)
+                    } else {
+                        HStack {
+                            Text("约定之日")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(Color.textTertiary)
+                            Spacer()
+                            Text(isDoneToday ? "已圆满" : "今日完成")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(tint)
+                        }
+                    }
+                }
+            }
+        )
+    }
+
+    @inline(never)
+    private func erasedQuietStatsLine(stats: HabitStatistics) -> AnyView {
+        let rateText = stats.completionRatePercent.map { "\($0)%" } ?? "—"
+        return AnyView(
+            HStack(spacing: WeekSpacing.md) {
+                Spacer(minLength: 0)
+                Text("连续 \(stats.currentStreak) 天")
+                Text("·").foregroundStyle(Color.textTertiary.opacity(0.6))
+                Text("累计 \(stats.completedCount) 次")
+                Text("·").foregroundStyle(Color.textTertiary.opacity(0.6))
+                Text("完成率 \(rateText)")
+                Spacer(minLength: 0)
+            }
+            .font(.caption)
+            .monospacedDigit()
+            .foregroundStyle(Color.textTertiary)
+            .padding(.top, 2)
+        )
+    }
+}
+
+/// Maps every selectable habit icon (16 total in `HabitEditorSheet.iconOptions`)
+/// to its own dedicated Catnap flat-vector still-life scene.
+enum HabitArtworkTheme: String, CaseIterable, Equatable {
+    case repeatCycle
+    case walk
+    case run
+    case mindAndBody
+    case dumbbell
+    case book
+    case pencil
+    case brain
+    case leaf
+    case drop
+    case moonStars
+    case sunMax
+    case heart
+    case forkKnife
+    case music
+    case cupSaucer
+
+    static func resolve(iconName: String, fallbackCategory: HabitCategory) -> HabitArtworkTheme {
+        switch iconName {
+        case "repeat.circle.fill": return .repeatCycle
+        case "figure.walk": return .walk
+        case "figure.run": return .run
+        case "figure.mind.and.body": return .mindAndBody
+        case "dumbbell.fill": return .dumbbell
+        case "book.fill": return .book
+        case "pencil.and.outline": return .pencil
+        case "brain.head.profile": return .brain
+        case "leaf.fill": return .leaf
+        case "drop.fill": return .drop
+        case "moon.stars.fill": return .moonStars
+        case "sun.max.fill": return .sunMax
+        case "heart.fill": return .heart
+        case "fork.knife": return .forkKnife
+        case "music.note": return .music
+        case "cup.and.saucer.fill": return .cupSaucer
+        default:
+            switch fallbackCategory {
+            case .health: return .forkKnife
+            case .fitness: return .dumbbell
+            case .learning: return .book
+            case .mindfulness: return .mindAndBody
+            case .creativity: return .pencil
+            case .social: return .cupSaucer
+            case .productivity: return .repeatCycle
+            }
+        }
+    }
+}
+
+/// Catnap flat-vector storybook still-life artwork for all 16 habit icons.
+/// All scenes share a normalized 640×400 canvas space, warm pastel fills, and
+/// zero people — pure object-storytelling tailored to each habit icon.
+private struct HabitCategorySceneArtwork: View {
+    let iconName: String
+    let fallbackCategory: HabitCategory
+    let fill: Double
+    let isDoneToday: Bool
+
+    var body: some View {
+        let theme = HabitArtworkTheme.resolve(iconName: iconName, fallbackCategory: fallbackCategory)
+        Canvas { rawContext, size in
+            var context = rawContext
+            let sx = size.width / 640.0
+            let sy = size.height / 400.0
+            context.scaleBy(x: sx, y: sy)
+
+            switch theme {
+            case .repeatCycle:
+                drawProductivityScene(in: &context)
+            case .walk:
+                drawWalkScene(in: &context)
+            case .run:
+                drawRunScene(in: &context)
+            case .mindAndBody:
+                drawMindfulnessScene(in: &context)
+            case .dumbbell:
+                drawFitnessScene(in: &context)
+            case .book:
+                drawLearningScene(in: &context)
+            case .pencil:
+                drawCreativityScene(in: &context)
+            case .brain:
+                drawBrainScene(in: &context)
+            case .leaf:
+                drawLeafScene(in: &context)
+            case .drop:
+                drawDropScene(in: &context)
+            case .moonStars:
+                drawMoonStarsScene(in: &context)
+            case .sunMax:
+                drawSunMaxScene(in: &context)
+            case .heart:
+                drawHeartScene(in: &context)
+            case .forkKnife:
+                drawHealthScene(in: &context)
+            case .music:
+                drawMusicScene(in: &context)
+            case .cupSaucer:
+                drawSocialScene(in: &context)
+            }
+        }
+    }
+
+    // MARK: - Shared Helpers
+
+    private func fillWarmBackdrop(
+        in context: inout GraphicsContext,
+        top: String,
+        mid: String,
+        bottom: String,
+        glowCenter: CGPoint = CGPoint(x: 490, y: 88),
+        glowHex: String = "#FFE1A6"
+    ) {
+        context.fill(
+            Path(CGRect(x: 0, y: 0, width: 640, height: 400)),
+            with: .linearGradient(
+                Gradient(colors: [Color(hex: top), Color(hex: mid), Color(hex: bottom)]),
+                startPoint: CGPoint(x: 320, y: 0),
+                endPoint: CGPoint(x: 320, y: 400)
+            )
+        )
+        let glowRect = CGRect(x: glowCenter.x - 240, y: glowCenter.y - 240, width: 480, height: 480)
+        context.fill(
+            Path(ellipseIn: glowRect),
+            with: .radialGradient(
+                Gradient(colors: [Color(hex: glowHex).opacity(0.85), Color(hex: glowHex).opacity(0)]),
+                center: glowCenter,
+                startRadius: 8,
+                endRadius: 240
+            )
+        )
+    }
+
+    private func drawDesk(in context: inout GraphicsContext, y: CGFloat = 276, topHex: String = "#E3B382", frontHex: String = "#D29C68") {
+        let topRect = Path(roundedRect: CGRect(x: 20, y: y, width: 600, height: 28), cornerRadius: 14)
+        context.fill(topRect, with: .color(Color(hex: topHex)))
+        let frontRect = Path(CGRect(x: 38, y: y + 28, width: 564, height: 400 - (y + 28)))
+        context.fill(frontRect, with: .color(Color(hex: frontHex)))
+        let shadow = Path(CGRect(x: 38, y: y + 28, width: 564, height: 9))
+        context.fill(shadow, with: .color(Color(hex: "#A87040").opacity(0.28)))
+    }
+
+    private func drawArchedWindow(
+        in context: inout GraphicsContext,
+        x: CGFloat,
+        y: CGFloat,
+        w: CGFloat,
+        h: CGFloat,
+        skyHex: String,
+        sunHex: String,
+        isNight: Bool = false
+    ) {
+        let archR = w * 0.5
+        var frame = Path()
+        frame.move(to: CGPoint(x: x, y: y + h))
+        frame.addLine(to: CGPoint(x: x, y: y + archR))
+        frame.addArc(center: CGPoint(x: x + archR, y: y + archR), radius: archR, startAngle: .degrees(180), endAngle: .degrees(0), clockwise: false)
+        frame.addLine(to: CGPoint(x: x + w, y: y + h))
+        frame.closeSubpath()
+        context.fill(frame, with: .color(Color(hex: "#FFF9EE")))
+        context.stroke(frame, with: .color(Color(hex: "#E4CAA6")), lineWidth: 4.5)
+
+        let inset: CGFloat = 12
+        let iw = w - inset * 2
+        let ir = iw * 0.5
+        var glass = Path()
+        glass.move(to: CGPoint(x: x + inset, y: y + h - 8))
+        glass.addLine(to: CGPoint(x: x + inset, y: y + inset + ir))
+        glass.addArc(center: CGPoint(x: x + archR, y: y + inset + ir), radius: ir, startAngle: .degrees(180), endAngle: .degrees(0), clockwise: false)
+        glass.addLine(to: CGPoint(x: x + w - inset, y: y + h - 8))
+        glass.closeSubpath()
+        context.fill(glass, with: .color(Color(hex: skyHex)))
+
+        if isNight {
+            // Crescent moon + stars
+            let moonCenter = CGPoint(x: x + w * 0.66, y: y + h * 0.30)
+            context.fill(Path(ellipseIn: CGRect(x: moonCenter.x - 18, y: moonCenter.y - 18, width: 36, height: 36)), with: .color(Color(hex: sunHex)))
+            context.fill(Path(ellipseIn: CGRect(x: moonCenter.x - 10, y: moonCenter.y - 22, width: 32, height: 32)), with: .color(Color(hex: skyHex)))
+            for (sx, sy, sr) in [(0.32, 0.28, 3.5), (0.45, 0.44, 2.5), (0.72, 0.52, 2.8)] {
+                let px = x + w * sx
+                let py = y + h * sy
+                context.fill(Path(ellipseIn: CGRect(x: px - sr, y: py - sr, width: sr * 2, height: sr * 2)), with: .color(Color(hex: "#FFF4CC")))
+            }
+        } else {
+            let sunCenter = CGPoint(x: x + w * 0.68, y: y + h * 0.28)
+            context.fill(Path(ellipseIn: CGRect(x: sunCenter.x - 20, y: sunCenter.y - 20, width: 40, height: 40)), with: .color(Color(hex: sunHex).opacity(0.9)))
+            // Soft cloud
+            var cloud = Path()
+            let cy = y + h * 0.46
+            cloud.addEllipse(in: CGRect(x: x + 22, y: cy - 12, width: 42, height: 24))
+            cloud.addEllipse(in: CGRect(x: x + 42, y: cy - 20, width: 38, height: 30))
+            cloud.addEllipse(in: CGRect(x: x + 64, y: cy - 10, width: 32, height: 22))
+            context.fill(cloud, with: .color(Color(hex: "#FFFDF8").opacity(0.9)))
+        }
+
+        // Mullions
+        var mullions = Path()
+        mullions.move(to: CGPoint(x: x + archR, y: y + inset))
+        mullions.addLine(to: CGPoint(x: x + archR, y: y + h - 8))
+        mullions.move(to: CGPoint(x: x + inset, y: y + h * 0.56))
+        mullions.addLine(to: CGPoint(x: x + w - inset, y: y + h * 0.56))
+        context.stroke(mullions, with: .color(Color(hex: "#E4CAA6")), lineWidth: 4)
+    }
+
+    private func drawSparkle(in context: inout GraphicsContext, center: CGPoint, radius: CGFloat, color: Color) {
+        var s = Path()
+        s.move(to: CGPoint(x: center.x, y: center.y - radius))
+        s.addQuadCurve(to: CGPoint(x: center.x + radius, y: center.y), control: CGPoint(x: center.x + radius * 0.2, y: center.y - radius * 0.2))
+        s.addQuadCurve(to: CGPoint(x: center.x, y: center.y + radius), control: CGPoint(x: center.x + radius * 0.2, y: center.y + radius * 0.2))
+        s.addQuadCurve(to: CGPoint(x: center.x - radius, y: center.y), control: CGPoint(x: center.x - radius * 0.2, y: center.y + radius * 0.2))
+        s.addQuadCurve(to: CGPoint(x: center.x, y: center.y - radius), control: CGPoint(x: center.x - radius * 0.2, y: center.y - radius * 0.2))
+        s.closeSubpath()
+        context.fill(s, with: .color(color))
+    }
+
+    private func drawLeaf(in context: inout GraphicsContext, origin: CGPoint, tip: CGPoint, width: CGFloat, color: Color) {
+        let dx = tip.x - origin.x
+        let dy = tip.y - origin.y
+        let len = max(1, hypot(dx, dy))
+        let nx = -dy / len * width
+        let ny = dx / len * width
+        let mid = CGPoint(x: (origin.x + tip.x) * 0.5, y: (origin.y + tip.y) * 0.5)
+        var p = Path()
+        p.move(to: origin)
+        p.addQuadCurve(to: tip, control: CGPoint(x: mid.x + nx, y: mid.y + ny))
+        p.addQuadCurve(to: origin, control: CGPoint(x: mid.x - nx, y: mid.y - ny))
+        p.closeSubpath()
+        context.fill(p, with: .color(color))
+    }
+
+    // MARK: - 1. Health (健康): Sunlit Morning Wellness Table
+
+    private func drawHealthScene(in context: inout GraphicsContext) {
+        fillWarmBackdrop(in: &context, top: "#F7EFE0", mid: "#FCF6EA", bottom: "#EFE2CB", glowCenter: CGPoint(x: 495, y: 90), glowHex: "#FFE3A8")
+        drawArchedWindow(in: &context, x: 430, y: 26, w: 176, h: 248, skyHex: "#E2F2EA", sunHex: "#FFD37A")
+
+        // Diagonal morning sunbeam
+        var beam = Path()
+        beam.move(to: CGPoint(x: 442, y: 120))
+        beam.addLine(to: CGPoint(x: 592, y: 120))
+        beam.addLine(to: CGPoint(x: 370, y: 360))
+        beam.addLine(to: CGPoint(x: 150, y: 360))
+        beam.closeSubpath()
+        context.fill(beam, with: .linearGradient(Gradient(colors: [Color(hex: "#FFF8DD").opacity(0.55), .clear]), startPoint: CGPoint(x: 520, y: 110), endPoint: CGPoint(x: 240, y: 340)))
+
+        // Small potted herb on left wall shelf
+        context.fill(Path(roundedRect: CGRect(x: 48, y: 146, width: 124, height: 12), cornerRadius: 6), with: .color(Color(hex: "#E2BA8E")))
+        drawLeaf(in: &context, origin: CGPoint(x: 108, y: 106), tip: CGPoint(x: 80, y: 66), width: 14, color: Color(hex: "#67A97C"))
+        drawLeaf(in: &context, origin: CGPoint(x: 110, y: 104), tip: CGPoint(x: 112, y: 54), width: 14, color: Color(hex: "#4F9468"))
+        drawLeaf(in: &context, origin: CGPoint(x: 112, y: 106), tip: CGPoint(x: 142, y: 70), width: 13, color: Color(hex: "#7BC08F"))
+        var pot = Path()
+        pot.move(to: CGPoint(x: 88, y: 106))
+        pot.addLine(to: CGPoint(x: 132, y: 106))
+        pot.addLine(to: CGPoint(x: 124, y: 146))
+        pot.addLine(to: CGPoint(x: 96, y: 146))
+        pot.closeSubpath()
+        context.fill(pot, with: .color(Color(hex: "#D97A50")))
+
+        drawDesk(in: &context, y: 276)
+
+        // Left: Crisp Fresh Apple + Orange Slice
+        context.fill(Path(ellipseIn: CGRect(x: 82, y: 280, width: 82, height: 12)), with: .color(Color(hex: "#9E6A3C").opacity(0.20)))
+        var apple = Path()
+        apple.addEllipse(in: CGRect(x: 86, y: 222, width: 46, height: 58))
+        apple.addEllipse(in: CGRect(x: 114, y: 222, width: 46, height: 58))
+        context.fill(apple, with: .color(Color(hex: "#E26B4F")))
+        context.fill(Path(ellipseIn: CGRect(x: 96, y: 234, width: 10, height: 20)), with: .color(Color.white.opacity(0.35)))
+        var stem = Path()
+        stem.move(to: CGPoint(x: 123, y: 226))
+        stem.addQuadCurve(to: CGPoint(x: 129, y: 204), control: CGPoint(x: 123, y: 212))
+        context.stroke(stem, with: .color(Color(hex: "#6E4B3A")), style: StrokeStyle(lineWidth: 4, lineCap: .round))
+        drawLeaf(in: &context, origin: CGPoint(x: 126, y: 214), tip: CGPoint(x: 154, y: 202), width: 9, color: Color(hex: "#5AA370"))
+
+        // Centerpiece: Terracotta Wellness Salad Bowl
+        context.fill(Path(ellipseIn: CGRect(x: 216, y: 282, width: 196, height: 16)), with: .color(Color(hex: "#9E6A3C").opacity(0.22)))
+        // Greens & Avocado & Berries peeking out of the bowl
+        drawLeaf(in: &context, origin: CGPoint(x: 278, y: 218), tip: CGPoint(x: 232, y: 170), width: 24, color: Color(hex: "#67A97C"))
+        drawLeaf(in: &context, origin: CGPoint(x: 314, y: 214), tip: CGPoint(x: 312, y: 158), width: 26, color: Color(hex: "#4C9466"))
+        drawLeaf(in: &context, origin: CGPoint(x: 350, y: 218), tip: CGPoint(x: 394, y: 174), width: 22, color: Color(hex: "#7EC291"))
+        // Avocado half
+        context.fill(Path(ellipseIn: CGRect(x: 256, y: 184, width: 48, height: 54)), with: .color(Color(hex: "#9AD082")))
+        context.fill(Path(ellipseIn: CGRect(x: 270, y: 202, width: 20, height: 22)), with: .color(Color(hex: "#9E633D")))
+        // Warm berries
+        for (bx, by) in [(328.0, 196.0), (348.0, 204.0), (314.0, 210.0)] {
+            context.fill(Path(ellipseIn: CGRect(x: bx - 10, y: by - 10, width: 20, height: 20)), with: .color(Color(hex: "#D95D4F")))
+        }
+        // Wooden spoon sticking out right
+        var spoon = Path()
+        spoon.move(to: CGPoint(x: 368, y: 216))
+        spoon.addLine(to: CGPoint(x: 410, y: 176))
+        context.stroke(spoon, with: .color(Color(hex: "#CFA06E")), style: StrokeStyle(lineWidth: 9, lineCap: .round))
+        // Ceramic bowl body
+        var bowl = Path()
+        bowl.move(to: CGPoint(x: 214, y: 216))
+        bowl.addLine(to: CGPoint(x: 414, y: 216))
+        bowl.addCurve(to: CGPoint(x: 314, y: 288), control1: CGPoint(x: 414, y: 266), control2: CGPoint(x: 372, y: 288))
+        bowl.addCurve(to: CGPoint(x: 214, y: 216), control1: CGPoint(x: 256, y: 288), control2: CGPoint(x: 214, y: 266))
+        bowl.closeSubpath()
+        context.fill(bowl, with: .color(Color(hex: "#FFF9F0")))
+        context.fill(Path(roundedRect: CGRect(x: 210, y: 210, width: 208, height: 14), cornerRadius: 7), with: .color(Color(hex: "#E69A72")))
+
+        // Right: Clear Hydration Water Glass with Lemon Slice & Straw
+        context.fill(Path(ellipseIn: CGRect(x: 468, y: 282, width: 74, height: 11)), with: .color(Color(hex: "#9E6A3C").opacity(0.20)))
+        // Straw
+        var straw = Path()
+        straw.move(to: CGPoint(x: 506, y: 262))
+        straw.addLine(to: CGPoint(x: 526, y: 158))
+        straw.addLine(to: CGPoint(x: 548, y: 150))
+        context.stroke(straw, with: .color(Color(hex: "#E8A849")), style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
+        // Lemon slice on rim
+        context.fill(Path(ellipseIn: CGRect(x: 516, y: 176, width: 34, height: 34)), with: .color(Color(hex: "#F5C64E")))
+        context.fill(Path(ellipseIn: CGRect(x: 521, y: 181, width: 24, height: 24)), with: .color(Color(hex: "#FFF3B0")))
+        var glass = Path()
+        glass.move(to: CGPoint(x: 470, y: 192))
+        glass.addLine(to: CGPoint(x: 538, y: 192))
+        glass.addLine(to: CGPoint(x: 526, y: 284))
+        glass.addLine(to: CGPoint(x: 482, y: 284))
+        glass.closeSubpath()
+        context.fill(glass, with: .color(Color(hex: "#FFFDF9").opacity(0.75)))
+        context.drawLayer { layer in
+            layer.clip(to: glass)
+            var water = Path()
+            water.move(to: CGPoint(x: 464, y: 222))
+            water.addQuadCurve(to: CGPoint(x: 544, y: 222), control: CGPoint(x: 504, y: 212))
+            water.addLine(to: CGPoint(x: 544, y: 290))
+            water.addLine(to: CGPoint(x: 464, y: 290))
+            water.closeSubpath()
+            layer.fill(water, with: .color(Color(hex: "#7AC7C4").opacity(0.62)))
+        }
+        context.stroke(glass, with: .color(Color(hex: "#C8DCD9")), lineWidth: 3)
+
+        // Floating Vitality Heart Badge + Sparkles
+        context.fill(Path(ellipseIn: CGRect(x: 286, y: 68, width: 56, height: 56)), with: .color(Color(hex: "#4FA67A")))
+        var heart = Path()
+        heart.move(to: CGPoint(x: 314, y: 110))
+        heart.addCurve(to: CGPoint(x: 297, y: 91), control1: CGPoint(x: 300, y: 102), control2: CGPoint(x: 297, y: 97))
+        heart.addCurve(to: CGPoint(x: 314, y: 88), control1: CGPoint(x: 297, y: 82), control2: CGPoint(x: 310, y: 81))
+        heart.addCurve(to: CGPoint(x: 331, y: 91), control1: CGPoint(x: 318, y: 81), control2: CGPoint(x: 331, y: 82))
+        heart.addCurve(to: CGPoint(x: 314, y: 110), control1: CGPoint(x: 331, y: 97), control2: CGPoint(x: 328, y: 102))
+        heart.closeSubpath()
+        context.fill(heart, with: .color(.white))
+        drawSparkle(in: &context, center: CGPoint(x: 372, y: 82), radius: 11, color: Color(hex: "#E8A849"))
+        drawSparkle(in: &context, center: CGPoint(x: 248, y: 106), radius: 8, color: Color(hex: "#E26B4F").opacity(0.75))
+    }
+
+    // MARK: - 2. Fitness (运动): Morning Training Gear & Track
+
+    private func drawFitnessScene(in context: inout GraphicsContext) {
+        fillWarmBackdrop(in: &context, top: "#FCE6D2", mid: "#FDF2E4", bottom: "#F4DEC7", glowCenter: CGPoint(x: 160, y: 90), glowHex: "#FFD394")
+
+        // Morning sun + distant pine silhouettes + curved running track ribbon
+        context.fill(Path(ellipseIn: CGRect(x: 114, y: 46, width: 78, height: 78)), with: .color(Color(hex: "#FFC773").opacity(0.75)))
+        var hill = Path()
+        hill.move(to: CGPoint(x: 0, y: 246))
+        hill.addQuadCurve(to: CGPoint(x: 640, y: 226), control: CGPoint(x: 340, y: 158))
+        hill.addLine(to: CGPoint(x: 640, y: 310))
+        hill.addLine(to: CGPoint(x: 0, y: 310))
+        hill.closeSubpath()
+        context.fill(hill, with: .color(Color(hex: "#DDE8DC")))
+
+        // Minimalist flat pine trees on right horizon
+        for (tx, ty, th) in [(482.0, 224.0, 68.0), (534.0, 218.0, 82.0), (576.0, 228.0, 58.0)] {
+            var tree = Path()
+            tree.move(to: CGPoint(x: tx, y: ty - th))
+            tree.addLine(to: CGPoint(x: tx + th * 0.36, y: ty))
+            tree.addLine(to: CGPoint(x: tx - th * 0.36, y: ty))
+            tree.closeSubpath()
+            context.fill(tree, with: .color(Color(hex: "#679B7E").opacity(0.65)))
+        }
+
+        // Warm gym/studio floor
+        drawDesk(in: &context, y: 282, topHex: "#E5B98C", frontHex: "#D4A06E")
+
+        // Left: Rolled Sage Yoga Mat
+        context.fill(Path(ellipseIn: CGRect(x: 54, y: 284, width: 168, height: 14)), with: .color(Color(hex: "#9E6A3C").opacity(0.22)))
+        context.fill(Path(roundedRect: CGRect(x: 58, y: 222, width: 154, height: 64), cornerRadius: 32), with: .color(Color(hex: "#589E7E")))
+        context.fill(Path(ellipseIn: CGRect(x: 166, y: 222, width: 46, height: 64)), with: .color(Color(hex: "#76BA9A")))
+        context.stroke(Path(ellipseIn: CGRect(x: 176, y: 234, width: 26, height: 40)), with: .color(Color(hex: "#3E7A5F")), lineWidth: 3)
+        // Carry strap
+        context.fill(Path(roundedRect: CGRect(x: 112, y: 220, width: 16, height: 68), cornerRadius: 4), with: .color(Color(hex: "#E69A72")))
+
+        // Centerpiece: Chunky Terracotta & Slate Dumbbell
+        context.fill(Path(ellipseIn: CGRect(x: 228, y: 288, width: 190, height: 15)), with: .color(Color(hex: "#9E6A3C").opacity(0.24)))
+        // Bar
+        context.fill(Path(roundedRect: CGRect(x: 256, y: 232, width: 134, height: 20), cornerRadius: 10), with: .color(Color(hex: "#526370")))
+        // Left plates
+        context.fill(Path(roundedRect: CGRect(x: 230, y: 206, width: 22, height: 72), cornerRadius: 9), with: .color(Color(hex: "#D46B39")))
+        context.fill(Path(roundedRect: CGRect(x: 254, y: 196, width: 26, height: 92), cornerRadius: 10), with: .color(Color(hex: "#E4814E")))
+        // Right plates
+        context.fill(Path(roundedRect: CGRect(x: 366, y: 196, width: 26, height: 92), cornerRadius: 10), with: .color(Color(hex: "#E4814E")))
+        context.fill(Path(roundedRect: CGRect(x: 394, y: 206, width: 22, height: 72), cornerRadius: 9), with: .color(Color(hex: "#D46B39")))
+
+        // Right: Sport Water Bottle + Stopwatch
+        context.fill(Path(ellipseIn: CGRect(x: 454, y: 286, width: 130, height: 14)), with: .color(Color(hex: "#9E6A3C").opacity(0.22)))
+        // Water bottle
+        context.fill(Path(roundedRect: CGRect(x: 462, y: 176, width: 54, height: 112), cornerRadius: 18), with: .color(Color(hex: "#3D8287")))
+        context.fill(Path(roundedRect: CGRect(x: 470, y: 162, width: 38, height: 18), cornerRadius: 6), with: .color(Color(hex: "#2B5E63")))
+        context.fill(Path(roundedRect: CGRect(x: 482, y: 150, width: 14, height: 14), cornerRadius: 4), with: .color(Color(hex: "#E8A849")))
+        context.fill(Path(roundedRect: CGRect(x: 462, y: 214, width: 54, height: 22), cornerRadius: 0), with: .color(Color(hex: "#FFF9EE").opacity(0.85)))
+        // Stopwatch
+        context.fill(Path(roundedRect: CGRect(x: 548, y: 214, width: 16, height: 12), cornerRadius: 4), with: .color(Color(hex: "#E8A849")))
+        context.fill(Path(ellipseIn: CGRect(x: 528, y: 224, width: 56, height: 56)), with: .color(Color(hex: "#E8A849")))
+        context.fill(Path(ellipseIn: CGRect(x: 536, y: 232, width: 40, height: 40)), with: .color(Color(hex: "#FFFDF8")))
+        var hand = Path()
+        hand.move(to: CGPoint(x: 556, y: 252))
+        hand.addLine(to: CGPoint(x: 556, y: 238))
+        hand.move(to: CGPoint(x: 556, y: 252))
+        hand.addLine(to: CGPoint(x: 566, y: 256))
+        context.stroke(hand, with: .color(Color(hex: "#D46B39")), style: StrokeStyle(lineWidth: 3.2, lineCap: .round))
+
+        // Floating Energy Bolt Badge & Dynamic Wind Lines
+        context.fill(Path(ellipseIn: CGRect(x: 294, y: 80, width: 58, height: 58)), with: .color(Color(hex: "#D46B39")))
+        var bolt = Path()
+        bolt.move(to: CGPoint(x: 328, y: 92))
+        bolt.addLine(to: CGPoint(x: 312, y: 111))
+        bolt.addLine(to: CGPoint(x: 322, y: 111))
+        bolt.addLine(to: CGPoint(x: 317, y: 128))
+        bolt.addLine(to: CGPoint(x: 334, y: 107))
+        bolt.addLine(to: CGPoint(x: 324, y: 107))
+        bolt.closeSubpath()
+        context.fill(bolt, with: .color(.white))
+        drawSparkle(in: &context, center: CGPoint(x: 382, y: 98), radius: 11, color: Color(hex: "#E8A849"))
+        drawSparkle(in: &context, center: CGPoint(x: 254, y: 118), radius: 8, color: Color(hex: "#589E7E"))
+    }
+
+    // MARK: - 3. Learning (学习): Warm Lamplit Study Desk
+
+    private func drawLearningScene(in context: inout GraphicsContext) {
+        fillWarmBackdrop(in: &context, top: "#ECE6F2", mid: "#F7EFE6", bottom: "#EDDDC9", glowCenter: CGPoint(x: 220, y: 150), glowHex: "#FFE09E")
+        drawArchedWindow(in: &context, x: 438, y: 26, w: 168, h: 246, skyHex: "#314166", sunHex: "#FFE194", isNight: true)
+
+        drawDesk(in: &context, y: 276, topHex: "#D9A878", frontHex: "#C28E5C")
+
+        // Left: Brass Desk Lamp casting a warm golden cone of light
+        var lampCone = Path()
+        lampCone.move(to: CGPoint(x: 170, y: 136))
+        lampCone.addLine(to: CGPoint(x: 238, y: 158))
+        lampCone.addLine(to: CGPoint(x: 380, y: 280))
+        lampCone.addLine(to: CGPoint(x: 110, y: 280))
+        lampCone.closeSubpath()
+        context.fill(lampCone, with: .linearGradient(Gradient(colors: [Color(hex: "#FFE7A3").opacity(0.55), .clear]), startPoint: CGPoint(x: 204, y: 146), endPoint: CGPoint(x: 245, y: 280)))
+
+        // Lamp base & articulated brass arm
+        context.fill(Path(roundedRect: CGRect(x: 68, y: 262, width: 72, height: 16), cornerRadius: 8), with: .color(Color(hex: "#D99B3D")))
+        var arm = Path()
+        arm.move(to: CGPoint(x: 102, y: 262))
+        arm.addLine(to: CGPoint(x: 88, y: 172))
+        arm.addLine(to: CGPoint(x: 176, y: 122))
+        context.stroke(arm, with: .color(Color(hex: "#D99B3D")), style: StrokeStyle(lineWidth: 7, lineCap: .round, lineJoin: .round))
+        // Lamp shade
+        var shade = Path()
+        shade.move(to: CGPoint(x: 166, y: 112))
+        shade.addLine(to: CGPoint(x: 212, y: 102))
+        shade.addLine(to: CGPoint(x: 242, y: 156))
+        shade.addLine(to: CGPoint(x: 168, y: 138))
+        shade.closeSubpath()
+        context.fill(shade, with: .color(Color(hex: "#35667A")))
+
+        // Centerpiece: Large Open Hardcover Book + Stack of Books
+        context.fill(Path(ellipseIn: CGRect(x: 196, y: 282, width: 256, height: 15)), with: .color(Color(hex: "#8F5D32").opacity(0.24)))
+        context.fill(Path(roundedRect: CGRect(x: 202, y: 202, width: 242, height: 80), cornerRadius: 12), with: .color(Color(hex: "#3B5978")))
+        // Bookmark ribbon
+        var ribbon = Path()
+        ribbon.move(to: CGPoint(x: 315, y: 280))
+        ribbon.addLine(to: CGPoint(x: 315, y: 310))
+        ribbon.addLine(to: CGPoint(x: 323, y: 302))
+        ribbon.addLine(to: CGPoint(x: 331, y: 310))
+        ribbon.addLine(to: CGPoint(x: 331, y: 280))
+        ribbon.closeSubpath()
+        context.fill(ribbon, with: .color(Color(hex: "#D46B39")))
+        // Open pages
+        var leftPage = Path()
+        leftPage.move(to: CGPoint(x: 214, y: 208))
+        leftPage.addQuadCurve(to: CGPoint(x: 323, y: 208), control: CGPoint(x: 268, y: 194))
+        leftPage.addLine(to: CGPoint(x: 323, y: 274))
+        leftPage.addQuadCurve(to: CGPoint(x: 214, y: 274), control: CGPoint(x: 268, y: 262))
+        leftPage.closeSubpath()
+        context.fill(leftPage, with: .color(Color(hex: "#FFFDF9")))
+        var rightPage = Path()
+        rightPage.move(to: CGPoint(x: 323, y: 208))
+        rightPage.addQuadCurve(to: CGPoint(x: 432, y: 208), control: CGPoint(x: 378, y: 194))
+        rightPage.addLine(to: CGPoint(x: 432, y: 274))
+        rightPage.addQuadCurve(to: CGPoint(x: 323, y: 274), control: CGPoint(x: 378, y: 262))
+        rightPage.closeSubpath()
+        context.fill(rightPage, with: .color(Color(hex: "#FFF7E8")))
+        // Text lines inside open book
+        for ly in [224.0, 238.0, 252.0] {
+            var lines = Path()
+            lines.move(to: CGPoint(x: 230, y: ly))
+            lines.addLine(to: CGPoint(x: 304, y: ly))
+            lines.move(to: CGPoint(x: 342, y: ly))
+            lines.addLine(to: CGPoint(x: 414, y: ly))
+            context.stroke(lines, with: .color(Color(hex: "#CCB9A2")), style: StrokeStyle(lineWidth: 4, lineCap: .round))
+        }
+
+        // Right: Stacked Books + Pencil Cup
+        context.fill(Path(roundedRect: CGRect(x: 468, y: 254, width: 118, height: 24), cornerRadius: 6), with: .color(Color(hex: "#D46B39")))
+        context.fill(Path(roundedRect: CGRect(x: 476, y: 232, width: 104, height: 22), cornerRadius: 6), with: .color(Color(hex: "#5D9482")))
+        // Pencil cup on top of books
+        var pencil1 = Path()
+        pencil1.move(to: CGPoint(x: 518, y: 196))
+        pencil1.addLine(to: CGPoint(x: 508, y: 158))
+        context.stroke(pencil1, with: .color(Color(hex: "#E8A849")), style: StrokeStyle(lineWidth: 6, lineCap: .round))
+        var pencil2 = Path()
+        pencil2.move(to: CGPoint(x: 534, y: 196))
+        pencil2.addLine(to: CGPoint(x: 544, y: 162))
+        context.stroke(pencil2, with: .color(Color(hex: "#3B5978")), style: StrokeStyle(lineWidth: 6, lineCap: .round))
+        context.fill(Path(roundedRect: CGRect(x: 504, y: 186, width: 44, height: 46), cornerRadius: 10), with: .color(Color(hex: "#FFF9EE")))
+
+        drawSparkle(in: &context, center: CGPoint(x: 324, y: 118), radius: 13, color: Color(hex: "#E8A849"))
+        drawSparkle(in: &context, center: CGPoint(x: 374, y: 144), radius: 8, color: Color(hex: "#3B5978").opacity(0.55))
+    }
+
+    // MARK: - 4. Mindfulness (正念): Zen Stones, Incense & Lotus
+
+    private func drawMindfulnessScene(in context: inout GraphicsContext) {
+        fillWarmBackdrop(in: &context, top: "#EBF1F0", mid: "#F6F3EC", bottom: "#EAE2D3", glowCenter: CGPoint(x: 320, y: 116), glowHex: "#FFE6B8")
+
+        // Soft sun + misty layered mountain silhouettes
+        context.fill(Path(ellipseIn: CGRect(x: 274, y: 60, width: 92, height: 92)), with: .color(Color(hex: "#FFE0A3").opacity(0.85)))
+        var m1 = Path()
+        m1.move(to: CGPoint(x: 0, y: 250))
+        m1.addQuadCurve(to: CGPoint(x: 360, y: 240), control: CGPoint(x: 170, y: 146))
+        m1.addQuadCurve(to: CGPoint(x: 640, y: 248), control: CGPoint(x: 510, y: 164))
+        m1.addLine(to: CGPoint(x: 640, y: 300))
+        m1.addLine(to: CGPoint(x: 0, y: 300))
+        m1.closeSubpath()
+        context.fill(m1, with: .color(Color(hex: "#C5D4D2").opacity(0.65)))
+
+        // Concentric breathing aura rings
+        for (r, a) in [(116.0, 0.14), (86.0, 0.20), (58.0, 0.25)] {
+            context.stroke(Path(ellipseIn: CGRect(x: 320 - r, y: 174 - r, width: r * 2, height: r * 2)), with: .color(Color(hex: "#7A9E98").opacity(a)), lineWidth: 1.8)
+        }
+
+        // Warm wooden veranda
+        drawDesk(in: &context, y: 280, topHex: "#DFC09C", frontHex: "#CCA982")
+
+        // Centerpiece: 4 Balanced Zen River Stones
+        context.fill(Path(ellipseIn: CGRect(x: 244, y: 282, width: 152, height: 14)), with: .color(Color(hex: "#8F6B48").opacity(0.20)))
+        context.fill(Path(ellipseIn: CGRect(x: 254, y: 244, width: 132, height: 42)), with: .color(Color(hex: "#7A8C8D")))
+        context.fill(Path(ellipseIn: CGRect(x: 272, y: 210, width: 96, height: 38)), with: .color(Color(hex: "#93A6A4")))
+        context.fill(Path(ellipseIn: CGRect(x: 288, y: 180, width: 64, height: 34)), with: .color(Color(hex: "#AEBFBC")))
+        context.fill(Path(ellipseIn: CGRect(x: 302, y: 156, width: 36, height: 26)), with: .color(Color(hex: "#D6C5B0")))
+
+        // Left: Lotus Bloom on Concentric Water Ripple
+        context.stroke(Path(ellipseIn: CGRect(x: 74, y: 272, width: 112, height: 18)), with: .color(Color(hex: "#7A9E98").opacity(0.35)), lineWidth: 2)
+        drawLeaf(in: &context, origin: CGPoint(x: 130, y: 276), tip: CGPoint(x: 86, y: 238), width: 16, color: Color(hex: "#E8A69E"))
+        drawLeaf(in: &context, origin: CGPoint(x: 130, y: 276), tip: CGPoint(x: 174, y: 238), width: 16, color: Color(hex: "#E8A69E"))
+        drawLeaf(in: &context, origin: CGPoint(x: 130, y: 276), tip: CGPoint(x: 106, y: 222), width: 17, color: Color(hex: "#F2BEB6"))
+        drawLeaf(in: &context, origin: CGPoint(x: 130, y: 276), tip: CGPoint(x: 154, y: 222), width: 17, color: Color(hex: "#F2BEB6"))
+        drawLeaf(in: &context, origin: CGPoint(x: 130, y: 276), tip: CGPoint(x: 130, y: 212), width: 18, color: Color(hex: "#FAD2CB"))
+
+        // Right: Ceramic Incense Holder + Gentle Smoke + Matcha Cup
+        context.fill(Path(roundedRect: CGRect(x: 454, y: 270, width: 96, height: 12), cornerRadius: 6), with: .color(Color(hex: "#C99F78")))
+        var stick = Path()
+        stick.move(to: CGPoint(x: 472, y: 272))
+        stick.addLine(to: CGPoint(x: 528, y: 238))
+        context.stroke(stick, with: .color(Color(hex: "#8F6347")), style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+        context.fill(Path(ellipseIn: CGRect(x: 525, y: 235, width: 7, height: 7)), with: .color(Color(hex: "#E87A48")))
+        // Fragrant S-curve smoke wisp
+        var smoke = Path()
+        smoke.move(to: CGPoint(x: 529, y: 232))
+        smoke.addCurve(to: CGPoint(x: 518, y: 150), control1: CGPoint(x: 548, y: 204), control2: CGPoint(x: 498, y: 180))
+        smoke.addCurve(to: CGPoint(x: 534, y: 92), control1: CGPoint(x: 534, y: 126), control2: CGPoint(x: 512, y: 112))
+        context.stroke(smoke, with: .color(Color(hex: "#FFFFFF").opacity(0.75)), style: StrokeStyle(lineWidth: 4, lineCap: .round))
+
+        // Drifting sage leaves
+        drawLeaf(in: &context, origin: CGPoint(x: 162, y: 134), tip: CGPoint(x: 194, y: 114), width: 9, color: Color(hex: "#78A98E").opacity(0.8))
+        drawLeaf(in: &context, origin: CGPoint(x: 446, y: 122), tip: CGPoint(x: 472, y: 138), width: 8, color: Color(hex: "#78A98E").opacity(0.65))
+    }
+
+    // MARK: - 5. Creativity (创造): Sunlit Studio Palette & Sketchbook
+
+    private func drawCreativityScene(in context: inout GraphicsContext) {
+        fillWarmBackdrop(in: &context, top: "#FCECE4", mid: "#FCF5EC", bottom: "#F4E1CE", glowCenter: CGPoint(x: 470, y: 90), glowHex: "#FFE4A6")
+
+        // Pinned art print on studio wall
+        context.fill(Path(roundedRect: CGRect(x: 454, y: 46, width: 130, height: 152), cornerRadius: 14), with: .color(Color(hex: "#FFFDF9")))
+        context.stroke(Path(roundedRect: CGRect(x: 454, y: 46, width: 130, height: 152), cornerRadius: 14), with: .color(Color(hex: "#E5CCB0")), lineWidth: 3.5)
+        // Mini abstract rainbow arch artwork inside frame
+        context.fill(Path(ellipseIn: CGRect(x: 482, y: 80, width: 74, height: 74)), with: .color(Color(hex: "#F5C656").opacity(0.85)))
+        context.fill(Path(roundedRect: CGRect(x: 474, y: 124, width: 90, height: 54), cornerRadius: 12), with: .color(Color(hex: "#5892B8").opacity(0.75)))
+        context.fill(Path(ellipseIn: CGRect(x: 500, y: 112, width: 38, height: 38)), with: .color(Color(hex: "#E26B56")))
+
+        drawDesk(in: &context, y: 276)
+
+        // Left: Handmade Ceramic Brush Jar with 3 Brushes
+        context.fill(Path(ellipseIn: CGRect(x: 78, y: 280, width: 84, height: 12)), with: .color(Color(hex: "#9E6A3C").opacity(0.22)))
+        for (bx, topX, topY, handleHex, tipHex) in [
+            (108.0, 86.0, 126.0, "#D46B39", "#5892B8"),
+            (120.0, 122.0, 114.0, "#E8A849", "#E26B56"),
+            (132.0, 152.0, 134.0, "#4F8F8B", "#F5C656")
+        ] {
+            var hPath = Path()
+            hPath.move(to: CGPoint(x: bx, y: 210))
+            hPath.addLine(to: CGPoint(x: topX, y: topY))
+            context.stroke(hPath, with: .color(Color(hex: handleHex)), style: StrokeStyle(lineWidth: 7.5, lineCap: .round))
+            context.fill(Path(ellipseIn: CGRect(x: topX - 8, y: topY - 12, width: 16, height: 18)), with: .color(Color(hex: tipHex)))
+        }
+        context.fill(Path(roundedRect: CGRect(x: 84, y: 196, width: 72, height: 88), cornerRadius: 20), with: .color(Color(hex: "#FFF9F0")))
+        context.fill(Path(roundedRect: CGRect(x: 84, y: 224, width: 72, height: 22), cornerRadius: 0), with: .color(Color(hex: "#7DB0C4").opacity(0.7)))
+
+        // Centerpiece: Open Sketchbook + Wooden Artist Palette
+        context.fill(Path(ellipseIn: CGRect(x: 204, y: 284, width: 250, height: 15)), with: .color(Color(hex: "#9E6A3C").opacity(0.24)))
+        context.fill(Path(roundedRect: CGRect(x: 206, y: 196, width: 222, height: 88), cornerRadius: 12), with: .color(Color(hex: "#FFFDF9")))
+        context.stroke(Path(roundedRect: CGRect(x: 206, y: 196, width: 222, height: 88), cornerRadius: 12), with: .color(Color(hex: "#E2CBB0")), lineWidth: 3)
+        // Colorful sweeping paint strokes on sketchbook
+        var stroke1 = Path()
+        stroke1.move(to: CGPoint(x: 228, y: 256))
+        stroke1.addCurve(to: CGPoint(x: 342, y: 218), control1: CGPoint(x: 262, y: 210), control2: CGPoint(x: 308, y: 256))
+        context.stroke(stroke1, with: .color(Color(hex: "#E26B56")), style: StrokeStyle(lineWidth: 12, lineCap: .round))
+        var stroke2 = Path()
+        stroke2.move(to: CGPoint(x: 244, y: 266))
+        stroke2.addCurve(to: CGPoint(x: 364, y: 234), control1: CGPoint(x: 282, y: 226), control2: CGPoint(x: 326, y: 266))
+        context.stroke(stroke2, with: .color(Color(hex: "#5892B8")), style: StrokeStyle(lineWidth: 10, lineCap: .round))
+        context.fill(Path(ellipseIn: CGRect(x: 356, y: 214, width: 32, height: 32)), with: .color(Color(hex: "#F5C656")))
+
+        // Overlapping Wooden Artist Palette (Right Foreground)
+        let palette = Path(ellipseIn: CGRect(x: 382, y: 218, width: 174, height: 74))
+        context.fill(palette, with: .color(Color(hex: "#E8C398")))
+        context.stroke(palette, with: .color(Color(hex: "#CFA06E")), lineWidth: 3)
+        // Thumb hole
+        context.fill(Path(ellipseIn: CGRect(x: 404, y: 256, width: 22, height: 14)), with: .color(Color(hex: "#E3B382")))
+        // 5 vibrant paint wells
+        for (px, py, hex) in [
+            (428.0, 238.0, "#E26B56"),
+            (458.0, 232.0, "#F5C656"),
+            (488.0, 236.0, "#5892B8"),
+            (516.0, 248.0, "#5FA87C"),
+            (494.0, 266.0, "#9A6FA8")
+        ] {
+            context.fill(Path(ellipseIn: CGRect(x: px - 11, y: py - 8, width: 22, height: 16)), with: .color(Color(hex: hex)))
+        }
+
+        // Floating Inspiration Sparkles
+        drawSparkle(in: &context, center: CGPoint(x: 312, y: 112), radius: 16, color: Color(hex: "#F5C656"))
+        drawSparkle(in: &context, center: CGPoint(x: 256, y: 138), radius: 10, color: Color(hex: "#E26B56"))
+        drawSparkle(in: &context, center: CGPoint(x: 364, y: 134), radius: 10, color: Color(hex: "#5892B8"))
+    }
+
+    // MARK: - 6. Social (社交): Golden-Hour Café Bistro Table
+
+    private func drawSocialScene(in context: inout GraphicsContext) {
+        fillWarmBackdrop(in: &context, top: "#FAE2CE", mid: "#FDF0E2", bottom: "#F2DAC1", glowCenter: CGPoint(x: 320, y: 110), glowHex: "#FFD796")
+
+        // Festive warm cafe string lights draped across top
+        var wire = Path()
+        wire.move(to: CGPoint(x: 0, y: 54))
+        wire.addQuadCurve(to: CGPoint(x: 320, y: 92), control: CGPoint(x: 160, y: 108))
+        wire.addQuadCurve(to: CGPoint(x: 640, y: 50), control: CGPoint(x: 480, y: 108))
+        context.stroke(wire, with: .color(Color(hex: "#8F6A52").opacity(0.45)), lineWidth: 2.5)
+        for (lx, ly) in [(88.0, 76.0), (192.0, 92.0), (320.0, 94.0), (448.0, 90.0), (552.0, 72.0)] {
+            context.fill(Path(ellipseIn: CGRect(x: lx - 16, y: ly - 10, width: 32, height: 32)), with: .color(Color(hex: "#FFD97D").opacity(0.35)))
+            context.fill(Path(ellipseIn: CGRect(x: lx - 7, y: ly - 1, width: 14, height: 14)), with: .color(Color(hex: "#FFF3B8")))
+        }
+
+        // Potted terrace greenery framing left & right
+        drawLeaf(in: &context, origin: CGPoint(x: 38, y: 290), tip: CGPoint(x: 92, y: 186), width: 22, color: Color(hex: "#67A07C").opacity(0.65))
+        drawLeaf(in: &context, origin: CGPoint(x: 602, y: 290), tip: CGPoint(x: 548, y: 182), width: 22, color: Color(hex: "#67A07C").opacity(0.65))
+
+        // Bistro table
+        drawDesk(in: &context, y: 276, topHex: "#E0AE7C", frontHex: "#CC9662")
+
+        // Left Ceramic Coffee Cup (Warm Cream)
+        context.fill(Path(ellipseIn: CGRect(x: 152, y: 280, width: 104, height: 14)), with: .color(Color(hex: "#9E6A3C").opacity(0.22)))
+        var h1 = Path()
+        h1.move(to: CGPoint(x: 168, y: 224))
+        h1.addCurve(to: CGPoint(x: 168, y: 262), control1: CGPoint(x: 142, y: 224), control2: CGPoint(x: 142, y: 262))
+        context.stroke(h1, with: .color(Color(hex: "#FFF9F0")), style: StrokeStyle(lineWidth: 9, lineCap: .round))
+        context.fill(Path(roundedRect: CGRect(x: 168, y: 208, width: 78, height: 74), cornerRadius: 20), with: .color(Color(hex: "#FFF9F0")))
+        context.fill(Path(roundedRect: CGRect(x: 168, y: 238, width: 78, height: 16), cornerRadius: 0), with: .color(Color(hex: "#E69672").opacity(0.85)))
+
+        // Right Ceramic Coffee Cup (Soft Sage)
+        context.fill(Path(ellipseIn: CGRect(x: 384, y: 280, width: 104, height: 14)), with: .color(Color(hex: "#9E6A3C").opacity(0.22)))
+        var h2 = Path()
+        h2.move(to: CGPoint(x: 472, y: 224))
+        h2.addCurve(to: CGPoint(x: 472, y: 262), control1: CGPoint(x: 498, y: 224), control2: CGPoint(x: 498, y: 262))
+        context.stroke(h2, with: .color(Color(hex: "#6CA696")), style: StrokeStyle(lineWidth: 9, lineCap: .round))
+        context.fill(Path(roundedRect: CGRect(x: 394, y: 208, width: 78, height: 74), cornerRadius: 20), with: .color(Color(hex: "#6CA696")))
+        context.fill(Path(roundedRect: CGRect(x: 394, y: 238, width: 78, height: 16), cornerRadius: 0), with: .color(Color(hex: "#FFF9F0").opacity(0.85)))
+
+        // Shared Plate with Croissant in Center
+        context.fill(Path(ellipseIn: CGRect(x: 264, y: 268, width: 112, height: 22)), with: .color(Color(hex: "#FFFDF9")))
+        context.fill(Path(ellipseIn: CGRect(x: 286, y: 244, width: 68, height: 34)), with: .color(Color(hex: "#E8A658")))
+        context.fill(Path(ellipseIn: CGRect(x: 300, y: 240, width: 40, height: 30)), with: .color(Color(hex: "#F2BA6C")))
+
+        // Intertwining Cozy Steam + Overlapping Warm Chat Bubbles
+        for sx in [206.0, 432.0] {
+            var steam = Path()
+            steam.move(to: CGPoint(x: sx, y: 198))
+            steam.addCurve(to: CGPoint(x: sx, y: 164), control1: CGPoint(x: sx - 10, y: 186), control2: CGPoint(x: sx + 10, y: 176))
+            context.stroke(steam, with: .color(Color(hex: "#DFB184").opacity(0.7)), style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+        }
+        // Two overlapping rounded speech bubbles
+        context.fill(Path(roundedRect: CGRect(x: 254, y: 126, width: 84, height: 50), cornerRadius: 20), with: .color(Color(hex: "#E68A6E")))
+        context.fill(Path(roundedRect: CGRect(x: 306, y: 146, width: 80, height: 46), cornerRadius: 18), with: .color(Color(hex: "#FFFDF9")))
+        // 3 little dots inside white chat bubble
+        for dx in [332.0, 346.0, 360.0] {
+            context.fill(Path(ellipseIn: CGRect(x: dx - 3.5, y: 166, width: 7, height: 7)), with: .color(Color(hex: "#E68A6E")))
+        }
+        drawSparkle(in: &context, center: CGPoint(x: 234, y: 132), radius: 9, color: Color(hex: "#E8A849"))
+        drawSparkle(in: &context, center: CGPoint(x: 404, y: 140), radius: 8, color: Color(hex: "#6CA696"))
+    }
+
+    // MARK: - 7. Productivity (效率): Approved Morning Desk Still-Life
+
+    private func drawProductivityScene(in context: inout GraphicsContext) {
+        fillWarmBackdrop(in: &context, top: "#FBEAD4", mid: "#FCF4E8", bottom: "#F3DFC4", glowCenter: CGPoint(x: 486, y: 88), glowHex: "#FFE1A6")
+        drawArchedWindow(in: &context, x: 430, y: 28, w: 184, h: 250, skyHex: "#E6F2F0", sunHex: "#FFD17E")
+
+        // Diagonal morning sunbeam
+        var beam = Path()
+        beam.move(to: CGPoint(x: 444, y: 124))
+        beam.addLine(to: CGPoint(x: 600, y: 124))
+        beam.addLine(to: CGPoint(x: 395, y: 380))
+        beam.addLine(to: CGPoint(x: 155, y: 380))
+        beam.closeSubpath()
+        context.fill(beam, with: .linearGradient(Gradient(colors: [Color(hex: "#FFF7DC").opacity(0.60), .clear]), startPoint: CGPoint(x: 520, y: 120), endPoint: CGPoint(x: 260, y: 360)))
+
+        // Left wall pinboard with pastel task cards
+        context.fill(Path(roundedRect: CGRect(x: 42, y: 54, width: 164, height: 114), cornerRadius: 16), with: .color(Color(hex: "#FFF9F0")))
+        context.stroke(Path(roundedRect: CGRect(x: 42, y: 54, width: 164, height: 114), cornerRadius: 16), with: .color(Color(hex: "#E4CBB0")), lineWidth: 4)
+        context.fill(Path(roundedRect: CGRect(x: 60, y: 74, width: 56, height: 36), cornerRadius: 8), with: .color(Color(hex: "#C9E3DF")))
+        context.fill(Path(roundedRect: CGRect(x: 126, y: 74, width: 62, height: 36), cornerRadius: 8), with: .color(Color(hex: "#F8D5BA")))
+        context.fill(Path(roundedRect: CGRect(x: 60, y: 120, width: 84, height: 32), cornerRadius: 8), with: .color(Color(hex: "#FCE4AA")))
+        context.fill(Path(ellipseIn: CGRect(x: 84, y: 70, width: 8, height: 8)), with: .color(Color(hex: "#357A7E")))
+        context.fill(Path(ellipseIn: CGRect(x: 153, y: 70, width: 8, height: 8)), with: .color(Color(hex: "#D46B39")))
+        context.fill(Path(ellipseIn: CGRect(x: 98, y: 116, width: 8, height: 8)), with: .color(Color(hex: "#E3A84B")))
+
+        drawDesk(in: &context, y: 276)
+
+        // Left: Pastel folders + Brass Hourglass
+        context.fill(Path(roundedRect: CGRect(x: 44, y: 256, width: 108, height: 20), cornerRadius: 6), with: .color(Color(hex: "#7AB3B5")))
+        context.fill(Path(roundedRect: CGRect(x: 52, y: 238, width: 96, height: 19), cornerRadius: 6), with: .color(Color(hex: "#E69A72")))
+        context.fill(Path(roundedRect: CGRect(x: 60, y: 230, width: 34, height: 9), cornerRadius: 4), with: .color(Color(hex: "#E69A72")))
+
+        // Hourglass at (106, 174)
+        let hx: CGFloat = 106
+        let hy: CGFloat = 174
+        context.fill(Path(ellipseIn: CGRect(x: hx + 2, y: hy + 102, width: 60, height: 12)), with: .color(Color(hex: "#9E6A3C").opacity(0.22)))
+        var pillars = Path()
+        pillars.move(to: CGPoint(x: hx + 12, y: hy + 14))
+        pillars.addLine(to: CGPoint(x: hx + 12, y: hy + 96))
+        pillars.move(to: CGPoint(x: hx + 52, y: hy + 14))
+        pillars.addLine(to: CGPoint(x: hx + 52, y: hy + 96))
+        context.stroke(pillars, with: .color(Color(hex: "#D99B3D")), style: StrokeStyle(lineWidth: 4, lineCap: .round))
+        context.fill(Path(roundedRect: CGRect(x: hx + 4, y: hy + 6, width: 56, height: 11), cornerRadius: 5.5), with: .color(Color(hex: "#E6AD4F")))
+        context.fill(Path(roundedRect: CGRect(x: hx + 4, y: hy + 93, width: 56, height: 11), cornerRadius: 5.5), with: .color(Color(hex: "#E6AD4F")))
+        var bulb = Path()
+        bulb.move(to: CGPoint(x: hx + 16, y: hy + 17))
+        bulb.addLine(to: CGPoint(x: hx + 48, y: hy + 17))
+        bulb.addCurve(to: CGPoint(x: hx + 32, y: hy + 55), control1: CGPoint(x: hx + 48, y: hy + 39), control2: CGPoint(x: hx + 36, y: hy + 49))
+        bulb.addCurve(to: CGPoint(x: hx + 48, y: hy + 93), control1: CGPoint(x: hx + 36, y: hy + 61), control2: CGPoint(x: hx + 48, y: hy + 71))
+        bulb.addLine(to: CGPoint(x: hx + 16, y: hy + 93))
+        bulb.addCurve(to: CGPoint(x: hx + 32, y: hy + 55), control1: CGPoint(x: hx + 16, y: hy + 71), control2: CGPoint(x: hx + 28, y: hy + 61))
+        bulb.addCurve(to: CGPoint(x: hx + 16, y: hy + 17), control1: CGPoint(x: hx + 28, y: hy + 49), control2: CGPoint(x: hx + 16, y: hy + 39))
+        bulb.closeSubpath()
+        context.fill(bulb, with: .color(Color(hex: "#FFFDF8").opacity(0.80)))
+        context.stroke(bulb, with: .color(Color(hex: "#D8B382")), lineWidth: 2.6)
+        var topSand = Path()
+        topSand.move(to: CGPoint(x: hx + 21, y: hy + 31))
+        topSand.addLine(to: CGPoint(x: hx + 43, y: hy + 31))
+        topSand.addQuadCurve(to: CGPoint(x: hx + 32, y: hy + 52), control: CGPoint(x: hx + 40, y: hy + 42))
+        topSand.addQuadCurve(to: CGPoint(x: hx + 21, y: hy + 31), control: CGPoint(x: hx + 24, y: hy + 42))
+        topSand.closeSubpath()
+        context.fill(topSand, with: .color(Color(hex: "#E8964A")))
+        var botSand = Path()
+        botSand.move(to: CGPoint(x: hx + 19, y: hy + 91))
+        botSand.addQuadCurve(to: CGPoint(x: hx + 32, y: hy + 71), control: CGPoint(x: hx + 22, y: hy + 77))
+        botSand.addQuadCurve(to: CGPoint(x: hx + 45, y: hy + 91), control: CGPoint(x: hx + 42, y: hy + 77))
+        botSand.closeSubpath()
+        context.fill(botSand, with: .color(Color(hex: "#E8964A")))
+
+        // Centerpiece: Large Open Checklist Planner + Fountain Pen
+        context.fill(Path(ellipseIn: CGRect(x: 194, y: 274, width: 268, height: 28)), with: .color(Color(hex: "#9E6A3C").opacity(0.24)))
+        context.fill(Path(roundedRect: CGRect(x: 200, y: 198, width: 256, height: 86), cornerRadius: 14), with: .color(Color(hex: "#CE6434")))
+        var ribbon = Path()
+        ribbon.move(to: CGPoint(x: 318, y: 282))
+        ribbon.addLine(to: CGPoint(x: 318, y: 312))
+        ribbon.addLine(to: CGPoint(x: 328, y: 304))
+        ribbon.addLine(to: CGPoint(x: 338, y: 312))
+        ribbon.addLine(to: CGPoint(x: 338, y: 282))
+        ribbon.closeSubpath()
+        context.fill(ribbon, with: .color(Color(hex: "#E8A849")))
+        var lPage = Path()
+        lPage.move(to: CGPoint(x: 212, y: 204))
+        lPage.addQuadCurve(to: CGPoint(x: 328, y: 204), control: CGPoint(x: 270, y: 190))
+        lPage.addLine(to: CGPoint(x: 328, y: 276))
+        lPage.addQuadCurve(to: CGPoint(x: 212, y: 276), control: CGPoint(x: 270, y: 264))
+        lPage.closeSubpath()
+        context.fill(lPage, with: .color(Color(hex: "#FFFDF9")))
+        var rPage = Path()
+        rPage.move(to: CGPoint(x: 328, y: 204))
+        rPage.addQuadCurve(to: CGPoint(x: 444, y: 204), control: CGPoint(x: 386, y: 190))
+        rPage.addLine(to: CGPoint(x: 444, y: 276))
+        rPage.addQuadCurve(to: CGPoint(x: 328, y: 276), control: CGPoint(x: 386, y: 264))
+        rPage.closeSubpath()
+        context.fill(rPage, with: .color(Color(hex: "#FFF8EC")))
+
+        for cy in [222.0, 242.0, 261.0] {
+            context.fill(Path(ellipseIn: CGRect(x: 227, y: cy - 7, width: 14, height: 14)), with: .color(Color(hex: "#3FA67A")))
+            var ck = Path()
+            ck.move(to: CGPoint(x: 230.5, y: cy))
+            ck.addLine(to: CGPoint(x: 233, y: cy + 2.5))
+            ck.addLine(to: CGPoint(x: 238, y: cy - 2.5))
+            context.stroke(ck, with: .color(.white), style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
+            var ln = Path()
+            ln.move(to: CGPoint(x: 248, y: cy))
+            ln.addLine(to: CGPoint(x: 306, y: cy))
+            context.stroke(ln, with: .color(Color(hex: "#BDA992")), style: StrokeStyle(lineWidth: 4.5, lineCap: .round))
+        }
+        // Right page progress bar + active lines
+        context.fill(Path(roundedRect: CGRect(x: 346, y: 216, width: 80, height: 8), cornerRadius: 4), with: .color(Color(hex: "#EFE0CA")))
+        context.fill(Path(roundedRect: CGRect(x: 346, y: 216, width: 58, height: 8), cornerRadius: 4), with: .color(Color(hex: "#357A7E")))
+        // Fountain pen
+        var pen = Path()
+        pen.move(to: CGPoint(x: 376, y: 238))
+        pen.addLine(to: CGPoint(x: 438, y: 192))
+        context.stroke(pen, with: .color(Color(hex: "#2F6F73")), style: StrokeStyle(lineWidth: 11, lineCap: .round))
+        var nib = Path()
+        nib.move(to: CGPoint(x: 368, y: 244))
+        nib.addLine(to: CGPoint(x: 378, y: 236))
+        context.stroke(nib, with: .color(Color(hex: "#E8B85C")), style: StrokeStyle(lineWidth: 6, lineCap: .round))
+
+        // Right: Brass Compass + Steaming Ceramic Mug
+        context.fill(Path(ellipseIn: CGRect(x: 477, y: 243, width: 38, height: 38)), with: .color(Color(hex: "#E6AD4F")))
+        context.fill(Path(ellipseIn: CGRect(x: 482, y: 248, width: 28, height: 28)), with: .color(Color(hex: "#FFFDF8")))
+        var needleN = Path()
+        needleN.move(to: CGPoint(x: 496, y: 251))
+        needleN.addLine(to: CGPoint(x: 500, y: 262))
+        needleN.addLine(to: CGPoint(x: 492, y: 262))
+        needleN.closeSubpath()
+        context.fill(needleN, with: .color(Color(hex: "#D46B39")))
+        var needleS = Path()
+        needleS.move(to: CGPoint(x: 496, y: 273))
+        needleS.addLine(to: CGPoint(x: 500, y: 262))
+        needleS.addLine(to: CGPoint(x: 492, y: 262))
+        needleS.closeSubpath()
+        context.fill(needleS, with: .color(Color(hex: "#357A7E")))
+
+        // Mug
+        var mugHandle = Path()
+        mugHandle.move(to: CGPoint(x: 578, y: 238))
+        mugHandle.addCurve(to: CGPoint(x: 578, y: 262), control1: CGPoint(x: 593, y: 238), control2: CGPoint(x: 593, y: 262))
+        context.stroke(mugHandle, with: .color(Color(hex: "#FFF9F0")), style: StrokeStyle(lineWidth: 7.5, lineCap: .round))
+        context.fill(Path(roundedRect: CGRect(x: 532, y: 228, width: 48, height: 52), cornerRadius: 15), with: .color(Color(hex: "#FFF9F0")))
+        context.fill(Path(CGRect(x: 532, y: 248, width: 48, height: 12)), with: .color(Color(hex: "#E69A72").opacity(0.88)))
+
+        // Floating Checkmark Badges & Sparkles
+        context.fill(Path(ellipseIn: CGRect(x: 302, y: 92, width: 52, height: 52)), with: .color(Color(hex: "#3FA67A")))
+        context.stroke(Path(ellipseIn: CGRect(x: 294, y: 84, width: 68, height: 68)), with: .color(Color(hex: "#3FA67A").opacity(0.24)), lineWidth: 2)
+        var mainCheck = Path()
+        mainCheck.move(to: CGPoint(x: 316, y: 118))
+        mainCheck.addLine(to: CGPoint(x: 324, y: 126))
+        mainCheck.addLine(to: CGPoint(x: 341, y: 109))
+        context.stroke(mainCheck, with: .color(.white), style: StrokeStyle(lineWidth: 4.6, lineCap: .round, lineJoin: .round))
+
+        context.fill(Path(ellipseIn: CGRect(x: 227, y: 135, width: 30, height: 30)), with: .color(Color(hex: "#E8A849")))
+        var subCheck = Path()
+        subCheck.move(to: CGPoint(x: 236, y: 150))
+        subCheck.addLine(to: CGPoint(x: 240, y: 154))
+        subCheck.addLine(to: CGPoint(x: 249, y: 145))
+        context.stroke(subCheck, with: .color(.white), style: StrokeStyle(lineWidth: 3.2, lineCap: .round, lineJoin: .round))
+
+        drawSparkle(in: &context, center: CGPoint(x: 384, y: 103), radius: 11, color: Color(hex: "#E8A849"))
+        drawSparkle(in: &context, center: CGPoint(x: 266, y: 104), radius: 8, color: Color(hex: "#D46B39").opacity(0.80))
+    }
+
+    // MARK: - 8. Walk (figure.walk): Sunlit Park Path, Sneakers & Sunhat
+
+    private func drawWalkScene(in context: inout GraphicsContext) {
+        fillWarmBackdrop(in: &context, top: "#EAF2E8", mid: "#F7F3E6", bottom: "#EBE0CA", glowCenter: CGPoint(x: 490, y: 84), glowHex: "#FFE4A6")
+
+        // Morning sun + soft park meadow hills
+        context.fill(Path(ellipseIn: CGRect(x: 454, y: 42, width: 76, height: 76)), with: .color(Color(hex: "#FFD37A").opacity(0.85)))
+        var hillBack = Path()
+        hillBack.move(to: CGPoint(x: 0, y: 238))
+        hillBack.addQuadCurve(to: CGPoint(x: 640, y: 214), control: CGPoint(x: 260, y: 146))
+        hillBack.addLine(to: CGPoint(x: 640, y: 400))
+        hillBack.addLine(to: CGPoint(x: 0, y: 400))
+        hillBack.closeSubpath()
+        context.fill(hillBack, with: .color(Color(hex: "#CBE0CB")))
+
+        // Rounded park trees along left & right horizon
+        for (tx, ty, r, hex) in [
+            (92.0, 178.0, 46.0, "#75AC82"),
+            (156.0, 196.0, 34.0, "#5E9870"),
+            (534.0, 186.0, 42.0, "#75AC82")
+        ] {
+            context.fill(Path(roundedRect: CGRect(x: tx - 6, y: ty, width: 12, height: 64), cornerRadius: 5), with: .color(Color(hex: "#A87B54")))
+            context.fill(Path(ellipseIn: CGRect(x: tx - r, y: ty - r * 1.1, width: r * 2, height: r * 1.9)), with: .color(Color(hex: hex)))
+        }
+
+        // Winding sunlit park gravel path
+        var pathRoad = Path()
+        pathRoad.move(to: CGPoint(x: 256, y: 216))
+        pathRoad.addQuadCurve(to: CGPoint(x: 40, y: 400), control: CGPoint(x: 186, y: 296))
+        pathRoad.addLine(to: CGPoint(x: 560, y: 400))
+        pathRoad.addQuadCurve(to: CGPoint(x: 334, y: 216), control: CGPoint(x: 420, y: 296))
+        pathRoad.closeSubpath()
+        context.fill(pathRoad, with: .color(Color(hex: "#F4E2C6")))
+
+        // Stepping pebbles
+        for (px, py, pw, ph) in [(276.0, 248.0, 34.0, 10.0), (318.0, 270.0, 38.0, 11.0), (242.0, 356.0, 56.0, 14.0), (376.0, 362.0, 48.0, 13.0)] {
+            context.fill(Path(ellipseIn: CGRect(x: px, y: py, width: pw, height: ph)), with: .color(Color(hex: "#E1C7A2")))
+        }
+
+        // Centerpiece: Pair of Cozy Pastel Walking Sneakers
+        context.fill(Path(ellipseIn: CGRect(x: 156, y: 318, width: 184, height: 22)), with: .color(Color(hex: "#9E7852").opacity(0.22)))
+        drawSneaker(in: &context, origin: CGPoint(x: 164, y: 258), bodyHex: "#5D9682", accentHex: "#FFFDF9", soleHex: "#FFF8EE")
+
+        // Right Foreground: Woven Sunhat with Terracotta Ribbon
+        context.fill(Path(ellipseIn: CGRect(x: 376, y: 314, width: 176, height: 26)), with: .color(Color(hex: "#9E7852").opacity(0.22)))
+        context.fill(Path(ellipseIn: CGRect(x: 374, y: 278, width: 180, height: 50)), with: .color(Color(hex: "#F2CE8F")))
+        var crown = Path()
+        crown.addArc(center: CGPoint(x: 464, y: 292), radius: 52, startAngle: .degrees(180), endAngle: .degrees(0), clockwise: false)
+        crown.closeSubpath()
+        context.fill(crown, with: .color(Color(hex: "#E8BC72")))
+        // Ribbon band
+        context.fill(Path(roundedRect: CGRect(x: 412, y: 280, width: 104, height: 14), cornerRadius: 7), with: .color(Color(hex: "#D96E4B")))
+
+        // Drifting park leaves & sparkles
+        drawLeaf(in: &context, origin: CGPoint(x: 242, y: 120), tip: CGPoint(x: 274, y: 100), width: 10, color: Color(hex: "#E69A58"))
+        drawLeaf(in: &context, origin: CGPoint(x: 368, y: 146), tip: CGPoint(x: 396, y: 162), width: 9, color: Color(hex: "#6AA87B"))
+        drawSparkle(in: &context, center: CGPoint(x: 318, y: 96), radius: 10, color: Color(hex: "#E8A849"))
+    }
+
+    private func drawSneaker(in context: inout GraphicsContext, origin: CGPoint, bodyHex: String, accentHex: String, soleHex: String) {
+        let x = origin.x
+        let y = origin.y
+        // Upper shoe body
+        var upper = Path()
+        upper.move(to: CGPoint(x: x + 12, y: y + 52))
+        upper.addLine(to: CGPoint(x: x + 18, y: y + 10))
+        upper.addQuadCurve(to: CGPoint(x: x + 66, y: y + 12), control: CGPoint(x: x + 42, y: y + 26))
+        upper.addLine(to: CGPoint(x: x + 106, y: y + 26))
+        upper.addCurve(to: CGPoint(x: x + 158, y: y + 52), control1: CGPoint(x: x + 144, y: y + 26), control2: CGPoint(x: x + 162, y: y + 36))
+        upper.closeSubpath()
+        context.fill(upper, with: .color(Color(hex: bodyHex)))
+
+        // Side stripe
+        var stripe = Path()
+        stripe.move(to: CGPoint(x: x + 42, y: y + 48))
+        stripe.addQuadCurve(to: CGPoint(x: x + 102, y: y + 32), control: CGPoint(x: x + 74, y: y + 44))
+        context.stroke(stripe, with: .color(Color(hex: accentHex)), style: StrokeStyle(lineWidth: 6, lineCap: .round))
+
+        // Laces
+        for (lx, ly) in [(82.0, 18.0), (96.0, 22.0), (110.0, 26.0)] {
+            var lace = Path()
+            lace.move(to: CGPoint(x: x + lx, y: y + ly))
+            lace.addLine(to: CGPoint(x: x + lx - 5, y: y + ly + 10))
+            context.stroke(lace, with: .color(Color(hex: accentHex)), style: StrokeStyle(lineWidth: 3.2, lineCap: .round))
+        }
+
+        // Chunky cushioned sole
+        context.fill(Path(roundedRect: CGRect(x: x + 6, y: y + 48, width: 158, height: 18), cornerRadius: 9), with: .color(Color(hex: soleHex)))
+        context.fill(Path(roundedRect: CGRect(x: x + 10, y: y + 61, width: 150, height: 6), cornerRadius: 3), with: .color(Color(hex: "#E69A72")))
+    }
+
+    // MARK: - 9. Run (figure.run): Sunrise Track, Running Shoe & Stopwatch
+
+    private func drawRunScene(in context: inout GraphicsContext) {
+        fillWarmBackdrop(in: &context, top: "#FCE2CC", mid: "#FDF1E2", bottom: "#F3D9C0", glowCenter: CGPoint(x: 320, y: 100), glowHex: "#FFCC7A")
+
+        // Rising dawn sun
+        context.fill(Path(ellipseIn: CGRect(x: 266, y: 54, width: 108, height: 108)), with: .color(Color(hex: "#FFC76B").opacity(0.85)))
+
+        // Curved terracotta running track sweeping across bottom
+        var track = Path()
+        track.move(to: CGPoint(x: 0, y: 248))
+        track.addQuadCurve(to: CGPoint(x: 640, y: 224), control: CGPoint(x: 320, y: 184))
+        track.addLine(to: CGPoint(x: 640, y: 400))
+        track.addLine(to: CGPoint(x: 0, y: 400))
+        track.closeSubpath()
+        context.fill(track, with: .color(Color(hex: "#D9744E")))
+
+        // Crisp white lane markings
+        for offset in [36.0, 78.0, 122.0] {
+            var lane = Path()
+            lane.move(to: CGPoint(x: 0, y: 248 + offset))
+            lane.addQuadCurve(to: CGPoint(x: 640, y: 224 + offset), control: CGPoint(x: 320, y: 184 + offset))
+            context.stroke(lane, with: .color(Color(hex: "#FFF9F0").opacity(0.68)), style: StrokeStyle(lineWidth: 3.5, dash: [18, 12]))
+        }
+
+        // Dynamic wind speed lines behind shoe
+        for (wy, wl) in [(214.0, 88.0), (236.0, 114.0), (258.0, 72.0)] {
+            var wind = Path()
+            wind.move(to: CGPoint(x: 92, y: wy))
+            wind.addLine(to: CGPoint(x: 92 + wl, y: wy))
+            context.stroke(wind, with: .color(Color(hex: "#FFF8EA").opacity(0.75)), style: StrokeStyle(lineWidth: 4.5, lineCap: .round))
+        }
+
+        // Centerpiece: Sleek Running Shoe
+        context.fill(Path(ellipseIn: CGRect(x: 214, y: 282, width: 190, height: 22)), with: .color(Color(hex: "#8E3E22").opacity(0.26)))
+        drawSneaker(in: &context, origin: CGPoint(x: 226, y: 222), bodyHex: "#2F6F73", accentHex: "#FFE194", soleHex: "#FFFDF9")
+
+        // Right: Brass Stopwatch + Sport Bottle
+        context.fill(Path(ellipseIn: CGRect(x: 458, y: 278, width: 112, height: 18)), with: .color(Color(hex: "#8E3E22").opacity(0.24)))
+        context.fill(Path(roundedRect: CGRect(x: 492, y: 194, width: 20, height: 14), cornerRadius: 5), with: .color(Color(hex: "#E8A849")))
+        context.fill(Path(ellipseIn: CGRect(x: 466, y: 206, width: 72, height: 72)), with: .color(Color(hex: "#E8A849")))
+        context.fill(Path(ellipseIn: CGRect(x: 476, y: 216, width: 52, height: 52)), with: .color(Color(hex: "#FFFDF9")))
+        var swHand = Path()
+        swHand.move(to: CGPoint(x: 502, y: 242))
+        swHand.addLine(to: CGPoint(x: 502, y: 224))
+        swHand.move(to: CGPoint(x: 502, y: 242))
+        swHand.addLine(to: CGPoint(x: 516, y: 248))
+        context.stroke(swHand, with: .color(Color(hex: "#D46B39")), style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+
+        drawSparkle(in: &context, center: CGPoint(x: 224, y: 120), radius: 11, color: Color(hex: "#E8A849"))
+        drawSparkle(in: &context, center: CGPoint(x: 432, y: 114), radius: 13, color: Color(hex: "#FFF9EE"))
+    }
+
+    // MARK: - 10. Brain (brain.head.profile): Idea Bulb, Globe & Thinking Notes
+
+    private func drawBrainScene(in context: inout GraphicsContext) {
+        fillWarmBackdrop(in: &context, top: "#ECEAF4", mid: "#F7F2EB", bottom: "#EDE0CE", glowCenter: CGPoint(x: 320, y: 132), glowHex: "#FFE69E")
+
+        // Subtle dotted constellation / thought-connection arc
+        var arc = Path()
+        arc.move(to: CGPoint(x: 136, y: 146))
+        arc.addQuadCurve(to: CGPoint(x: 504, y: 146), control: CGPoint(x: 320, y: 42))
+        context.stroke(arc, with: .color(Color(hex: "#8F7FB8").opacity(0.35)), style: StrokeStyle(lineWidth: 2.5, dash: [6, 8]))
+
+        // Thought sticky cards floating left & right
+        context.fill(Path(roundedRect: CGRect(x: 78, y: 114, width: 92, height: 64), cornerRadius: 12), with: .color(Color(hex: "#FFFDF9")))
+        context.stroke(Path(roundedRect: CGRect(x: 78, y: 114, width: 92, height: 64), cornerRadius: 12), with: .color(Color(hex: "#DCD3E8")), lineWidth: 3)
+        context.fill(Path(roundedRect: CGRect(x: 94, y: 132, width: 58, height: 7), cornerRadius: 3.5), with: .color(Color(hex: "#8F7FB8").opacity(0.65)))
+        context.fill(Path(roundedRect: CGRect(x: 94, y: 148, width: 42, height: 7), cornerRadius: 3.5), with: .color(Color(hex: "#C5B9DE")))
+
+        context.fill(Path(roundedRect: CGRect(x: 468, y: 112, width: 94, height: 64), cornerRadius: 12), with: .color(Color(hex: "#FFFDF9")))
+        context.stroke(Path(roundedRect: CGRect(x: 468, y: 112, width: 94, height: 64), cornerRadius: 12), with: .color(Color(hex: "#E5D2B5")), lineWidth: 3)
+        context.fill(Path(roundedRect: CGRect(x: 484, y: 130, width: 60, height: 7), cornerRadius: 3.5), with: .color(Color(hex: "#E8A849").opacity(0.8)))
+        context.fill(Path(roundedRect: CGRect(x: 484, y: 146, width: 44, height: 7), cornerRadius: 3.5), with: .color(Color(hex: "#E8CFA8")))
+
+        drawDesk(in: &context, y: 276)
+
+        // Centerpiece: Warm Glowing Idea Lightbulb on Wooden Stand
+        // Radiant light halo
+        context.fill(Path(ellipseIn: CGRect(x: 244, y: 66, width: 152, height: 152)), with: .color(Color(hex: "#FFE394").opacity(0.32)))
+        context.fill(Path(ellipseIn: CGRect(x: 266, y: 88, width: 108, height: 108)), with: .color(Color(hex: "#FFD96E").opacity(0.88)))
+        // Bulb neck & brass socket
+        context.fill(Path(roundedRect: CGRect(x: 294, y: 184, width: 52, height: 34), cornerRadius: 10), with: .color(Color(hex: "#FFD96E")))
+        context.fill(Path(roundedRect: CGRect(x: 296, y: 214, width: 48, height: 24), cornerRadius: 6), with: .color(Color(hex: "#B59C84")))
+        context.fill(Path(roundedRect: CGRect(x: 282, y: 238, width: 76, height: 42), cornerRadius: 14), with: .color(Color(hex: "#586882")))
+        // Filament curve inside bulb
+        var filament = Path()
+        filament.move(to: CGPoint(x: 306, y: 192))
+        filament.addLine(to: CGPoint(x: 306, y: 144))
+        filament.addQuadCurve(to: CGPoint(x: 334, y: 144), control: CGPoint(x: 320, y: 126))
+        filament.addLine(to: CGPoint(x: 334, y: 192))
+        context.stroke(filament, with: .color(Color(hex: "#FFFDF8")), style: StrokeStyle(lineWidth: 4, lineCap: .round))
+
+        // Left: Pastel Geometric Puzzle Blocks
+        context.fill(Path(roundedRect: CGRect(x: 92, y: 238, width: 54, height: 42), cornerRadius: 8), with: .color(Color(hex: "#679E9A")))
+        context.fill(Path(roundedRect: CGRect(x: 152, y: 246, width: 46, height: 34), cornerRadius: 8), with: .color(Color(hex: "#E69672")))
+        var tri = Path()
+        tri.move(to: CGPoint(x: 119, y: 196))
+        tri.addLine(to: CGPoint(x: 148, y: 238))
+        tri.addLine(to: CGPoint(x: 90, y: 238))
+        tri.closeSubpath()
+        context.fill(tri, with: .color(Color(hex: "#8F7FB8")))
+
+        // Right: Mini Brass Desk Globe
+        context.fill(Path(roundedRect: CGRect(x: 472, y: 266, width: 64, height: 14), cornerRadius: 7), with: .color(Color(hex: "#D99B3D")))
+        context.stroke(Path(ellipseIn: CGRect(x: 462, y: 186, width: 84, height: 84)), with: .color(Color(hex: "#D99B3D")), lineWidth: 5)
+        context.fill(Path(ellipseIn: CGRect(x: 470, y: 194, width: 68, height: 68)), with: .color(Color(hex: "#78B2B5")))
+        context.fill(Path(ellipseIn: CGRect(x: 484, y: 208, width: 26, height: 20)), with: .color(Color(hex: "#A8D5A2")))
+        context.fill(Path(ellipseIn: CGRect(x: 506, y: 232, width: 22, height: 18)), with: .color(Color(hex: "#A8D5A2")))
+
+        drawSparkle(in: &context, center: CGPoint(x: 234, y: 92), radius: 11, color: Color(hex: "#E8A849"))
+        drawSparkle(in: &context, center: CGPoint(x: 406, y: 90), radius: 11, color: Color(hex: "#8F7FB8"))
+    }
+
+    // MARK: - 11. Leaf (leaf.fill): Sunlit Windowsill Plants & Watering Can
+
+    private func drawLeafScene(in context: inout GraphicsContext) {
+        fillWarmBackdrop(in: &context, top: "#EBF4E8", mid: "#F7F6EC", bottom: "#EAE5D2", glowCenter: CGPoint(x: 180, y: 80), glowHex: "#FFE7A8")
+        drawArchedWindow(in: &context, x: 226, y: 24, w: 188, h: 252, skyHex: "#E3F2EC", sunHex: "#FFD57E")
+        drawDesk(in: &context, y: 276, topHex: "#E3C096", frontHex: "#CFA87E")
+
+        // Centerpiece: Lush Terracotta Monstera / Botanical Pot
+        context.fill(Path(ellipseIn: CGRect(x: 250, y: 280, width: 140, height: 14)), with: .color(Color(hex: "#9E6A3C").opacity(0.22)))
+        drawLeaf(in: &context, origin: CGPoint(x: 316, y: 212), tip: CGPoint(x: 248, y: 122), width: 30, color: Color(hex: "#4C9668"))
+        drawLeaf(in: &context, origin: CGPoint(x: 320, y: 208), tip: CGPoint(x: 322, y: 98), width: 32, color: Color(hex: "#5FAD7A"))
+        drawLeaf(in: &context, origin: CGPoint(x: 324, y: 212), tip: CGPoint(x: 392, y: 128), width: 28, color: Color(hex: "#7AC28E"))
+        drawLeaf(in: &context, origin: CGPoint(x: 312, y: 218), tip: CGPoint(x: 234, y: 176), width: 20, color: Color(hex: "#82C894"))
+        drawLeaf(in: &context, origin: CGPoint(x: 328, y: 218), tip: CGPoint(x: 404, y: 180), width: 20, color: Color(hex: "#4A8F63"))
+        var mainPot = Path()
+        mainPot.move(to: CGPoint(x: 266, y: 214))
+        mainPot.addLine(to: CGPoint(x: 374, y: 214))
+        mainPot.addLine(to: CGPoint(x: 358, y: 284))
+        mainPot.addLine(to: CGPoint(x: 282, y: 284))
+        mainPot.closeSubpath()
+        context.fill(mainPot, with: .color(Color(hex: "#D67449")))
+        context.fill(Path(roundedRect: CGRect(x: 258, y: 206, width: 124, height: 16), cornerRadius: 8), with: .color(Color(hex: "#E6895E")))
+
+        // Left: Small Cream Succulent Pot
+        drawLeaf(in: &context, origin: CGPoint(x: 136, y: 238), tip: CGPoint(x: 108, y: 204), width: 13, color: Color(hex: "#6FB387"))
+        drawLeaf(in: &context, origin: CGPoint(x: 138, y: 236), tip: CGPoint(x: 138, y: 194), width: 14, color: Color(hex: "#589E72"))
+        drawLeaf(in: &context, origin: CGPoint(x: 140, y: 238), tip: CGPoint(x: 168, y: 206), width: 13, color: Color(hex: "#85C79B"))
+        context.fill(Path(roundedRect: CGRect(x: 108, y: 234, width: 60, height: 48), cornerRadius: 16), with: .color(Color(hex: "#FFF9F0")))
+
+        // Right: Warm Copper Watering Can + Gentle Water Drops
+        context.fill(Path(ellipseIn: CGRect(x: 446, y: 280, width: 112, height: 14)), with: .color(Color(hex: "#9E6A3C").opacity(0.20)))
+        var spout = Path()
+        spout.move(to: CGPoint(x: 472, y: 248))
+        spout.addLine(to: CGPoint(x: 422, y: 204))
+        context.stroke(spout, with: .color(Color(hex: "#D99448")), style: StrokeStyle(lineWidth: 10, lineCap: .round))
+        var canHandle = Path()
+        canHandle.move(to: CGPoint(x: 534, y: 222))
+        canHandle.addCurve(to: CGPoint(x: 534, y: 266), control1: CGPoint(x: 568, y: 222), control2: CGPoint(x: 568, y: 266))
+        context.stroke(canHandle, with: .color(Color(hex: "#D99448")), style: StrokeStyle(lineWidth: 8, lineCap: .round))
+        context.fill(Path(roundedRect: CGRect(x: 462, y: 214, width: 78, height: 68), cornerRadius: 18), with: .color(Color(hex: "#E6A556")))
+        // Cute water droplets arcing from spout
+        for (dx, dy) in [(408.0, 214.0), (398.0, 228.0), (412.0, 232.0)] {
+            context.fill(Path(ellipseIn: CGRect(x: dx - 4, y: dy - 5, width: 8, height: 10)), with: .color(Color(hex: "#6FC2CC")))
+        }
+
+        drawSparkle(in: &context, center: CGPoint(x: 188, y: 106), radius: 11, color: Color(hex: "#E8A849"))
+        drawSparkle(in: &context, center: CGPoint(x: 454, y: 118), radius: 9, color: Color(hex: "#5FAD7A"))
+    }
+
+    // MARK: - 12. Drop (drop.fill): Crystal Water Carafe & Lemon Hydration Glass
+
+    private func drawDropScene(in context: inout GraphicsContext) {
+        fillWarmBackdrop(in: &context, top: "#E5F3F4", mid: "#F3F8F8", bottom: "#E4EEED", glowCenter: CGPoint(x: 470, y: 86), glowHex: "#FFF0C2")
+        drawDesk(in: &context, y: 276, topHex: "#E2C49F", frontHex: "#CFA982")
+
+        // Concentric water ripple accents behind carafe
+        for (r, a) in [(112.0, 0.14), (82.0, 0.20)] {
+            context.stroke(Path(ellipseIn: CGRect(x: 264 - r, y: 170 - r, width: r * 2, height: r * 2)), with: .color(Color(hex: "#59B5C2").opacity(a)), lineWidth: 2)
+        }
+
+        // Centerpiece Left: Tall Crystal Water Carafe with Citrus & Mint
+        context.fill(Path(ellipseIn: CGRect(x: 184, y: 280, width: 156, height: 16)), with: .color(Color(hex: "#8F6A48").opacity(0.20)))
+        var carafe = Path()
+        carafe.move(to: CGPoint(x: 224, y: 118))
+        carafe.addLine(to: CGPoint(x: 300, y: 118))
+        carafe.addCurve(to: CGPoint(x: 326, y: 222), control1: CGPoint(x: 294, y: 158), control2: CGPoint(x: 326, y: 178))
+        carafe.addQuadCurve(to: CGPoint(x: 308, y: 284), control: CGPoint(x: 326, y: 280))
+        carafe.addLine(to: CGPoint(x: 216, y: 284))
+        carafe.addQuadCurve(to: CGPoint(x: 198, y: 222), control: CGPoint(x: 198, y: 280))
+        carafe.addCurve(to: CGPoint(x: 224, y: 118), control1: CGPoint(x: 198, y: 178), control2: CGPoint(x: 230, y: 158))
+        carafe.closeSubpath()
+        context.fill(carafe, with: .color(Color.white.opacity(0.76)))
+        context.drawLayer { layer in
+            layer.clip(to: carafe)
+            var water = Path()
+            water.move(to: CGPoint(x: 180, y: 182))
+            water.addQuadCurve(to: CGPoint(x: 344, y: 182), control: CGPoint(x: 262, y: 168))
+            water.addLine(to: CGPoint(x: 344, y: 292))
+            water.addLine(to: CGPoint(x: 180, y: 292))
+            water.closeSubpath()
+            layer.fill(water, with: .color(Color(hex: "#72C7D1").opacity(0.58)))
+            // Floating lemon slice & mint leaf inside carafe
+            layer.fill(Path(ellipseIn: CGRect(x: 222, y: 212, width: 38, height: 38)), with: .color(Color(hex: "#F6CE58")))
+            layer.fill(Path(ellipseIn: CGRect(x: 228, y: 218, width: 26, height: 26)), with: .color(Color(hex: "#FFF5BE")))
+            drawLeaf(in: &layer, origin: CGPoint(x: 268, y: 244), tip: CGPoint(x: 298, y: 212), width: 12, color: Color(hex: "#4FA67A"))
+        }
+        context.stroke(carafe, with: .color(Color(hex: "#A8D6DC")), lineWidth: 3.5)
+        // Cork stopper
+        context.fill(Path(roundedRect: CGRect(x: 238, y: 98, width: 48, height: 24), cornerRadius: 8), with: .color(Color(hex: "#D6A16E")))
+
+        // Right: Clear Drinking Glass with Ice Cubes & Lemon Wedge
+        context.fill(Path(ellipseIn: CGRect(x: 386, y: 280, width: 102, height: 14)), with: .color(Color(hex: "#8F6A48").opacity(0.20)))
+        context.fill(Path(ellipseIn: CGRect(x: 452, y: 170, width: 42, height: 42)), with: .color(Color(hex: "#F6CE58")))
+        context.fill(Path(ellipseIn: CGRect(x: 458, y: 176, width: 30, height: 30)), with: .color(Color(hex: "#FFF5BE")))
+        var glass = Path()
+        glass.move(to: CGPoint(x: 392, y: 188))
+        glass.addLine(to: CGPoint(x: 476, y: 188))
+        glass.addLine(to: CGPoint(x: 462, y: 284))
+        glass.addLine(to: CGPoint(x: 406, y: 284))
+        glass.closeSubpath()
+        context.fill(glass, with: .color(Color.white.opacity(0.75)))
+        context.drawLayer { layer in
+            layer.clip(to: glass)
+            layer.fill(Path(CGRect(x: 386, y: 216, width: 96, height: 74)), with: .color(Color(hex: "#5FBDC9").opacity(0.60)))
+            // Two soft ice cubes
+            layer.fill(Path(roundedRect: CGRect(x: 410, y: 222, width: 22, height: 22), cornerRadius: 5), with: .color(Color.white.opacity(0.55)))
+            layer.fill(Path(roundedRect: CGRect(x: 438, y: 234, width: 20, height: 20), cornerRadius: 5), with: .color(Color.white.opacity(0.45)))
+        }
+        context.stroke(glass, with: .color(Color(hex: "#A8D6DC")), lineWidth: 3)
+
+        // Floating Pure Water Drop Emblem + Bubbles
+        var drop = Path()
+        drop.move(to: CGPoint(x: 374, y: 84))
+        drop.addCurve(to: CGPoint(x: 396, y: 122), control1: CGPoint(x: 388, y: 102), control2: CGPoint(x: 396, y: 112))
+        drop.addCurve(to: CGPoint(x: 374, y: 142), control1: CGPoint(x: 396, y: 134), control2: CGPoint(x: 386, y: 142))
+        drop.addCurve(to: CGPoint(x: 352, y: 122), control1: CGPoint(x: 362, y: 142), control2: CGPoint(x: 352, y: 134))
+        drop.addCurve(to: CGPoint(x: 374, y: 84), control1: CGPoint(x: 352, y: 112), control2: CGPoint(x: 360, y: 102))
+        drop.closeSubpath()
+        context.fill(drop, with: .color(Color(hex: "#4FAEC0")))
+        drawSparkle(in: &context, center: CGPoint(x: 422, y: 98), radius: 10, color: Color(hex: "#E8A849"))
+    }
+
+    // MARK: - 13. Moon & Stars (moon.stars.fill): Cozy Night Window, Lamp & Pillow
+
+    private func drawMoonStarsScene(in context: inout GraphicsContext) {
+        fillWarmBackdrop(in: &context, top: "#E4E1EE", mid: "#EFE9F0", bottom: "#E5DACD", glowCenter: CGPoint(x: 164, y: 200), glowHex: "#FFE1A0")
+        drawArchedWindow(in: &context, x: 406, y: 26, w: 186, h: 248, skyHex: "#2A3658", sunHex: "#FFE194", isNight: true)
+
+        // Soft bed / nightstand foreground
+        drawDesk(in: &context, y: 278, topHex: "#D6B08E", frontHex: "#C29874")
+
+        // Left: Warm Mushroom Bedside Lamp
+        context.fill(Path(ellipseIn: CGRect(x: 92, y: 138, width: 148, height: 148)), with: .color(Color(hex: "#FFE19A").opacity(0.38)))
+        context.fill(Path(roundedRect: CGRect(x: 148, y: 214, width: 36, height: 66), cornerRadius: 14), with: .color(Color(hex: "#FFF8EC")))
+        var mushroomCap = Path()
+        mushroomCap.addArc(center: CGPoint(x: 166, y: 218), radius: 58, startAngle: .degrees(180), endAngle: .degrees(0), clockwise: false)
+        mushroomCap.closeSubpath()
+        context.fill(mushroomCap, with: .color(Color(hex: "#F2B66D")))
+
+        // Centerpiece: Plush Stacked Pillows & Soft Folded Blanket
+        context.fill(Path(roundedRect: CGRect(x: 244, y: 204, width: 158, height: 76), cornerRadius: 34), with: .color(Color(hex: "#FFFDF9")))
+        context.stroke(Path(roundedRect: CGRect(x: 244, y: 204, width: 158, height: 76), cornerRadius: 34), with: .color(Color(hex: "#E2D5C5")), lineWidth: 3)
+        context.fill(Path(roundedRect: CGRect(x: 266, y: 222, width: 146, height: 60), cornerRadius: 28), with: .color(Color(hex: "#C5D2E6")))
+        // Folded blanket edge
+        context.fill(Path(roundedRect: CGRect(x: 234, y: 256, width: 206, height: 28), cornerRadius: 14), with: .color(Color(hex: "#8F9FC2")))
+
+        // Right: Warm Chamomile Sleep Tea Cup
+        context.fill(Path(roundedRect: CGRect(x: 478, y: 236, width: 52, height: 44), cornerRadius: 16), with: .color(Color(hex: "#FFF9EE")))
+        var sleepSteam = Path()
+        sleepSteam.move(to: CGPoint(x: 504, y: 228))
+        sleepSteam.addCurve(to: CGPoint(x: 504, y: 194), control1: CGPoint(x: 494, y: 216), control2: CGPoint(x: 514, y: 206))
+        context.stroke(sleepSteam, with: .color(Color(hex: "#FFFFFF").opacity(0.8)), style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+
+        // Floating Golden Crescent Moon & Stars
+        context.fill(Path(ellipseIn: CGRect(x: 292, y: 80, width: 54, height: 54)), with: .color(Color(hex: "#F4C458")))
+        context.fill(Path(ellipseIn: CGRect(x: 308, y: 74, width: 48, height: 48)), with: .color(Color(hex: "#ECE7F0")))
+        drawSparkle(in: &context, center: CGPoint(x: 356, y: 92), radius: 11, color: Color(hex: "#F4C458"))
+        drawSparkle(in: &context, center: CGPoint(x: 258, y: 112), radius: 8, color: Color(hex: "#8F9FC2"))
+    }
+
+    // MARK: - 14. Sun (sun.max.fill): Morning Sunrise Window & Vintage Alarm Clock
+
+    private func drawSunMaxScene(in context: inout GraphicsContext) {
+        fillWarmBackdrop(in: &context, top: "#FCE8C8", mid: "#FDF4E2", bottom: "#F4E1C6", glowCenter: CGPoint(x: 320, y: 120), glowHex: "#FFD479")
+
+        // Open morning window with rising golden sun
+        context.fill(Path(roundedRect: CGRect(x: 130, y: 34, width: 380, height: 244), cornerRadius: 20), with: .color(Color(hex: "#FFF9EE")))
+        context.fill(Path(roundedRect: CGRect(x: 146, y: 48, width: 348, height: 220), cornerRadius: 12), with: .color(Color(hex: "#FCE7BE")))
+
+        // Rising sun disc + sunbeams
+        context.fill(Path(ellipseIn: CGRect(x: 246, y: 106, width: 148, height: 148)), with: .color(Color(hex: "#FFBE5C")))
+        for angle in stride(from: -150.0, through: -30.0, by: 30.0) {
+            let rad = angle * .pi / 180.0
+            var ray = Path()
+            ray.move(to: CGPoint(x: 320 + cos(rad) * 86, y: 180 + sin(rad) * 86))
+            ray.addLine(to: CGPoint(x: 320 + cos(rad) * 112, y: 180 + sin(rad) * 112))
+            context.stroke(ray, with: .color(Color(hex: "#FFBE5C").opacity(0.75)), style: StrokeStyle(lineWidth: 6, lineCap: .round))
+        }
+
+        // Soft sunrise hills inside window
+        var sHill = Path()
+        sHill.move(to: CGPoint(x: 146, y: 232))
+        sHill.addQuadCurve(to: CGPoint(x: 494, y: 226), control: CGPoint(x: 320, y: 196))
+        sHill.addLine(to: CGPoint(x: 494, y: 268))
+        sHill.addLine(to: CGPoint(x: 146, y: 268))
+        sHill.closeSubpath()
+        context.fill(sHill, with: .color(Color(hex: "#E6A876")))
+
+        // Billowing cream curtains left & right
+        var leftCurtain = Path()
+        leftCurtain.move(to: CGPoint(x: 130, y: 34))
+        leftCurtain.addLine(to: CGPoint(x: 214, y: 34))
+        leftCurtain.addQuadCurve(to: CGPoint(x: 162, y: 278), control: CGPoint(x: 204, y: 160))
+        leftCurtain.addLine(to: CGPoint(x: 130, y: 278))
+        leftCurtain.closeSubpath()
+        context.fill(leftCurtain, with: .color(Color(hex: "#FFFDF9").opacity(0.92)))
+
+        var rightCurtain = Path()
+        rightCurtain.move(to: CGPoint(x: 510, y: 34))
+        rightCurtain.addLine(to: CGPoint(x: 426, y: 34))
+        rightCurtain.addQuadCurve(to: CGPoint(x: 478, y: 278), control: CGPoint(x: 436, y: 160))
+        rightCurtain.addLine(to: CGPoint(x: 510, y: 278))
+        rightCurtain.closeSubpath()
+        context.fill(rightCurtain, with: .color(Color(hex: "#FFFDF9").opacity(0.92)))
+
+        // Windowsill
+        drawDesk(in: &context, y: 276, topHex: "#E5BA8C", frontHex: "#D4A16F")
+
+        // Centerpiece: Charming Vintage Twin-Bell Alarm Clock
+        context.fill(Path(ellipseIn: CGRect(x: 264, y: 280, width: 112, height: 14)), with: .color(Color(hex: "#9E6A3C").opacity(0.24)))
+        // Twin bells on top
+        context.fill(Path(ellipseIn: CGRect(x: 268, y: 174, width: 34, height: 34)), with: .color(Color(hex: "#E8A849")))
+        context.fill(Path(ellipseIn: CGRect(x: 338, y: 174, width: 34, height: 34)), with: .color(Color(hex: "#E8A849")))
+        // Feet
+        var feet = Path()
+        feet.move(to: CGPoint(x: 290, y: 268))
+        feet.addLine(to: CGPoint(x: 280, y: 282))
+        feet.move(to: CGPoint(x: 350, y: 268))
+        feet.addLine(to: CGPoint(x: 360, y: 282))
+        context.stroke(feet, with: .color(Color(hex: "#E8A849")), style: StrokeStyle(lineWidth: 6, lineCap: .round))
+        // Clock body
+        context.fill(Path(ellipseIn: CGRect(x: 272, y: 184, width: 96, height: 96)), with: .color(Color(hex: "#D96B43")))
+        context.fill(Path(ellipseIn: CGRect(x: 284, y: 196, width: 72, height: 72)), with: .color(Color(hex: "#FFFDF8")))
+        // Clock hands at 07:00
+        var hands = Path()
+        hands.move(to: CGPoint(x: 320, y: 232))
+        hands.addLine(to: CGPoint(x: 320, y: 208))
+        hands.move(to: CGPoint(x: 320, y: 232))
+        hands.addLine(to: CGPoint(x: 306, y: 244))
+        context.stroke(hands, with: .color(Color(hex: "#3E2F26")), style: StrokeStyle(lineWidth: 4, lineCap: .round))
+        context.fill(Path(ellipseIn: CGRect(x: 315, y: 227, width: 10, height: 10)), with: .color(Color(hex: "#D96B43")))
+
+        drawSparkle(in: &context, center: CGPoint(x: 224, y: 176), radius: 10, color: Color(hex: "#FFF9EE"))
+        drawSparkle(in: &context, center: CGPoint(x: 418, y: 172), radius: 10, color: Color(hex: "#FFF9EE"))
+    }
+
+    // MARK: - 15. Heart (heart.fill): Blooming Vase, Vital Heart & Warm Letter
+
+    private func drawHeartScene(in context: inout GraphicsContext) {
+        fillWarmBackdrop(in: &context, top: "#FCE8E2", mid: "#FDF3EE", bottom: "#F3E0D6", glowCenter: CGPoint(x: 320, y: 120), glowHex: "#FFD2C2")
+
+        // Subtle heartbeat wave across backdrop
+        var ecg = Path()
+        ecg.move(to: CGPoint(x: 48, y: 132))
+        ecg.addLine(to: CGPoint(x: 220, y: 132))
+        ecg.addLine(to: CGPoint(x: 242, y: 112))
+        ecg.addLine(to: CGPoint(x: 262, y: 150))
+        ecg.addLine(to: CGPoint(x: 286, y: 92))
+        ecg.addLine(to: CGPoint(x: 308, y: 144))
+        ecg.addLine(to: CGPoint(x: 326, y: 132))
+        ecg.addLine(to: CGPoint(x: 592, y: 132))
+        context.stroke(ecg, with: .color(Color(hex: "#E27664").opacity(0.28)), style: StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round))
+
+        drawDesk(in: &context, y: 276)
+
+        // Left: Ceramic Vase with Blooming Coral & Peach Tulips
+        context.fill(Path(ellipseIn: CGRect(x: 138, y: 280, width: 104, height: 14)), with: .color(Color(hex: "#9E6A3C").opacity(0.20)))
+        for (fx, fy, cHex) in [(168.0, 144.0, "#E67262"), (194.0, 126.0, "#F29C7E"), (218.0, 152.0, "#E8A849")] {
+            var stem = Path()
+            stem.move(to: CGPoint(x: 190, y: 214))
+            stem.addQuadCurve(to: CGPoint(x: fx, y: fy + 16), control: CGPoint(x: (190 + fx) * 0.5, y: 184))
+            context.stroke(stem, with: .color(Color(hex: "#5E9E75")), style: StrokeStyle(lineWidth: 4.5, lineCap: .round))
+            context.fill(Path(ellipseIn: CGRect(x: fx - 16, y: fy - 16, width: 32, height: 34)), with: .color(Color(hex: cHex)))
+        }
+        drawLeaf(in: &context, origin: CGPoint(x: 186, y: 214), tip: CGPoint(x: 144, y: 180), width: 13, color: Color(hex: "#67A97C"))
+        // Vase body
+        context.fill(Path(roundedRect: CGRect(x: 158, y: 206, width: 64, height: 78), cornerRadius: 24), with: .color(Color(hex: "#FFF9F2")))
+        context.fill(Path(CGRect(x: 158, y: 238, width: 64, height: 14)), with: .color(Color(hex: "#F2B6A0")))
+
+        // Centerpiece: Warm Envelope Sealed with a Coral Heart
+        context.fill(Path(ellipseIn: CGRect(x: 276, y: 280, width: 196, height: 15)), with: .color(Color(hex: "#9E6A3C").opacity(0.22)))
+        context.fill(Path(roundedRect: CGRect(x: 286, y: 198, width: 176, height: 86), cornerRadius: 14), with: .color(Color(hex: "#FFFDF9")))
+        context.stroke(Path(roundedRect: CGRect(x: 286, y: 198, width: 176, height: 86), cornerRadius: 14), with: .color(Color(hex: "#E6CBB8")), lineWidth: 3)
+        var flap = Path()
+        flap.move(to: CGPoint(x: 292, y: 204))
+        flap.addLine(to: CGPoint(x: 374, y: 248))
+        flap.addLine(to: CGPoint(x: 456, y: 204))
+        context.stroke(flap, with: .color(Color(hex: "#E6CBB8")), style: StrokeStyle(lineWidth: 3, lineJoin: .round))
+
+        // Floating Luminous Coral Heart Emblem above
+        let hcx: CGFloat = 374
+        let hcy: CGFloat = 124
+        context.fill(Path(ellipseIn: CGRect(x: hcx - 42, y: hcy - 42, width: 84, height: 84)), with: .color(Color(hex: "#E66D5E").opacity(0.14)))
+        var bigHeart = Path()
+        bigHeart.move(to: CGPoint(x: hcx, y: hcy + 26))
+        bigHeart.addCurve(to: CGPoint(x: hcx - 32, y: hcy - 6), control1: CGPoint(x: hcx - 26, y: hcy + 12), control2: CGPoint(x: hcx - 32, y: hcy + 4))
+        bigHeart.addCurve(to: CGPoint(x: hcx, y: hcy - 12), control1: CGPoint(x: hcx - 32, y: hcy - 24), control2: CGPoint(x: hcx - 8, y: hcy - 26))
+        bigHeart.addCurve(to: CGPoint(x: hcx + 32, y: hcy - 6), control1: CGPoint(x: hcx + 8, y: hcy - 26), control2: CGPoint(x: hcx + 32, y: hcy - 24))
+        bigHeart.addCurve(to: CGPoint(x: hcx, y: hcy + 26), control1: CGPoint(x: hcx + 32, y: hcy + 4), control2: CGPoint(x: hcx + 26, y: hcy + 12))
+        bigHeart.closeSubpath()
+        context.fill(bigHeart, with: .color(Color(hex: "#E66D5E")))
+
+        // Tiny wax seal heart on envelope
+        context.fill(Path(ellipseIn: CGRect(x: 362, y: 234, width: 24, height: 24)), with: .color(Color(hex: "#E66D5E")))
+
+        drawSparkle(in: &context, center: CGPoint(x: 440, y: 98), radius: 11, color: Color(hex: "#E8A849"))
+        drawSparkle(in: &context, center: CGPoint(x: 304, y: 96), radius: 9, color: Color(hex: "#E66D5E"))
+    }
+
+    // MARK: - 16. Music (music.note): Vintage Vinyl Record Player & Headphones
+
+    private func drawMusicScene(in context: inout GraphicsContext) {
+        fillWarmBackdrop(in: &context, top: "#F5EAE2", mid: "#FCF4EC", bottom: "#EEDCC8", glowCenter: CGPoint(x: 240, y: 120), glowHex: "#FFE1A4")
+
+        // Subtle warm soundwave arcs in background
+        for (r, a) in [(126.0, 0.12), (96.0, 0.18)] {
+            context.stroke(Path(ellipseIn: CGRect(x: 256 - r, y: 176 - r, width: r * 2, height: r * 2)), with: .color(Color(hex: "#D46B39").opacity(a)), lineWidth: 2.2)
+        }
+
+        drawDesk(in: &context, y: 276, topHex: "#DCA978", frontHex: "#C79260")
+
+        // Centerpiece Left: Walnut Vintage Vinyl Turntable
+        context.fill(Path(ellipseIn: CGRect(x: 108, y: 280, width: 276, height: 16)), with: .color(Color(hex: "#8F5D32").opacity(0.24)))
+        context.fill(Path(roundedRect: CGRect(x: 116, y: 204, width: 260, height: 80), cornerRadius: 16), with: .color(Color(hex: "#8C5A3C")))
+        context.fill(Path(roundedRect: CGRect(x: 126, y: 196, width: 240, height: 22), cornerRadius: 8), with: .color(Color(hex: "#A66E4C")))
+
+        // Spinning Vinyl Disc rising proudly from turntable
+        context.fill(Path(ellipseIn: CGRect(x: 150, y: 114, width: 158, height: 158)), with: .color(Color(hex: "#322B29")))
+        context.stroke(Path(ellipseIn: CGRect(x: 166, y: 130, width: 126, height: 126)), with: .color(Color.white.opacity(0.14)), lineWidth: 2)
+        context.stroke(Path(ellipseIn: CGRect(x: 184, y: 148, width: 90, height: 90)), with: .color(Color.white.opacity(0.12)), lineWidth: 2)
+        // Coral center label
+        context.fill(Path(ellipseIn: CGRect(x: 201, y: 165, width: 56, height: 56)), with: .color(Color(hex: "#E26D50")))
+        context.fill(Path(ellipseIn: CGRect(x: 223, y: 187, width: 12, height: 12)), with: .color(Color(hex: "#FFF8EC")))
+
+        // Brass Tonearm
+        context.fill(Path(ellipseIn: CGRect(x: 326, y: 166, width: 24, height: 24)), with: .color(Color(hex: "#E6AD4F")))
+        var tonearm = Path()
+        tonearm.move(to: CGPoint(x: 338, y: 178))
+        tonearm.addLine(to: CGPoint(x: 288, y: 226))
+        context.stroke(tonearm, with: .color(Color(hex: "#E6AD4F")), style: StrokeStyle(lineWidth: 6, lineCap: .round))
+
+        // Right: Cozy Pastel Over-Ear Headphones
+        context.fill(Path(ellipseIn: CGRect(x: 422, y: 278, width: 136, height: 16)), with: .color(Color(hex: "#8F5D32").opacity(0.22)))
+        var headband = Path()
+        headband.addArc(center: CGPoint(x: 490, y: 240), radius: 52, startAngle: .degrees(180), endAngle: .degrees(0), clockwise: false)
+        context.stroke(headband, with: .color(Color(hex: "#357A7E")), style: StrokeStyle(lineWidth: 12, lineCap: .round))
+        context.fill(Path(roundedRect: CGRect(x: 428, y: 230, width: 26, height: 50), cornerRadius: 12), with: .color(Color(hex: "#E69A72")))
+        context.fill(Path(roundedRect: CGRect(x: 526, y: 230, width: 26, height: 50), cornerRadius: 12), with: .color(Color(hex: "#E69A72")))
+
+        // Floating Musical Notes + Sparkles
+        drawMusicNote(in: &context, origin: CGPoint(x: 376, y: 118), scale: 1.0, color: Color(hex: "#D46B39"))
+        drawMusicNote(in: &context, origin: CGPoint(x: 452, y: 102), scale: 0.85, color: Color(hex: "#357A7E"))
+        drawSparkle(in: &context, center: CGPoint(x: 334, y: 84), radius: 10, color: Color(hex: "#E8A849"))
+    }
+
+    private func drawMusicNote(in context: inout GraphicsContext, origin: CGPoint, scale: CGFloat, color: Color) {
+        let x = origin.x
+        let y = origin.y
+        // Twin eighth note
+        context.fill(Path(ellipseIn: CGRect(x: x - 14 * scale, y: y + 12 * scale, width: 18 * scale, height: 13 * scale)), with: .color(color))
+        context.fill(Path(ellipseIn: CGRect(x: x + 16 * scale, y: y + 6 * scale, width: 18 * scale, height: 13 * scale)), with: .color(color))
+        var stems = Path()
+        stems.move(to: CGPoint(x: x + 2 * scale, y: y + 18 * scale))
+        stems.addLine(to: CGPoint(x: x + 2 * scale, y: y - 20 * scale))
+        stems.addLine(to: CGPoint(x: x + 32 * scale, y: y - 26 * scale))
+        stems.addLine(to: CGPoint(x: x + 32 * scale, y: y + 12 * scale))
+        context.stroke(stems, with: .color(color), style: StrokeStyle(lineWidth: 5 * scale, lineCap: .round, lineJoin: .round))
     }
 }
 
@@ -4550,3 +6849,1222 @@ private struct FocusExecutionModeSwitch: View {
         )
     }
 }
+
+private struct MoveToSuspendedBoxSheet: View {
+    let taskTitle: String
+    let initialCountdownDays: Int
+    let onConfirm: (Int) -> Void
+    let onCancel: () -> Void
+
+    @State private var countdownDays: Int
+
+    init(
+        taskTitle: String,
+        initialCountdownDays: Int,
+        onConfirm: @escaping (Int) -> Void,
+        onCancel: @escaping () -> Void
+    ) {
+        self.taskTitle = taskTitle
+        self.initialCountdownDays = max(1, min(120, initialCountdownDays))
+        self.onConfirm = onConfirm
+        self.onCancel = onCancel
+        _countdownDays = State(initialValue: max(1, min(120, initialCountdownDays)))
+    }
+
+    private var deadlineDateText: String {
+        let calendar = Calendar(identifier: .iso8601)
+        let target = calendar.date(
+            byAdding: .day,
+            value: countdownDays,
+            to: calendar.startOfDay(for: Date())
+        ) ?? Date()
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy/MM/dd"
+        return formatter.string(from: target)
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: WeekSpacing.lg) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(taskTitle)
+                        .font(.headline)
+                        .foregroundStyle(Color.textPrimary)
+                        .lineLimit(2)
+                    Text("决定截止日：\(deadlineDateText) 23:59")
+                        .font(.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(Color.textSecondary)
+                }
+
+                VStack(alignment: .leading, spacing: WeekSpacing.sm) {
+                    Text(String(localized: "flexible.suspend.deadline.title", defaultValue: "保留期限"))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.textPrimary)
+
+                    let presets = SuspendedCountdownPreset.options(includingDefault: initialCountdownDays)
+                    HStack(spacing: WeekSpacing.xs) {
+                        ForEach(presets, id: \.self) { days in
+                            let selected = countdownDays == days
+                            Button {
+                                countdownDays = days
+                            } label: {
+                                Text("\(days) 天")
+                                    .font(.caption.weight(.semibold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(selected ? Color.weekyiiOnPrimary : Color.textPrimary)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 7)
+                                    .background(
+                                        Capsule()
+                                            .fill(selected ? Color.weekyiiPrimary : Color.backgroundSecondary)
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                    Stepper(value: $countdownDays, in: 1...120) {
+                        Text("倒计时 \(countdownDays) 天")
+                            .font(.subheadline.weight(.medium))
+                            .monospacedDigit()
+                    }
+                    .padding(.top, 4)
+                }
+
+                Spacer(minLength: 0)
+
+                Button {
+                    onConfirm(countdownDays)
+                } label: {
+                    Text(String(localized: "flexible.action.move_to_suspended", defaultValue: "转入悬置箱"))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.weekyiiOnPrimary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 13)
+                        .background(
+                            RoundedRectangle(cornerRadius: WeekRadius.scaled(14), style: .continuous)
+                                .fill(Color.weekyiiPrimary)
+                        )
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("confirmMoveToSuspendedButton")
+            }
+            .padding(WeekSpacing.lg)
+            .navigationTitle(String(localized: "flexible.action.move_to_suspended", defaultValue: "转入悬置箱"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(String(localized: "action.cancel")) {
+                        onCancel()
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct FocusFilePreviewItem: Identifiable {
+    let id = UUID()
+    let url: URL
+}
+
+private struct FocusQuickLookSheet: UIViewControllerRepresentable {
+    let url: URL
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(url: url)
+    }
+
+    func makeUIViewController(context: Context) -> UINavigationController {
+        let controller = QLPreviewController()
+        controller.dataSource = context.coordinator
+        return UINavigationController(rootViewController: controller)
+    }
+
+    func updateUIViewController(_ uiViewController: UINavigationController, context: Context) {}
+
+    final class Coordinator: NSObject, QLPreviewControllerDataSource {
+        let url: URL
+
+        init(url: URL) {
+            self.url = url
+        }
+
+        func numberOfPreviewItems(in controller: QLPreviewController) -> Int {
+            1
+        }
+
+        func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> any QLPreviewItem {
+            url as NSURL
+        }
+    }
+}
+
+// MARK: - Today Completed Celebration Choreography (Theme-Specific, GPU-Only)
+
+/// Pure value-type visual style mapping every `WeekTheme` to its dedicated
+/// completion ceremony language. Keeps the view layer declarative and testable.
+enum CelebrationThemeStyle: Equatable {
+    case classic
+    case quenya
+    case astrolabe
+    case cat
+    case terminal
+    case brutal
+    case neon
+    case paper
+
+    enum ShockwaveKind: Equatable {
+        case concentricCircles
+        case engravedGoldOrbits
+        case counterRotatingAstrolabe
+        case sharpTerminalFrames
+        case brutalistSquares
+        case neonDualRings
+        case inkBloom
+    }
+
+    enum SweepKind: Equatable {
+        case diagonalSheen(Color)
+        case verticalScanline(Color)
+        case horizontalLaser(Color, Color)
+        case none
+    }
+
+    enum EmblemEntrance: Equatable {
+        /// Pops outward from tiny (`0.18 -> 1.0`) with elastic overshoot.
+        case elasticPop(damping: Double)
+        /// Slams down from above (`1.75 -> 1.0`) like an ink seal or brutalist stamp.
+        case stampImpact(restingTilt: Double)
+        /// Crisp polar rotation (`-45° -> 0°`) into alignment.
+        case orbitalLock
+    }
+
+    init(theme: WeekTheme) {
+        switch theme {
+        case .quenya, .lotr, .ring:
+            self = .quenya
+        case .astrolabe:
+            self = .astrolabe
+        case .cat:
+            self = .cat
+        case .terminal:
+            self = .terminal
+        case .brutal:
+            self = .brutal
+        case .neon:
+            self = .neon
+        case .paper:
+            self = .paper
+        default:
+            self = .classic
+        }
+    }
+
+    var shockwaveKind: ShockwaveKind {
+        switch self {
+        case .classic, .cat: return .concentricCircles
+        case .quenya: return .engravedGoldOrbits
+        case .astrolabe: return .counterRotatingAstrolabe
+        case .terminal: return .sharpTerminalFrames
+        case .brutal: return .brutalistSquares
+        case .neon: return .neonDualRings
+        case .paper: return .inkBloom
+        }
+    }
+
+    var sweepKind: SweepKind {
+        switch self {
+        case .classic: return .diagonalSheen(Color.white.opacity(0.32))
+        case .quenya: return .diagonalSheen(Color(hex: "#F6D992").opacity(0.34))
+        case .astrolabe: return .diagonalSheen(Color(hex: "#E6C67A").opacity(0.30))
+        case .cat: return .diagonalSheen(Color(hex: "#FFF1D6").opacity(0.32))
+        case .terminal: return .verticalScanline(Color(hex: "#4ADE80").opacity(0.42))
+        case .brutal: return .diagonalSheen(Color.white.opacity(0.45))
+        case .neon: return .horizontalLaser(Color(hex: "#00F5FF"), Color(hex: "#FF2A85"))
+        case .paper: return .none
+        }
+    }
+
+    var emblemEntrance: EmblemEntrance {
+        switch self {
+        case .classic, .quenya, .neon: return .elasticPop(damping: 0.52)
+        case .cat: return .elasticPop(damping: 0.45)
+        case .astrolabe: return .orbitalLock
+        case .terminal: return .elasticPop(damping: 0.78)
+        case .brutal: return .stampImpact(restingTilt: -2)
+        case .paper: return .stampImpact(restingTilt: -5)
+        }
+    }
+
+    var showsSunburstRays: Bool {
+        switch self {
+        case .paper: return false
+        default: return true
+        }
+    }
+
+    var statusAccentText: String? {
+        switch self {
+        case .quenya: return "\u{E02E}\u{E046}\u{E022}\u{E046}\u{E010}"
+        case .terminal: return "[OK] DAY_COMPLETED · EXIT 0"
+        default: return nil
+        }
+    }
+
+    func paletteColor(at index: Int) -> Color {
+        switch self {
+        case .classic:
+            switch index % 4 {
+            case 0: return .weekyiiOnFeature
+            case 1: return .weekyiiPrimaryLight
+            case 2: return .accentGreen
+            default: return Color.white.opacity(0.95)
+            }
+        case .quenya:
+            switch index % 4 {
+            case 0: return Color(hex: "#F6D992")
+            case 1: return Color(hex: "#E5B45B")
+            case 2: return Color(hex: "#FFF6DE")
+            default: return Color(hex: "#C98A3A")
+            }
+        case .astrolabe:
+            switch index % 4 {
+            case 0: return Color(hex: "#E8C97E")
+            case 1: return Color(hex: "#9AD8FF")
+            case 2: return Color(hex: "#FFF6E5")
+            default: return Color(hex: "#C8A055")
+            }
+        case .cat:
+            switch index % 4 {
+            case 0: return Color(hex: "#FFB86B")
+            case 1: return Color(hex: "#FF8A65")
+            case 2: return Color(hex: "#FFF2DF")
+            default: return Color(hex: "#FFD39B")
+            }
+        case .terminal:
+            switch index % 4 {
+            case 0: return Color(hex: "#4ADE80")
+            case 1: return Color(hex: "#22C55E")
+            case 2: return Color(hex: "#BBF7D0")
+            default: return Color(hex: "#86EFAC")
+            }
+        case .brutal:
+            switch index % 4 {
+            case 0: return Color(hex: "#FFE600")
+            case 1: return Color(hex: "#FF3B30")
+            case 2: return Color.black
+            default: return Color.white
+            }
+        case .neon:
+            switch index % 4 {
+            case 0: return Color(hex: "#00F5FF")
+            case 1: return Color(hex: "#FF2A85")
+            case 2: return Color(hex: "#B8FF00")
+            default: return Color.white
+            }
+        case .paper:
+            switch index % 4 {
+            case 0: return Color(hex: "#C83E2B")
+            case 1: return Color(hex: "#A83222")
+            case 2: return Color(hex: "#5E4F43")
+            default: return Color(hex: "#D96A54")
+            }
+        }
+    }
+
+    var coreFlashColors: [Color] {
+        switch self {
+        case .neon:
+            return [Color(hex: "#00F5FF").opacity(0.65), Color(hex: "#FF2A85").opacity(0.35), .clear]
+        case .terminal:
+            return [Color(hex: "#4ADE80").opacity(0.55), Color(hex: "#22C55E").opacity(0.25), .clear]
+        case .paper:
+            return [Color(hex: "#C83E2B").opacity(0.35), Color(hex: "#C83E2B").opacity(0.12), .clear]
+        case .quenya, .astrolabe:
+            return [Color(hex: "#FFF6DE").opacity(0.65), Color(hex: "#E5B45B").opacity(0.38), .clear]
+        default:
+            return [Color.white.opacity(0.65), Color.weekyiiPrimaryLight.opacity(0.35), .clear]
+        }
+    }
+}
+
+private struct CelebrationBurstParticle: Identifiable {
+    enum ShapeKind { case circle, streamer, diamond, star }
+    let id: Int
+    let wave: Int
+    let angleDegrees: Double
+    let distance: CGFloat
+    let dropY: CGFloat
+    let size: CGFloat
+    let shape: ShapeKind
+    let spinDegrees: Double
+    let tintIndex: Int
+
+    /// Deterministic two-wave radial burst covering the full card width with zero
+    /// runtime randomness or per-frame allocations.
+    static let presets: [CelebrationBurstParticle] = [
+        // Wave 1: 18 bold primary particles
+        .init(id: 0, wave: 1, angleDegrees: -95, distance: 108, dropY: 16, size: 11, shape: .star, spinDegrees: 190, tintIndex: 0),
+        .init(id: 1, wave: 1, angleDegrees: -72, distance: 132, dropY: 22, size: 12, shape: .streamer, spinDegrees: 240, tintIndex: 1),
+        .init(id: 2, wave: 1, angleDegrees: -52, distance: 120, dropY: 18, size: 9, shape: .diamond, spinDegrees: -180, tintIndex: 2),
+        .init(id: 3, wave: 1, angleDegrees: -32, distance: 148, dropY: 26, size: 13, shape: .streamer, spinDegrees: 290, tintIndex: 3),
+        .init(id: 4, wave: 1, angleDegrees: -14, distance: 138, dropY: 20, size: 10, shape: .star, spinDegrees: -210, tintIndex: 0),
+        .init(id: 5, wave: 1, angleDegrees: 6, distance: 152, dropY: 28, size: 12, shape: .streamer, spinDegrees: 260, tintIndex: 1),
+        .init(id: 6, wave: 1, angleDegrees: 26, distance: 126, dropY: 24, size: 9.5, shape: .diamond, spinDegrees: 175, tintIndex: 2),
+        .init(id: 7, wave: 1, angleDegrees: 48, distance: 116, dropY: 22, size: 8.5, shape: .circle, spinDegrees: 0, tintIndex: 3),
+        .init(id: 8, wave: 1, angleDegrees: 72, distance: 102, dropY: 18, size: 11, shape: .streamer, spinDegrees: -220, tintIndex: 0),
+        .init(id: 9, wave: 1, angleDegrees: 108, distance: 104, dropY: 18, size: 10, shape: .diamond, spinDegrees: 185, tintIndex: 1),
+        .init(id: 10, wave: 1, angleDegrees: 132, distance: 122, dropY: 24, size: 9, shape: .circle, spinDegrees: 0, tintIndex: 2),
+        .init(id: 11, wave: 1, angleDegrees: 154, distance: 142, dropY: 26, size: 12.5, shape: .streamer, spinDegrees: -275, tintIndex: 3),
+        .init(id: 12, wave: 1, angleDegrees: 174, distance: 154, dropY: 22, size: 11, shape: .star, spinDegrees: 215, tintIndex: 0),
+        .init(id: 13, wave: 1, angleDegrees: 194, distance: 140, dropY: 24, size: 12, shape: .streamer, spinDegrees: -250, tintIndex: 1),
+        .init(id: 14, wave: 1, angleDegrees: 214, distance: 128, dropY: 20, size: 9.5, shape: .diamond, spinDegrees: 195, tintIndex: 2),
+        .init(id: 15, wave: 1, angleDegrees: 234, distance: 134, dropY: 18, size: 12, shape: .streamer, spinDegrees: -230, tintIndex: 3),
+        .init(id: 16, wave: 1, angleDegrees: 254, distance: 114, dropY: 14, size: 10, shape: .star, spinDegrees: 170, tintIndex: 0),
+        .init(id: 17, wave: 1, angleDegrees: 286, distance: 106, dropY: 16, size: 8.5, shape: .circle, spinDegrees: 0, tintIndex: 1),
+
+        // Wave 2 (+0.14s): 10 secondary sparkle pops
+        .init(id: 18, wave: 2, angleDegrees: -82, distance: 86, dropY: 12, size: 9, shape: .star, spinDegrees: -160, tintIndex: 3),
+        .init(id: 19, wave: 2, angleDegrees: -42, distance: 98, dropY: 16, size: 10, shape: .streamer, spinDegrees: 210, tintIndex: 0),
+        .init(id: 20, wave: 2, angleDegrees: -4, distance: 108, dropY: 18, size: 8.5, shape: .diamond, spinDegrees: -175, tintIndex: 2),
+        .init(id: 21, wave: 2, angleDegrees: 36, distance: 94, dropY: 16, size: 9, shape: .star, spinDegrees: 180, tintIndex: 1),
+        .init(id: 22, wave: 2, angleDegrees: 88, distance: 78, dropY: 12, size: 7.5, shape: .circle, spinDegrees: 0, tintIndex: 3),
+        .init(id: 23, wave: 2, angleDegrees: 140, distance: 96, dropY: 16, size: 10, shape: .streamer, spinDegrees: -200, tintIndex: 0),
+        .init(id: 24, wave: 2, angleDegrees: 182, distance: 110, dropY: 18, size: 9.5, shape: .star, spinDegrees: 190, tintIndex: 2),
+        .init(id: 25, wave: 2, angleDegrees: 222, distance: 98, dropY: 14, size: 8.5, shape: .diamond, spinDegrees: -165, tintIndex: 1),
+        .init(id: 26, wave: 2, angleDegrees: 262, distance: 86, dropY: 12, size: 9.5, shape: .streamer, spinDegrees: 220, tintIndex: 3),
+        .init(id: 27, wave: 2, angleDegrees: 312, distance: 90, dropY: 14, size: 8, shape: .circle, spinDegrees: 0, tintIndex: 0),
+    ]
+
+    var targetOffset: CGSize {
+        let radians = angleDegrees * .pi / 180
+        return CGSize(
+            width: CGFloat(Foundation.cos(radians)) * distance,
+            height: CGFloat(Foundation.sin(radians)) * distance + dropY
+        )
+    }
+}
+
+private struct TodayCompletedCelebrationSection: View {
+    let completedTasks: [TaskItem]
+    let theme: WeekTheme
+    let reduceMotion: Bool
+    @State private var replayToken = 0
+    @State private var listRevealed = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: WeekSpacing.lg) {
+            TodayCompletedCelebrationCard(
+                theme: theme,
+                reduceMotion: reduceMotion,
+                replayToken: replayToken,
+                onDebugReplay: {
+                    replayToken &+= 1
+                }
+            )
+
+            WeekCard {
+                VStack(alignment: .leading, spacing: WeekSpacing.md) {
+                    WeekSectionHeader(
+                        systemImage: "checkmark.circle.fill",
+                        title: String(localized: "complete.title"),
+                        count: completedTasks.count,
+                        tint: .accentGreen
+                    )
+
+                    CompleteZoneView(tasks: completedTasks)
+                }
+            }
+            .scaleEffect(listRevealed || reduceMotion ? 1 : 0.95)
+            .opacity(listRevealed || reduceMotion ? 1 : 0)
+            .offset(y: listRevealed || reduceMotion ? 0 : 26)
+        }
+        .task(id: replayToken) {
+            if reduceMotion {
+                listRevealed = true
+                return
+            }
+            listRevealed = false
+            try? await Task.sleep(nanoseconds: 280_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(.spring(response: 0.44, dampingFraction: 0.78)) {
+                listRevealed = true
+            }
+        }
+    }
+}
+
+struct TodayCompletedCelebrationCard: View {
+    let theme: WeekTheme
+    let reduceMotion: Bool
+    var replayToken: Int = 0
+    var onDebugReplay: (() -> Void)? = nil
+
+    @State private var cardRevealed = false
+    @State private var emblemRevealed = false
+    @State private var coreFlashExpanded = false
+    @State private var ring1Expanded = false
+    @State private var ring2Expanded = false
+    @State private var ring3Expanded = false
+    @State private var raysExpanded = false
+    @State private var wave1Expanded = false
+    @State private var wave2Expanded = false
+    @State private var sweepProgress = false
+    @State private var titleRevealed = false
+    @State private var messageRevealed = false
+
+    private let rayAngles: [Double] = [0, 45, 90, 135, 180, 225, 270, 315]
+    private var style: CelebrationThemeStyle { CelebrationThemeStyle(theme: theme) }
+
+    var body: some View {
+        WeekCard(useGradient: true) {
+            VStack(spacing: WeekSpacing.lg) {
+                ZStack {
+                    if !reduceMotion {
+                        coreFlashLayer
+                        shockwaveLayer
+                        if style.showsSunburstRays {
+                            sunburstRaysLayer
+                        }
+                        particleBurstLayer
+                    }
+                    emblemView
+                        #if DEBUG
+                        .onTapGesture {
+                            onDebugReplay?()
+                        }
+                        #endif
+                }
+                .frame(height: 112)
+
+                if let accentText = style.statusAccentText {
+                    Text(accentText)
+                        .font(style == .quenya
+                              ? .custom("AlcarinTengwar-Regular", size: 15)
+                              : .system(size: 12, weight: .bold, design: .monospaced))
+                        .foregroundColor(style == .terminal ? Color(hex: "#4ADE80") : .weekyiiPrimaryLight.opacity(0.92))
+                        .opacity(titleRevealed || reduceMotion ? 1 : 0)
+                        .offset(y: titleRevealed || reduceMotion ? 0 : 8)
+                }
+
+                Text(String(localized: "completed.congratulations"))
+                    .font(.titleMedium.weight(.bold))
+                    .foregroundColor(.weekyiiOnFeature)
+                    .scaleEffect(titleRevealed || reduceMotion ? 1.0 : 0.86)
+                    .opacity(titleRevealed || reduceMotion ? 1 : 0)
+                    .offset(y: titleRevealed || reduceMotion ? 0 : 16)
+
+                Text(String(localized: "completed.message"))
+                    .font(.bodyMedium)
+                    .foregroundColor(.weekyiiOnFeatureSecondary)
+                    .multilineTextAlignment(.center)
+                    .opacity(messageRevealed || reduceMotion ? 1 : 0)
+                    .offset(y: messageRevealed || reduceMotion ? 0 : 14)
+            }
+            .frame(maxWidth: .infinity)
+            .weekPaddingVertical(WeekSpacing.xl)
+        }
+        .overlay {
+            if !reduceMotion {
+                cardSweepOverlay
+            }
+        }
+        .scaleEffect(cardRevealed || reduceMotion ? 1.0 : 0.84)
+        .offset(y: cardRevealed || reduceMotion ? 0 : 24)
+        .opacity(cardRevealed || reduceMotion ? 1 : 0)
+        .task(id: "\(replayToken)-\(theme.rawValue)-\(reduceMotion)") {
+            await playCelebrationSequence()
+        }
+    }
+
+    // MARK: - Composable Theme Layers
+
+    private var coreFlashLayer: some View {
+        Circle()
+            .fill(
+                RadialGradient(
+                    colors: style.coreFlashColors,
+                    center: .center,
+                    startRadius: 4,
+                    endRadius: 66
+                )
+            )
+            .frame(width: 132, height: 132)
+            .scaleEffect(coreFlashExpanded ? 1.9 : 0.25)
+            .opacity(coreFlashExpanded ? 0 : (emblemRevealed ? 0.95 : 0))
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var shockwaveLayer: some View {
+        switch style.shockwaveKind {
+        case .concentricCircles:
+            Circle()
+                .stroke(style.paletteColor(at: 0).opacity(ring1Expanded ? 0 : 0.72), lineWidth: 3.5)
+                .frame(width: 78, height: 78)
+                .scaleEffect(ring1Expanded ? 2.45 : 0.35)
+                .accessibilityHidden(true)
+            Circle()
+                .stroke(style.paletteColor(at: 1).opacity(ring2Expanded ? 0 : 0.75), lineWidth: 2.2)
+                .frame(width: 68, height: 68)
+                .scaleEffect(ring2Expanded ? 2.0 : 0.30)
+                .accessibilityHidden(true)
+            Circle()
+                .stroke(style.paletteColor(at: 3).opacity(ring3Expanded ? 0 : 0.65), lineWidth: 1.5)
+                .frame(width: 58, height: 58)
+                .scaleEffect(ring3Expanded ? 1.6 : 0.25)
+                .accessibilityHidden(true)
+
+        case .engravedGoldOrbits:
+            Circle()
+                .stroke(Color(hex: "#F6D992").opacity(ring1Expanded ? 0 : 0.78), lineWidth: 3)
+                .frame(width: 82, height: 82)
+                .scaleEffect(ring1Expanded ? 2.4 : 0.38)
+                .accessibilityHidden(true)
+            Circle()
+                .stroke(
+                    Color(hex: "#E5B45B").opacity(ring2Expanded ? 0 : 0.85),
+                    style: StrokeStyle(lineWidth: 2, dash: [6, 5])
+                )
+                .frame(width: 72, height: 72)
+                .rotationEffect(.degrees(ring2Expanded ? 42 : 0))
+                .scaleEffect(ring2Expanded ? 1.95 : 0.32)
+                .accessibilityHidden(true)
+            Circle()
+                .stroke(Color(hex: "#FFF6DE").opacity(ring3Expanded ? 0 : 0.68), lineWidth: 1.5)
+                .frame(width: 60, height: 60)
+                .scaleEffect(ring3Expanded ? 1.55 : 0.28)
+                .accessibilityHidden(true)
+
+        case .counterRotatingAstrolabe:
+            Circle()
+                .stroke(
+                    Color(hex: "#E8C97E").opacity(ring1Expanded ? 0 : 0.82),
+                    style: StrokeStyle(lineWidth: 2.5, dash: [10, 6])
+                )
+                .frame(width: 86, height: 86)
+                .rotationEffect(.degrees(ring1Expanded ? 54 : -12))
+                .scaleEffect(ring1Expanded ? 2.35 : 0.42)
+                .accessibilityHidden(true)
+            Circle()
+                .stroke(
+                    Color(hex: "#9AD8FF").opacity(ring2Expanded ? 0 : 0.78),
+                    style: StrokeStyle(lineWidth: 2, dash: [4, 5])
+                )
+                .frame(width: 72, height: 72)
+                .rotationEffect(.degrees(ring2Expanded ? -66 : 12))
+                .scaleEffect(ring2Expanded ? 1.90 : 0.34)
+                .accessibilityHidden(true)
+            Circle()
+                .stroke(Color(hex: "#FFF6E5").opacity(ring3Expanded ? 0 : 0.65), lineWidth: 1.2)
+                .frame(width: 58, height: 58)
+                .scaleEffect(ring3Expanded ? 1.50 : 0.28)
+                .accessibilityHidden(true)
+
+        case .sharpTerminalFrames:
+            RoundedRectangle(cornerRadius: 2)
+                .stroke(Color(hex: "#4ADE80").opacity(ring1Expanded ? 0 : 0.85), lineWidth: 2.5)
+                .frame(width: 76, height: 76)
+                .scaleEffect(ring1Expanded ? 2.35 : 0.45)
+                .accessibilityHidden(true)
+            RoundedRectangle(cornerRadius: 2)
+                .stroke(Color(hex: "#86EFAC").opacity(ring2Expanded ? 0 : 0.72), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
+                .frame(width: 66, height: 66)
+                .scaleEffect(ring2Expanded ? 1.85 : 0.35)
+                .accessibilityHidden(true)
+
+        case .brutalistSquares:
+            Rectangle()
+                .stroke(Color.black.opacity(ring1Expanded ? 0 : 0.90), lineWidth: 4)
+                .frame(width: 74, height: 74)
+                .rotationEffect(.degrees(ring1Expanded ? 14 : 0))
+                .scaleEffect(ring1Expanded ? 2.30 : 0.45)
+                .accessibilityHidden(true)
+            Rectangle()
+                .stroke(Color(hex: "#FFE600").opacity(ring2Expanded ? 0 : 0.95), lineWidth: 3)
+                .frame(width: 66, height: 66)
+                .rotationEffect(.degrees(ring2Expanded ? -12 : 0))
+                .scaleEffect(ring2Expanded ? 1.85 : 0.38)
+                .accessibilityHidden(true)
+
+        case .neonDualRings:
+            Circle()
+                .stroke(Color(hex: "#00F5FF").opacity(ring1Expanded ? 0 : 0.92), lineWidth: 3.2)
+                .frame(width: 80, height: 80)
+                .scaleEffect(ring1Expanded ? 2.45 : 0.35)
+                .accessibilityHidden(true)
+            Circle()
+                .stroke(Color(hex: "#FF2A85").opacity(ring2Expanded ? 0 : 0.90), lineWidth: 2.6)
+                .frame(width: 70, height: 70)
+                .scaleEffect(ring2Expanded ? 2.05 : 0.30)
+                .accessibilityHidden(true)
+            Circle()
+                .stroke(Color(hex: "#B8FF00").opacity(ring3Expanded ? 0 : 0.78), lineWidth: 1.6)
+                .frame(width: 60, height: 60)
+                .scaleEffect(ring3Expanded ? 1.65 : 0.25)
+                .accessibilityHidden(true)
+
+        case .inkBloom:
+            Circle()
+                .stroke(Color(hex: "#C83E2B").opacity(ring1Expanded ? 0 : 0.48), lineWidth: 4.5)
+                .frame(width: 74, height: 74)
+                .scaleEffect(ring1Expanded ? 1.95 : 0.65)
+                .accessibilityHidden(true)
+            Circle()
+                .stroke(Color(hex: "#C83E2B").opacity(ring2Expanded ? 0 : 0.30), lineWidth: 2)
+                .frame(width: 68, height: 68)
+                .scaleEffect(ring2Expanded ? 1.55 : 0.70)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var sunburstRaysLayer: some View {
+        ForEach(rayAngles, id: \.self) { angle in
+            let rayWidth: CGFloat = style == .brutal ? 5 : (style == .terminal ? 3.5 : 3)
+            let rayColor = style == .neon
+                ? (Int(angle) % 90 == 0 ? Color(hex: "#00F5FF") : Color(hex: "#FF2A85"))
+                : style.paletteColor(at: 0)
+            Rectangle()
+                .fill(rayColor.opacity(raysExpanded ? 0 : 0.85))
+                .frame(width: rayWidth, height: raysExpanded ? 24 : 8)
+                .clipShape(RoundedRectangle(cornerRadius: (style == .brutal || style == .terminal) ? 0 : 2))
+                .offset(y: raysExpanded ? -78 : -24)
+                .rotationEffect(.degrees(angle))
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var particleBurstLayer: some View {
+        ForEach(CelebrationBurstParticle.presets) { particle in
+            let expanded = particle.wave == 1 ? wave1Expanded : wave2Expanded
+            let active = style == .paper ? (particle.wave == 1 && particle.id % 2 == 0) : true
+            if active {
+                particleView(particle)
+                    .offset(expanded ? particle.targetOffset : .zero)
+                    .rotationEffect(.degrees(expanded ? particle.spinDegrees : 0))
+                    .scaleEffect(expanded ? 0.65 : 0.20)
+                    .opacity(expanded ? 0 : (emblemRevealed ? 1.0 : 0))
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var emblemView: some View {
+        let initialScale: CGFloat = {
+            switch style.emblemEntrance {
+            case .elasticPop: return 0.18
+            case .stampImpact: return 1.75
+            case .orbitalLock: return 0.35
+            }
+        }()
+        let initialRotation: Double = {
+            switch style.emblemEntrance {
+            case .elasticPop: return -26
+            case .stampImpact: return 14
+            case .orbitalLock: return -55
+            }
+        }()
+        let restingRotation: Double = {
+            switch style.emblemEntrance {
+            case .stampImpact(let tilt): return tilt
+            default: return 0
+            }
+        }()
+
+        emblemArtwork
+            .scaleEffect(emblemRevealed || reduceMotion ? 1.0 : initialScale)
+            .rotationEffect(.degrees(emblemRevealed || reduceMotion ? restingRotation : initialRotation))
+            .opacity(emblemRevealed || reduceMotion ? 1 : 0)
+    }
+
+    @ViewBuilder
+    private var emblemArtwork: some View {
+        switch style {
+        case .quenya:
+            ThemedSymbol(systemName: "party.popper.fill", glyph: .whiteTree, size: 64)
+                .font(.system(size: 56))
+                .foregroundColor(Color(hex: "#F6D992"))
+
+        case .astrolabe:
+            AstrolabeGlyphView(glyph: .northStar)
+                .frame(width: 64, height: 64)
+                .foregroundStyle(Color(hex: "#E8C97E"))
+
+        case .cat:
+            CatGlyphView(glyph: .paw)
+                .frame(width: 64, height: 64)
+                .foregroundStyle(Color.weekyiiOnFeature)
+
+        case .terminal:
+            HStack(spacing: 6) {
+                Text("[")
+                    .foregroundStyle(Color(hex: "#4ADE80").opacity(0.75))
+                Image(systemName: "checkmark.rectangle.fill")
+                    .foregroundStyle(Color(hex: "#4ADE80"))
+                Text("]")
+                    .foregroundStyle(Color(hex: "#4ADE80").opacity(0.75))
+            }
+            .font(.system(size: 38, weight: .bold, design: .monospaced))
+
+        case .brutal:
+            ZStack {
+                Rectangle()
+                    .fill(Color.black)
+                    .frame(width: 68, height: 68)
+                    .offset(x: 4, y: 4)
+                Rectangle()
+                    .fill(Color(hex: "#FFE600"))
+                    .frame(width: 68, height: 68)
+                    .overlay(Rectangle().stroke(Color.black, lineWidth: 3))
+                Image(systemName: "checkmark.seal.fill")
+                    .font(.system(size: 36, weight: .black))
+                    .foregroundStyle(Color.black)
+            }
+
+        case .neon:
+            Image(systemName: "sparkles")
+                .font(.system(size: 56, weight: .bold))
+                .foregroundStyle(
+                    LinearGradient(
+                        colors: [Color(hex: "#00F5FF"), Color(hex: "#FF2A85")],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+
+        case .paper:
+            ZStack {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .stroke(Color(hex: "#C83E2B"), lineWidth: 3)
+                    .frame(width: 66, height: 66)
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .stroke(Color(hex: "#C83E2B").opacity(0.55), lineWidth: 1)
+                    .frame(width: 58, height: 58)
+                Image(systemName: "checkmark")
+                    .font(.system(size: 30, weight: .heavy))
+                    .foregroundStyle(Color(hex: "#C83E2B"))
+            }
+
+        case .classic:
+            ThemedSymbol(systemName: "party.popper.fill", glyph: .whiteTree, size: 62)
+                .font(.system(size: 56))
+                .foregroundColor(.weekyiiOnFeature)
+        }
+    }
+
+    @ViewBuilder
+    private var cardSweepOverlay: some View {
+        switch style.sweepKind {
+        case .diagonalSheen(let highlight):
+            GeometryReader { proxy in
+                LinearGradient(
+                    colors: [.clear, highlight.opacity(0.28), highlight, highlight.opacity(0.28), .clear],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+                .frame(width: max(proxy.size.width * 0.42, 110), height: proxy.size.height * 1.8)
+                .rotationEffect(.degrees(22))
+                .offset(
+                    x: sweepProgress ? proxy.size.width + 140 : -proxy.size.width * 0.7,
+                    y: -proxy.size.height * 0.4
+                )
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: WeekRadius.large, style: .continuous))
+
+        case .verticalScanline(let color):
+            GeometryReader { proxy in
+                LinearGradient(
+                    colors: [.clear, color, .clear],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(width: proxy.size.width, height: 34)
+                .offset(y: sweepProgress ? proxy.size.height + 40 : -40)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+
+        case .horizontalLaser(let leading, let trailing):
+            GeometryReader { proxy in
+                LinearGradient(
+                    colors: [.clear, leading.opacity(0.55), trailing.opacity(0.55), .clear],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+                .frame(width: max(proxy.size.width * 0.48, 120), height: proxy.size.height)
+                .offset(x: sweepProgress ? proxy.size.width + 120 : -proxy.size.width * 0.65)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: WeekRadius.large, style: .continuous))
+
+        case .none:
+            EmptyView()
+        }
+    }
+
+    @ViewBuilder
+    private func particleView(_ particle: CelebrationBurstParticle) -> some View {
+        let color = style.paletteColor(at: particle.tintIndex)
+        switch style {
+        case .cat:
+            if particle.shape == .star {
+                CatGlyphView(glyph: .paw)
+                    .frame(width: particle.size + 4, height: particle.size + 4)
+                    .foregroundStyle(color)
+            } else if particle.shape == .diamond {
+                Image(systemName: "heart.fill")
+                    .font(.system(size: particle.size, weight: .bold))
+                    .foregroundStyle(color)
+            } else {
+                Circle()
+                    .fill(color)
+                    .frame(width: particle.size, height: particle.size)
+            }
+
+        case .terminal, .brutal:
+            if particle.shape == .streamer {
+                Rectangle()
+                    .fill(color)
+                    .frame(width: particle.size * 1.5, height: particle.size * 0.5)
+            } else {
+                Rectangle()
+                    .fill(color)
+                    .frame(width: particle.size, height: particle.size)
+            }
+
+        case .paper:
+            Circle()
+                .fill(color)
+                .frame(width: particle.size * 0.85, height: particle.size * 0.85)
+
+        default:
+            switch particle.shape {
+            case .circle:
+                Circle()
+                    .fill(color)
+                    .frame(width: particle.size, height: particle.size)
+            case .streamer:
+                Capsule()
+                    .fill(color)
+                    .frame(width: particle.size * 1.7, height: particle.size * 0.48)
+            case .diamond:
+                Rectangle()
+                    .fill(color)
+                    .frame(width: particle.size, height: particle.size)
+                    .rotationEffect(.degrees(45))
+            case .star:
+                Image(systemName: "sparkle")
+                    .font(.system(size: particle.size + 2, weight: .bold))
+                    .foregroundStyle(color)
+            }
+        }
+    }
+
+    @MainActor
+    private func playCelebrationSequence() async {
+        if reduceMotion {
+            cardRevealed = true
+            emblemRevealed = true
+            coreFlashExpanded = true
+            ring1Expanded = true
+            ring2Expanded = true
+            ring3Expanded = true
+            raysExpanded = true
+            wave1Expanded = true
+            wave2Expanded = true
+            sweepProgress = true
+            titleRevealed = true
+            messageRevealed = true
+            return
+        }
+
+        cardRevealed = false
+        emblemRevealed = false
+        coreFlashExpanded = false
+        ring1Expanded = false
+        ring2Expanded = false
+        ring3Expanded = false
+        raysExpanded = false
+        wave1Expanded = false
+        wave2Expanded = false
+        sweepProgress = false
+        titleRevealed = false
+        messageRevealed = false
+
+        // Commit initial collapsed frame before firing choreography.
+        await Task.yield()
+        guard !Task.isCancelled else { return }
+
+        // Beat 1 (0.00s): Heavy punch-in + theme-specific emblem entrance + wave 1 burst + sweep
+        UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+
+        withAnimation(.spring(response: 0.42, dampingFraction: 0.72)) {
+            cardRevealed = true
+        }
+        switch style.emblemEntrance {
+        case .elasticPop(let damping):
+            withAnimation(.spring(response: 0.48, dampingFraction: damping)) {
+                emblemRevealed = true
+            }
+        case .stampImpact:
+            withAnimation(.spring(response: 0.30, dampingFraction: 0.66)) {
+                emblemRevealed = true
+            }
+        case .orbitalLock:
+            withAnimation(.spring(response: 0.54, dampingFraction: 0.70)) {
+                emblemRevealed = true
+            }
+        }
+
+        withAnimation(.easeOut(duration: 0.65)) {
+            coreFlashExpanded = true
+            raysExpanded = true
+        }
+        withAnimation(.easeOut(duration: 0.85)) {
+            ring1Expanded = true
+        }
+        withAnimation(.easeOut(duration: 1.15)) {
+            wave1Expanded = true
+        }
+        withAnimation(.easeInOut(duration: 0.88).delay(0.10)) {
+            sweepProgress = true
+        }
+
+        // Staggered shockwave ring 2 (+0.07s)
+        try? await Task.sleep(nanoseconds: 70_000_000)
+        guard !Task.isCancelled else { return }
+        withAnimation(.easeOut(duration: 0.85)) {
+            ring2Expanded = true
+        }
+
+        // Beat 2 (+0.14s): Success haptic + ring 3 + Wave 2 sparkle burst + Title pop
+        try? await Task.sleep(nanoseconds: 70_000_000)
+        guard !Task.isCancelled else { return }
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        withAnimation(.easeOut(duration: 0.80)) {
+            ring3Expanded = true
+        }
+        withAnimation(.easeOut(duration: 1.05)) {
+            wave2Expanded = true
+        }
+        withAnimation(.spring(response: 0.40, dampingFraction: 0.72)) {
+            titleRevealed = true
+        }
+
+        // Subtitle (+0.22s)
+        try? await Task.sleep(nanoseconds: 85_000_000)
+        guard !Task.isCancelled else { return }
+        withAnimation(WeekMotion.gentle(reduceMotion: false)) {
+            messageRevealed = true
+        }
+    }
+}
+
+#if DEBUG
+/// Lightweight sandbox harness that mounts the production `TodayCompletedCelebrationCard`
+/// so developers can replay the transition without mutating SwiftData.
+struct TodayCompletionAnimationPreviewSheet: View {
+    private enum PreviewPhase {
+        case lastFocusTask
+        case completed
+    }
+
+    private struct MockCompletedTask: Identifiable {
+        let id = UUID()
+        let title: String
+        let time: String
+    }
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.weekyiiReduceMotion) private var appReduceMotion
+    @EnvironmentObject private var userSettings: UserSettings
+    @State private var phase: PreviewPhase = .lastFocusTask
+    @State private var replayToken = 0
+    @State private var simulateReduceMotion = false
+    @State private var listRevealed = false
+
+    private let mockTasks: [MockCompletedTask] = [
+        .init(title: "整理周计划与核心目标", time: "10:15"),
+        .init(title: "核对 1.2.2 持久化回归数据", time: "15:40"),
+        .init(title: "完成今日最后一项专注任务", time: "19:30"),
+    ]
+
+    private var effectiveReduceMotion: Bool {
+        appReduceMotion || simulateReduceMotion
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: WeekSpacing.lg) {
+                    Group {
+                        if phase == .lastFocusTask {
+                            mockFocusCard
+                                .id("preview.focus")
+                                .transition(
+                                    effectiveReduceMotion
+                                        ? .opacity
+                                        : .asymmetric(
+                                            insertion: .opacity.combined(with: .scale(scale: 0.96)),
+                                            removal: .opacity
+                                                .combined(with: .scale(scale: 0.90))
+                                                .combined(with: .offset(y: -18))
+                                        )
+                                )
+                        } else {
+                            VStack(alignment: .leading, spacing: WeekSpacing.lg) {
+                                TodayCompletedCelebrationCard(
+                                    theme: userSettings.selectedTheme,
+                                    reduceMotion: effectiveReduceMotion,
+                                    replayToken: replayToken,
+                                    onDebugReplay: { replayOnlyCelebration() }
+                                )
+
+                                mockCompletedListCard
+                                    .scaleEffect(listRevealed || effectiveReduceMotion ? 1 : 0.95)
+                                    .opacity(listRevealed || effectiveReduceMotion ? 1 : 0)
+                                    .offset(y: listRevealed || effectiveReduceMotion ? 0 : 26)
+                            }
+                            .id("preview.completed")
+                            .transition(.opacity)
+                        }
+                    }
+                    .animation(WeekMotion.gentle(reduceMotion: effectiveReduceMotion), value: phase)
+
+                    WeekCard {
+                        VStack(alignment: .leading, spacing: WeekSpacing.sm) {
+                            Toggle("模拟「减少动效」降级", isOn: $simulateReduceMotion)
+                                .font(.subheadline.weight(.medium))
+
+                            HStack(spacing: WeekSpacing.sm) {
+                                Button("重播完整切换") {
+                                    replayFullTransition()
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(.weekyiiPrimary)
+
+                                if phase == .completed {
+                                    Button("仅重播庆祝") {
+                                        replayOnlyCelebration()
+                                    }
+                                    .buttonStyle(.bordered)
+                                }
+                            }
+                        }
+                    }
+                }
+                .weekPadding(WeekSpacing.base)
+            }
+            .background(Color.backgroundPrimary.ignoresSafeArea())
+            .navigationTitle("今日结算动画预览（\(userSettings.selectedTheme.displayName)）")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(String(localized: "action.done")) {
+                        dismiss()
+                    }
+                }
+            }
+        }
+    }
+
+    private var mockFocusCard: some View {
+        WeekCard(useGradient: true) {
+            VStack(alignment: .leading, spacing: WeekSpacing.md) {
+                WeekFeatureLabel(systemImage: "target", title: String(localized: "focus.title"))
+
+                Text("完成今日最后一项专注任务")
+                    .font(.titleMedium)
+                    .foregroundColor(.weekyiiOnFeature)
+
+                Text("当前主题：\(userSettings.selectedTheme.displayName)。点击下方按钮体验真实结算组件动画。")
+                    .font(.caption)
+                    .foregroundColor(.weekyiiOnFeatureSecondary)
+
+                WeekButton("完成当前专注", icon: "checkmark.circle.fill", style: .primary) {
+                    completeMockTask()
+                }
+            }
+        }
+    }
+
+    private var mockCompletedListCard: some View {
+        WeekCard {
+            VStack(alignment: .leading, spacing: WeekSpacing.md) {
+                WeekSectionHeader(
+                    systemImage: "checkmark.circle.fill",
+                    title: String(localized: "complete.title"),
+                    count: mockTasks.count,
+                    tint: .accentGreen
+                )
+
+                VStack(alignment: .leading, spacing: WeekSpacing.sm) {
+                    ForEach(mockTasks) { item in
+                        HStack(spacing: WeekSpacing.sm) {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundStyle(Color.accentGreen)
+                                .font(.subheadline)
+                            Text(item.title)
+                                .font(.bodyMedium)
+                                .foregroundStyle(Color.textPrimary)
+                            Spacer()
+                            Text(item.time)
+                                .font(.caption)
+                                .monospacedDigit()
+                                .foregroundStyle(Color.textTertiary)
+                        }
+                        .padding(.vertical, 2)
+                    }
+                }
+            }
+        }
+    }
+
+    private func completeMockTask() {
+        listRevealed = false
+        withAnimation(WeekMotion.gentle(reduceMotion: effectiveReduceMotion)) {
+            phase = .completed
+            replayToken &+= 1
+        }
+        Task { @MainActor in
+            if effectiveReduceMotion {
+                listRevealed = true
+                return
+            }
+            try? await Task.sleep(nanoseconds: 280_000_000)
+            withAnimation(.spring(response: 0.44, dampingFraction: 0.78)) {
+                listRevealed = true
+            }
+        }
+    }
+
+    private func replayFullTransition() {
+        withAnimation(WeekMotion.micro(reduceMotion: effectiveReduceMotion)) {
+            phase = .lastFocusTask
+            listRevealed = false
+        }
+    }
+
+    private func replayOnlyCelebration() {
+        listRevealed = false
+        replayToken &+= 1
+        Task { @MainActor in
+            if effectiveReduceMotion {
+                listRevealed = true
+                return
+            }
+            try? await Task.sleep(nanoseconds: 280_000_000)
+            withAnimation(.spring(response: 0.44, dampingFraction: 0.78)) {
+                listRevealed = true
+            }
+        }
+    }
+}
+#endif

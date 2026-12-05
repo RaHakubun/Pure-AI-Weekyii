@@ -46,6 +46,21 @@ final class UserSettings: ObservableObject {
         didSet { save() }
     }
 
+    /// The rung the focus reminder starts on. Clipped to whatever is left of the
+    /// day at arm time, so this is a preference, never a guarantee.
+    @Published var focusReminderMinutes: Int {
+        didSet { save() }
+    }
+
+    @Published var focusReminderSoundRaw: String {
+        didSet { save() }
+    }
+
+    var focusReminderSound: FocusReminderSound {
+        get { FocusReminderSound(rawValue: focusReminderSoundRaw) ?? .defaultSound }
+        set { focusReminderSoundRaw = newValue.rawValue }
+    }
+
     /// Explicit device-local opt-in for the future custom-zone sync engine.
     @Published var cloudSyncRequested: Bool {
         didSet { save() }
@@ -274,6 +289,10 @@ final class UserSettings: ObservableObject {
         // Load saved values or use defaults
         self.defaultKillTimeHour = defaults.object(forKey: "defaultKillTimeHour") as? Int ?? 23
         self.defaultKillTimeMinute = defaults.object(forKey: "defaultKillTimeMinute") as? Int ?? 45
+        self.focusReminderMinutes = defaults.object(forKey: "focusReminderMinutes") as? Int
+            ?? FocusReminderLadder.fallbackMinutes
+        self.focusReminderSoundRaw = defaults.string(forKey: "focusReminderSound")
+            ?? FocusReminderSound.defaultSound.rawValue
         let storedCloudSyncRequested = defaults.object(forKey: Self.cloudSyncRequestedKey) as? Bool
         self.cloudSyncRequested = storedCloudSyncRequested ?? false
         if storedCloudSyncRequested == nil {
@@ -484,6 +503,8 @@ final class UserSettings: ObservableObject {
     func save() {
         defaults.set(defaultKillTimeHour, forKey: "defaultKillTimeHour")
         defaults.set(defaultKillTimeMinute, forKey: "defaultKillTimeMinute")
+        defaults.set(focusReminderMinutes, forKey: "focusReminderMinutes")
+        defaults.set(focusReminderSoundRaw, forKey: "focusReminderSound")
         defaults.set(cloudSyncRequested, forKey: Self.cloudSyncRequestedKey)
         defaults.set(defaultTaskType.rawValue, forKey: "defaultTaskType")
         defaults.set(defaultTaskTypeIdRaw, forKey: "defaultTaskTypeId")

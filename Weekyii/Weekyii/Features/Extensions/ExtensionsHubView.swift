@@ -23,6 +23,8 @@ struct ExtensionsHubView: View {
     @EnvironmentObject private var settings: UserSettings
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.themePaletteIdentity) private var paletteIdentity
+    @Environment(\.weekyiiReduceMotion) private var reduceMotion
+    @Namespace private var hubZoomNamespace
     @State private var viewModel: ExtensionsViewModel?
     @State private var mindStampViewModel: MindStampViewModel?
     @State private var habitViewModel: HabitViewModel?
@@ -43,13 +45,30 @@ struct ExtensionsHubView: View {
                     ScrollView {
                         VStack(spacing: WeekSpacing.md) {
                             if let mindStampViewModel, let viewModel, let habitViewModel {
-                                MindStampsModulePreview(viewModel: mindStampViewModel, animationsActive: moduleTilesActive)
-                                SuspendedTasksModulePreview(viewModel: viewModel, animationsActive: moduleTilesActive)
-                                HabitsModulePreview(viewModel: habitViewModel, animationsActive: moduleTilesActive)
+                                MindStampsModulePreview(
+                                    viewModel: mindStampViewModel,
+                                    animationsActive: moduleTilesActive,
+                                    zoomNamespace: hubZoomNamespace,
+                                    reduceMotion: reduceMotion
+                                )
+                                SuspendedTasksModulePreview(
+                                    viewModel: viewModel,
+                                    animationsActive: moduleTilesActive,
+                                    zoomNamespace: hubZoomNamespace,
+                                    reduceMotion: reduceMotion
+                                )
+                                HabitsModulePreview(
+                                    viewModel: habitViewModel,
+                                    animationsActive: moduleTilesActive,
+                                    zoomNamespace: hubZoomNamespace,
+                                    reduceMotion: reduceMotion
+                                )
                                 ProjectsModulePreview(
                                     viewModel: viewModel,
                                     animationsActive: moduleTilesActive,
-                                    fillsAvailableHeight: false
+                                    fillsAvailableHeight: false,
+                                    zoomNamespace: hubZoomNamespace,
+                                    reduceMotion: reduceMotion
                                 )
                             }
                         }
@@ -68,16 +87,33 @@ struct ExtensionsHubView: View {
                                 ],
                                 spacing: 10
                             ) {
-                                MindStampsModulePreview(viewModel: mindStampViewModel, animationsActive: moduleTilesActive)
-                                SuspendedTasksModulePreview(viewModel: viewModel, animationsActive: moduleTilesActive)
+                                MindStampsModulePreview(
+                                    viewModel: mindStampViewModel,
+                                    animationsActive: moduleTilesActive,
+                                    zoomNamespace: hubZoomNamespace,
+                                    reduceMotion: reduceMotion
+                                )
+                                SuspendedTasksModulePreview(
+                                    viewModel: viewModel,
+                                    animationsActive: moduleTilesActive,
+                                    zoomNamespace: hubZoomNamespace,
+                                    reduceMotion: reduceMotion
+                                )
                             }
 
-                            HabitsModulePreview(viewModel: habitViewModel, animationsActive: moduleTilesActive)
+                            HabitsModulePreview(
+                                viewModel: habitViewModel,
+                                animationsActive: moduleTilesActive,
+                                zoomNamespace: hubZoomNamespace,
+                                reduceMotion: reduceMotion
+                            )
 
                             ProjectsModulePreview(
                                 viewModel: viewModel,
                                 animationsActive: moduleTilesActive,
-                                fillsAvailableHeight: true
+                                fillsAvailableHeight: true,
+                                zoomNamespace: hubZoomNamespace,
+                                reduceMotion: reduceMotion
                             )
                             .frame(maxHeight: .infinity)
                         }
@@ -138,11 +174,18 @@ struct ExtensionsHubView: View {
 private struct SuspendedTasksModulePreview: View {
     let viewModel: ExtensionsViewModel
     let animationsActive: Bool
+    var zoomNamespace: Namespace.ID? = nil
+    var reduceMotion: Bool = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         NavigationLink {
             SuspendedTasksFullView(viewModel: viewModel)
+                .weekZoomNavigationDestination(
+                    sourceID: "hub.suspended",
+                    in: zoomNamespace,
+                    reduceMotion: reduceMotion
+                )
         } label: {
             LiveModuleTile(
                 items: viewModel.hubSuspendedTasks(),
@@ -164,6 +207,7 @@ private struct SuspendedTasksModulePreview: View {
                     tint: .suspendedModuleTint
                 )
             }
+            .weekZoomTransitionSource(id: "hub.suspended", in: zoomNamespace)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("extensionsSuspendedSeeAllButton")
@@ -175,6 +219,8 @@ private struct SuspendedTasksModulePreview: View {
 private struct HabitsModulePreview: View {
     let viewModel: HabitViewModel
     let animationsActive: Bool
+    var zoomNamespace: Namespace.ID? = nil
+    var reduceMotion: Bool = false
 
     private var todayProgress: (completed: Int, scheduled: Int) {
         var completed = 0
@@ -192,6 +238,11 @@ private struct HabitsModulePreview: View {
         let progress = todayProgress
         NavigationLink {
             HabitsFullView(viewModel: viewModel)
+                .weekZoomNavigationDestination(
+                    sourceID: "hub.habits",
+                    in: zoomNamespace,
+                    reduceMotion: reduceMotion
+                )
         } label: {
             LiveModuleTile(
                 items: viewModel.activeHabits,
@@ -220,6 +271,7 @@ private struct HabitsModulePreview: View {
                 )
                 .accessibilityIdentifier("extensionsHabitsEmptyTile")
             }
+            .weekZoomTransitionSource(id: "hub.habits", in: zoomNamespace)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("extensionsHabitsSeeAllButton")
@@ -433,10 +485,17 @@ private struct ProjectsModulePreview: View {
     let viewModel: ExtensionsViewModel
     let animationsActive: Bool
     var fillsAvailableHeight: Bool = true
+    var zoomNamespace: Namespace.ID? = nil
+    var reduceMotion: Bool = false
 
     var body: some View {
         NavigationLink {
             ProjectsFullView(viewModel: viewModel)
+                .weekZoomNavigationDestination(
+                    sourceID: "hub.projects",
+                    in: zoomNamespace,
+                    reduceMotion: reduceMotion
+                )
         } label: {
             LiveModuleTile(
                 items: viewModel.hubProjectSnapshots(),
@@ -458,6 +517,7 @@ private struct ProjectsModulePreview: View {
             } emptyContent: {
                 ProjectEmptyLiveTile(height: fillsAvailableHeight ? nil : 220)
             }
+            .weekZoomTransitionSource(id: "hub.projects", in: zoomNamespace)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("extensionsProjectsSeeAllButton")
@@ -1371,11 +1431,18 @@ enum SuspendedTaskMetaFormatter {
 private struct MindStampsModulePreview: View {
     let viewModel: MindStampViewModel
     let animationsActive: Bool
+    var zoomNamespace: Namespace.ID? = nil
+    var reduceMotion: Bool = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         NavigationLink {
             MindStampsFullView(viewModel: viewModel)
+                .weekZoomNavigationDestination(
+                    sourceID: "hub.mindstamps",
+                    in: zoomNamespace,
+                    reduceMotion: reduceMotion
+                )
         } label: {
             LiveModuleTile(
                 items: viewModel.stamps,
@@ -1397,6 +1464,7 @@ private struct MindStampsModulePreview: View {
                     tint: .accentPink
                 )
             }
+            .weekZoomTransitionSource(id: "hub.mindstamps", in: zoomNamespace)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("extensionsMindStampsSeeAllButton")
@@ -2343,6 +2411,8 @@ private struct ProjectsFullView: View {
     }
 
     @EnvironmentObject private var settings: UserSettings
+    @Environment(\.weekyiiReduceMotion) private var reduceMotion
+    @Namespace private var projectZoomNamespace
     @State private var viewModel: ExtensionsViewModel
     @State private var showingCreateSheet = false
     @State private var tileProjects: [ProjectModel] = []
@@ -2463,36 +2533,42 @@ private struct ProjectsFullView: View {
 
                     } else if displayMode == .track {
                         projectTrack
+                            .transition(WeekMotion.modeSwitchTransition(reduceMotion: reduceMotion))
                     } else {
-                        if isEditingTiles {
-                            Text(String(localized: "project.tiles.edit_hint"))
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundColor(.textSecondary)
-                        }
-
-                        ProjectTileGridLayout(
-                            columns: settings.effectiveBoardColumnCount,
-                            columnSpacing: BoardMetrics.columnSpacing,
-                            rowSpacing: BoardMetrics.rowSpacing
-                        ) {
-                            ForEach(tileProjects) { project in
-                                tileView(for: project)
-                                    .layoutValue(key: TileColSpanLayoutKey.self, value: project.tileSize.colSpan)
-                                    .layoutValue(key: TileRowSpanLayoutKey.self, value: project.tileSize.rowSpan)
+                        Group {
+                            if isEditingTiles {
+                                Text(String(localized: "project.tiles.edit_hint"))
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundColor(.textSecondary)
                             }
 
-                        }
-                        .animation(draggingProjectID == nil ? .interactiveSpring(response: 0.22, dampingFraction: 0.88) : nil, value: tileProjects.map(\.id))
-                        .animation(draggingProjectID == nil ? .interactiveSpring(response: 0.22, dampingFraction: 0.88) : nil, value: tileProjects.map(\.tileSizeRaw))
-                        .animation(.interactiveSpring(response: 0.22, dampingFraction: 0.9), value: isEditingTiles)
-                        .transaction { transaction in
-                            if draggingProjectID != nil {
-                                transaction.animation = nil
+                            ProjectTileGridLayout(
+                                columns: settings.effectiveBoardColumnCount,
+                                columnSpacing: BoardMetrics.columnSpacing,
+                                rowSpacing: BoardMetrics.rowSpacing
+                            ) {
+                                ForEach(tileProjects) { project in
+                                    tileView(for: project)
+                                        .layoutValue(key: TileColSpanLayoutKey.self, value: project.tileSize.colSpan)
+                                        .layoutValue(key: TileRowSpanLayoutKey.self, value: project.tileSize.rowSpan)
+                                }
+
+                            }
+                            .animation(draggingProjectID == nil ? .interactiveSpring(response: 0.22, dampingFraction: 0.88) : nil, value: tileProjects.map(\.id))
+                            .animation(draggingProjectID == nil ? .interactiveSpring(response: 0.22, dampingFraction: 0.88) : nil, value: tileProjects.map(\.tileSizeRaw))
+                            .animation(.interactiveSpring(response: 0.22, dampingFraction: 0.9), value: isEditingTiles)
+                            .transaction { transaction in
+                                if draggingProjectID != nil {
+                                    transaction.animation = nil
+                                }
                             }
                         }
+                        .transition(WeekMotion.modeSwitchTransition(reduceMotion: reduceMotion))
                     }
                 }
             }
+            .animation(WeekMotion.snappy(reduceMotion: reduceMotion), value: displayMode)
+            .animation(WeekMotion.snappy(reduceMotion: reduceMotion), value: selectedFilter)
             .padding(.horizontal, BoardMetrics.horizontalPadding)
             .padding(.top, WeekSpacing.sm)
             .padding(.bottom, BoardMetrics.footerSpacing)
@@ -2514,8 +2590,19 @@ private struct ProjectsFullView: View {
             VStack(alignment: .leading, spacing: WeekSpacing.md) {
                 ForEach(tileProjects) { project in
                     let snapshot = snapshotForTile(project)
-                    NavigationLink(destination: ProjectDetailView(project: project, viewModel: viewModel)) {
+                    NavigationLink(
+                        destination: ProjectDetailView(project: project, viewModel: viewModel)
+                            .weekZoomNavigationDestination(
+                                sourceID: "track.\(project.id.uuidString)",
+                                in: projectZoomNamespace,
+                                reduceMotion: reduceMotion
+                            )
+                    ) {
                         projectTrackRow(project, snapshot: snapshot)
+                            .weekZoomTransitionSource(
+                                id: "track.\(project.id.uuidString)",
+                                in: projectZoomNamespace
+                            )
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("projectTrackRow_\(project.id.uuidString)")
@@ -2745,7 +2832,14 @@ private struct ProjectsFullView: View {
                 }
             )
         } else {
-            NavigationLink(destination: ProjectDetailView(project: project, viewModel: viewModel)) {
+            NavigationLink(
+                destination: ProjectDetailView(project: project, viewModel: viewModel)
+                    .weekZoomNavigationDestination(
+                        sourceID: "tile.\(project.id.uuidString)",
+                        in: projectZoomNamespace,
+                        reduceMotion: reduceMotion
+                    )
+            ) {
                 ProjectMetroTileView(
                     snapshot: snapshot,
                     tileSize: project.tileSize,
@@ -2753,6 +2847,10 @@ private struct ProjectsFullView: View {
                     isEditing: false,
                     isDragging: false,
                     isCompactBoard: isCompactBoard
+                )
+                .weekZoomTransitionSource(
+                    id: "tile.\(project.id.uuidString)",
+                    in: projectZoomNamespace
                 )
             }
             .buttonStyle(.plain)

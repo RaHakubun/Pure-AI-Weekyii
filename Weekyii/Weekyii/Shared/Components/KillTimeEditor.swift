@@ -141,9 +141,10 @@ struct KillTimeEditor: View {
                     // Room under the track for the flames to rise into.
                     .padding(.bottom, 28)
                 } else {
-                    Text("当前仅可选择 23:59，请使用时间选择器确认。")
-                        .font(.caption)
-                        .foregroundColor(.textSecondary)
+                    // Collapsed range (e.g. last hour at 23:59): keep breathing room for the
+                    // flames; tapping the large time text opens the system picker directly.
+                    Color.clear
+                        .frame(height: 28)
                 }
             }
         }

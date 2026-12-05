@@ -17,6 +17,59 @@ extension EnvironmentValues {
     }
 }
 
+// MARK: - Unified Motion Tokens (GPU-composited, reduceMotion-aware)
+
+/// Centralized motion curves and GPU-only transitions (`opacity`, `scale`, `offset`,
+/// native iOS 18 `.zoom`) so every screen switch shares one consistent feel without
+/// triggering layout churn or offscreen blur/shadow re-renders.
+enum WeekMotion {
+    /// Crisp transition for segmented switches and browse-mode flips (week list ↔ month).
+    static func snappy(reduceMotion: Bool) -> Animation? {
+        reduceMotion ? nil : .snappy(duration: 0.28, extraBounce: 0.04)
+    }
+
+    /// Settled spring for major state transitions (draft → execute → completed, focus promotion).
+    static func gentle(reduceMotion: Bool) -> Animation? {
+        reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.86)
+    }
+
+    /// Fast cross-fade / micro-scale for in-place card swaps (highlights ↔ trend).
+    static func micro(reduceMotion: Bool) -> Animation? {
+        reduceMotion ? nil : .easeInOut(duration: 0.20)
+    }
+
+    /// GPU-only transition for mode switches (week list ↔ month, tiles ↔ track).
+    static func modeSwitchTransition(reduceMotion: Bool) -> AnyTransition {
+        guard !reduceMotion else { return .opacity }
+        return .asymmetric(
+            insertion: .opacity.combined(with: .scale(scale: 0.985)),
+            removal: .opacity.combined(with: .scale(scale: 0.99))
+        )
+    }
+
+    /// Directional rise-into-focus transition when a task completes and the next promotes.
+    static func focusPromoteTransition(reduceMotion: Bool) -> AnyTransition {
+        guard !reduceMotion else { return .opacity }
+        return .asymmetric(
+            insertion: .opacity
+                .combined(with: .offset(y: 12))
+                .combined(with: .scale(scale: 0.985)),
+            removal: .opacity
+                .combined(with: .offset(y: -10))
+                .combined(with: .scale(scale: 0.985))
+        )
+    }
+
+    /// Subtle scale-settle transition for Today day-status changes (empty/draft/execute/completed).
+    static func dayStateTransition(reduceMotion: Bool) -> AnyTransition {
+        guard !reduceMotion else { return .opacity }
+        return .asymmetric(
+            insertion: .opacity.combined(with: .scale(scale: 0.975)),
+            removal: .opacity
+        )
+    }
+}
+
 // MARK: - Animation Extensions
 
 extension Animation {
@@ -135,5 +188,33 @@ extension View {
     /// 庆祝动画
     func celebration(isTriggered: Bool) -> some View {
         modifier(CelebrationModifier(isTriggered: isTriggered))
+    }
+
+    /// Marks a card/tile as the source for an iOS 18 native GPU-composited zoom transition.
+    @ViewBuilder
+    func weekZoomTransitionSource<ID: Hashable>(
+        id: ID,
+        in namespace: Namespace.ID?
+    ) -> some View {
+        if let namespace {
+            self.matchedTransitionSource(id: id, in: namespace)
+        } else {
+            self
+        }
+    }
+
+    /// Applies an iOS 18 native zoom navigation transition when `reduceMotion` is off;
+    /// falls back to the standard push transition when `reduceMotion` is on.
+    @ViewBuilder
+    func weekZoomNavigationDestination<ID: Hashable>(
+        sourceID: ID,
+        in namespace: Namespace.ID?,
+        reduceMotion: Bool
+    ) -> some View {
+        if let namespace, !reduceMotion {
+            self.navigationTransition(.zoom(sourceID: sourceID, in: namespace))
+        } else {
+            self
+        }
     }
 }

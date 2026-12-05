@@ -57,7 +57,9 @@ struct DayStartService {
 
         if let first = sortedTasks.first {
             first.zone = .focus
-            first.startedAt = now
+            if first.startedAt == nil {
+                first.startedAt = now
+            }
             for task in sortedTasks.dropFirst() {
                 task.zone = .frozen
             }

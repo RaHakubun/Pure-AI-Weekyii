@@ -13,6 +13,8 @@ struct DraftEditorView: View {
     let onEditTask: (TaskItem) -> Void
     let onPostponeTask: (TaskItem) -> Void
     var onToggleLock: (() -> Void)? = nil
+    var onPromoteToFocus: ((TaskItem) -> Void)? = nil
+    var onMoveToSuspendedBox: ((TaskItem) -> Void)? = nil
 
     @Environment(\.themeSkin) private var skin
     @State private var errorMessage: String?
@@ -241,8 +243,26 @@ struct DraftEditorView: View {
             .accessibilityIdentifier("draftTaskButton_\(index)")
             .contextMenu {
                 if canEdit {
+                    if presentationMode == .flexibleExecution, let onPromoteToFocus {
+                        Button(
+                            String(localized: "flexible.action.promote_to_focus", defaultValue: "立即专注"),
+                            systemImage: "bolt.fill"
+                        ) {
+                            onPromoteToFocus(task)
+                        }
+                    }
                     Button("后移任务", systemImage: "calendar.badge.clock") {
                         onPostponeTask(task)
+                    }
+                    if presentationMode == .flexibleExecution,
+                       let onMoveToSuspendedBox,
+                       TodayViewModel.isEligibleForSuspendedBox(task) {
+                        Button(
+                            String(localized: "flexible.action.move_to_suspended", defaultValue: "转入悬置箱"),
+                            systemImage: "tray.and.arrow.down"
+                        ) {
+                            onMoveToSuspendedBox(task)
+                        }
                     }
                 }
             }
@@ -281,6 +301,19 @@ struct DraftEditorView: View {
                 )
             }
         )
+        .swipeActions(edge: .leading, allowsFullSwipe: false) {
+            if presentationMode == .flexibleExecution, canEdit, let onPromoteToFocus {
+                Button {
+                    onPromoteToFocus(task)
+                } label: {
+                    Label(
+                        String(localized: "flexible.action.promote_to_focus", defaultValue: "立即专注"),
+                        systemImage: "bolt.fill"
+                    )
+                }
+                .tint(.weekyiiPrimary)
+            }
+        }
     }
 
     private func moveTasks(from source: IndexSet, to destination: Int) {

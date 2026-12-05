@@ -182,6 +182,18 @@ final class TodayLiveActivityService: LiveActivityManaging {
             await endAllActivities()
         }
     }
+
+    /// Pushes the active focus reminder window (or clears it when nil) to any
+    /// running Today Live Activity so the Dynamic Island & Lock Screen show the
+    /// live countdown and revert to `killTime` automatically once it ends.
+    func syncFocusReminder(startedAt: Date?, endsAt: Date?) {
+        #if canImport(ActivityKit)
+        guard #available(iOS 16.1, *) else { return }
+        Task {
+            await updateFocusReminderImpl(startedAt: startedAt, endsAt: endsAt)
+        }
+        #endif
+    }
 }
 
 #if canImport(ActivityKit)
@@ -190,6 +202,21 @@ private extension TodayLiveActivityService {
     func endAllActivitiesImpl() async {
         for activity in Activity<TodayActivityAttributes>.activities {
             await activity.end(nil, dismissalPolicy: .immediate)
+        }
+    }
+
+    func updateFocusReminderImpl(startedAt: Date?, endsAt: Date?) async {
+        for activity in Activity<TodayActivityAttributes>.activities {
+            var state = activity.content.state
+            state.focusReminderStartedAt = startedAt
+            state.focusReminderEndsAt = endsAt
+            let staleDate: Date
+            if let endsAt, endsAt < state.killTime {
+                staleDate = endsAt
+            } else {
+                staleDate = state.killTime
+            }
+            await activity.update(ActivityContent(state: state, staleDate: staleDate))
         }
     }
 }
@@ -233,13 +260,23 @@ private extension TodayLiveActivityService {
 
         if let existing = activities.first(where: { $0.attributes.dayId == snapshot.dayId }) {
             var carriedState = contentState
-            // Keep a pending 确认 prompt alive across routine refreshes as long as it
-            // still refers to the same focus task.
+            // Keep a pending 确认 prompt and active focus reminder alive across
+            // routine refreshes as long as they still refer to the same focus task.
             let previous = existing.content.state
             if previous.dayId == snapshot.dayId, previous.focusTitle == snapshot.focusTitle {
                 carriedState.pendingActionRaw = previous.pendingActionRaw
+                if let endsAt = previous.focusReminderEndsAt, endsAt > Date() {
+                    carriedState.focusReminderStartedAt = previous.focusReminderStartedAt
+                    carriedState.focusReminderEndsAt = min(endsAt, snapshot.killTime)
+                }
             }
-            await existing.update(ActivityContent(state: carriedState, staleDate: snapshot.killTime))
+            let staleDate: Date
+            if let reminderEnd = carriedState.focusReminderEndsAt, reminderEnd < snapshot.killTime {
+                staleDate = reminderEnd
+            } else {
+                staleDate = snapshot.killTime
+            }
+            await existing.update(ActivityContent(state: carriedState, staleDate: staleDate))
             for activity in activities where activity.id != existing.id {
                 await activity.end(nil, dismissalPolicy: .immediate)
             }
@@ -439,7 +476,7 @@ final class AppHealthCoordinator: AppHealthCoordinating {
 
     @discardableResult
     func reconcile(trigger: AppHealthTrigger, force: Bool = false) -> StateReconcileReport {
-        guard !isReconciling else {
+        guard !isReconciling, !WeekyiiPersistence.isStoreReplacedPendingRestart else {
             var skipped = StateReconcileReport()
             skipped.skipped = true
             skipped.processedAt = timeProvider.now
@@ -601,6 +638,9 @@ final class AppHealthCoordinator: AppHealthCoordinating {
 struct WeekyiiApp: App {
     @UIApplicationDelegateAdaptor(WeekyiiAppDelegate.self) private var appDelegate
     @State private var launchState: WeekyiiPersistence.LaunchState
+    @State private var isBootstrappingPersistence = false
+    @State private var didAutoRetryFailureOnActive = false
+    @State private var isStoreReplacedPendingRestart = WeekyiiPersistence.isStoreReplacedPendingRestart
     @State private var showLaunchOverlay = !WeekyiiApp.isUITesting && !WeekyiiApp.isRunningTests
     @StateObject private var appState: AppState
     @StateObject private var userSettings: UserSettings
@@ -657,145 +697,197 @@ struct WeekyiiApp: App {
 
     var body: some Scene {
         WindowGroup {
-            switch launchState {
-            case .resolving:
-                PersistenceResolvingView()
-                    .task {
-                        guard !Self.isUITesting else { return }
-                        bootstrapPersistentContainer()
-                    }
-            case .ready(let modelContainer, _):
-                ContentView()
-                    .environmentObject(appState)
-                    .environmentObject(userSettings)
-                    .environment(cloudSyncCoordinator)
-                    .environment(PurchaseService.shared)
-                    .modelContainer(modelContainer)
-                    .preferredColorScheme(userSettings.effectiveColorScheme)
-                    // Personalised themes restyle every SF Symbol at once via the
-                    // environment, so no individual `Image(systemName:)` call needs editing.
-                    .symbolVariant(userSettings.selectedTheme.visualStyle.symbolVariant.symbolVariants)
-                    // Shared components draw from this skin; publishing it here means a theme
-                    // switch re-renders every reader, including Settings and presented sheets.
-                    .environment(\.themeSkin, userSettings.selectedTheme.skin)
-                    // Classic themes all share `ThemeSkin.classic`, so the skin alone cannot
-                    // invalidate views that read the static palette colours. This identity
-                    // changes on every theme/appearance switch and reaches pushed navigation
-                    // destinations: without it the theme picker keeps the previous theme's
-                    // artwork, checkmark and row fills after a switch.
-                    .environment(
-                        \.themePaletteIdentity,
-                        "\(userSettings.selectedTheme.rawValue)-\(userSettings.appearanceModeRaw)"
-                    )
-                    // System text styles (`.caption2`, Form rows …) follow the theme's body face;
-                    // `nil` for every theme on the default face, so they are left untouched.
-                    .fontDesign(userSettings.selectedTheme.skin.typography.environmentDesign)
-                    // Applied outside `.environment(\.themeSkin, …)`, so the backdrop is passed in.
-                    .overlay { ThemeBackdropOverlay(backdrop: userSettings.selectedTheme.skin.backdrop) }
-                    .onAppear {
-                        guard !Self.isRunningTests else { return }
-                        initializeAppHealthCoordinator(modelContainer: modelContainer)
-                        Task { await NotificationService.shared.requestAuthorization() }
-                        _ = appHealthCoordinator?.reconcile(trigger: .launch, force: false)
-                        refreshWidgetSnapshot(modelContainer: modelContainer)
-                        refreshLiveActivity(modelContainer: modelContainer)
-                    }
-                    .task {
-                        guard !Self.isRunningTests else { return }
-                        cloudSyncCoordinator.attach(
-                            localStore: SwiftDataCloudSyncLocalStore(context: modelContainer.mainContext),
-                            onBusinessDataChanged: { appState.bumpDataRevision() }
+            Group {
+                if isStoreReplacedPendingRestart {
+                    PersistenceRestartRequiredView()
+                        .preferredColorScheme(userSettings.effectiveColorScheme)
+                } else {
+                switch launchState {
+                case .resolving:
+                    PersistenceResolvingView()
+                        .task {
+                            guard !Self.isUITesting else { return }
+                            await bootstrapPersistentContainerAsync()
+                        }
+                case .ready(let modelContainer, _):
+                    ContentView()
+                        .environmentObject(appState)
+                        .environmentObject(userSettings)
+                        .environment(cloudSyncCoordinator)
+                        .environment(PurchaseService.shared)
+                        .modelContainer(modelContainer)
+                        .preferredColorScheme(userSettings.effectiveColorScheme)
+                        // Personalised themes restyle every SF Symbol at once via the
+                        // environment, so no individual `Image(systemName:)` call needs editing.
+                        .symbolVariant(userSettings.selectedTheme.visualStyle.symbolVariant.symbolVariants)
+                        // Shared components draw from this skin; publishing it here means a theme
+                        // switch re-renders every reader, including Settings and presented sheets.
+                        .environment(\.themeSkin, userSettings.selectedTheme.skin)
+                        // Classic themes all share `ThemeSkin.classic`, so the skin alone cannot
+                        // invalidate views that read the static palette colours. This identity
+                        // changes on every theme/appearance switch and reaches pushed navigation
+                        // destinations: without it the theme picker keeps the previous theme's
+                        // artwork, checkmark and row fills after a switch.
+                        .environment(
+                            \.themePaletteIdentity,
+                            "\(userSettings.selectedTheme.rawValue)-\(userSettings.appearanceModeRaw)"
                         )
-                        let networkMonitor = CloudSyncNetworkRecoveryMonitor {
-                            await cloudSyncCoordinator.handle(.networkRecovered)
+                        // System text styles (`.caption2`, Form rows …) follow the theme's body face;
+                        // `nil` for every theme on the default face, so they are left untouched.
+                        .fontDesign(userSettings.selectedTheme.skin.typography.environmentDesign)
+                        // Applied outside `.environment(\.themeSkin, …)`, so the backdrop is passed in.
+                        .overlay { ThemeBackdropOverlay(backdrop: userSettings.selectedTheme.skin.backdrop) }
+                        .onAppear {
+                            guard !Self.isRunningTests, !WeekyiiPersistence.isStoreReplacedPendingRestart else { return }
+                            initializeAppHealthCoordinator(modelContainer: modelContainer)
+                            _ = appHealthCoordinator?.reconcile(trigger: .launch, force: false)
+                            Task { @MainActor in
+                                await Task.yield()
+                                guard !WeekyiiPersistence.isStoreReplacedPendingRestart else { return }
+                                await NotificationService.shared.requestAuthorization()
+                                refreshWidgetSnapshot(modelContainer: modelContainer)
+                                refreshLiveActivity(modelContainer: modelContainer)
+                            }
                         }
-                        cloudSyncNetworkMonitor = networkMonitor
-                        networkMonitor.start()
-                        await cloudSyncCoordinator.handle(.appLaunch)
-                        appDelegate.attach(coordinator: cloudSyncCoordinator)
-                    }
-                    .onReceive(NotificationCenter.default.publisher(for: CloudSyncLocalReplacementGuard.didSuspendSyncNotification)) { _ in
-                        // Archive import / recovery restore already switched the
-                        // setting off; drop the coordinator's session and status too.
-                        Task { await cloudSyncCoordinator.setRequested(false) }
-                    }
-                    .onChange(of: scenePhase) { _, newPhase in
-                        guard !Self.isRunningTests else { return }
-                        if newPhase == .active {
-                            Task { await PurchaseService.shared.refreshAccess() }
-                            Task { await cloudSyncCoordinator.handle(.sceneActive) }
-                            _ = appHealthCoordinator?.reconcile(trigger: .sceneActive, force: false)
-                            refreshWidgetSnapshot(modelContainer: modelContainer)
-                            refreshLiveActivity(modelContainer: modelContainer)
-                        }
-                    }
-                    .onChange(of: userSettings.selectedThemeRaw) { _, _ in
-                        guard !Self.isRunningTests else { return }
-                        refreshWidgetSnapshot(modelContainer: modelContainer)
-                        refreshLiveActivity(modelContainer: modelContainer)
-                    }
-                    .onChange(of: userSettings.appearanceModeRaw) { _, _ in
-                        guard !Self.isRunningTests else { return }
-                        refreshWidgetSnapshot(modelContainer: modelContainer)
-                        refreshLiveActivity(modelContainer: modelContainer)
-                    }
-                    .onChange(of: userSettings.premiumThemeUnlocked) { _, _ in
-                        guard !Self.isRunningTests else { return }
-                        refreshWidgetSnapshot(modelContainer: modelContainer)
-                        refreshLiveActivity(modelContainer: modelContainer)
-                    }
-                    .onChange(of: appState.dataRevision) { _, _ in
-                        guard !Self.isRunningTests else { return }
-                        refreshWidgetSnapshot(modelContainer: modelContainer)
-                        refreshLiveActivity(modelContainer: modelContainer)
-                    }
-                    .onReceive(minuteTimer) { _ in
-                        guard !Self.isRunningTests else { return }
-                        if scenePhase == .active {
-                            _ = appHealthCoordinator?.reconcile(trigger: .minuteTick, force: false)
-                            refreshWidgetSnapshot(modelContainer: modelContainer)
-                            refreshLiveActivity(modelContainer: modelContainer)
-                        }
-                    }
-                    .overlay {
-                        if showLaunchOverlay {
-                            WeekyiiLaunchOverlay(
-                                reduceMotion: systemReduceMotion || userSettings.reduceMotionEnabled,
-                                onFinished: {
-                                    withAnimation(.easeOut(duration: 0.35)) {
-                                        showLaunchOverlay = false
-                                    }
-                                }
+                        .task {
+                            guard !Self.isRunningTests else { return }
+                            cloudSyncCoordinator.attach(
+                                localStore: SwiftDataCloudSyncLocalStore(context: modelContainer.mainContext),
+                                onBusinessDataChanged: { appState.bumpDataRevision() }
                             )
-                            .transition(.opacity)
+                            let networkMonitor = CloudSyncNetworkRecoveryMonitor {
+                                await cloudSyncCoordinator.handle(.networkRecovered)
+                            }
+                            cloudSyncNetworkMonitor = networkMonitor
+                            networkMonitor.start()
+                            await cloudSyncCoordinator.handle(.appLaunch)
+                            appDelegate.attach(coordinator: cloudSyncCoordinator)
                         }
-                    }
-            case .failed(let message):
-                PersistenceFailureView(
-                    message: message,
-                    canRestore: BackupRecoveryService.listSnapshots(
-                        storeURL: WeekyiiPersistence.persistentStoreURL()
-                    ).contains(where: \.isValid),
-                    onRetry: retryPersistentStore,
-                    onRestore: restoreLatestPersistentStoreSnapshot
-                )
+                        .onReceive(NotificationCenter.default.publisher(for: CloudSyncLocalReplacementGuard.didSuspendSyncNotification)) { _ in
+                            // Archive import / recovery restore already switched the
+                            // setting off; drop the coordinator's session and status too.
+                            Task { await cloudSyncCoordinator.setRequested(false) }
+                        }
+                        .onChange(of: scenePhase) { _, newPhase in
+                            guard !Self.isRunningTests else { return }
+                            if newPhase == .active {
+                                Task { await PurchaseService.shared.refreshAccess() }
+                                guard !WeekyiiPersistence.isStoreReplacedPendingRestart else { return }
+                                Task { await cloudSyncCoordinator.handle(.sceneActive) }
+                                _ = appHealthCoordinator?.reconcile(trigger: .sceneActive, force: false)
+                                refreshWidgetSnapshot(modelContainer: modelContainer)
+                                refreshLiveActivity(modelContainer: modelContainer)
+                            }
+                        }
+                        .onChange(of: userSettings.selectedThemeRaw) { _, _ in
+                            guard !Self.isRunningTests, !WeekyiiPersistence.isStoreReplacedPendingRestart else { return }
+                            refreshWidgetSnapshot(modelContainer: modelContainer)
+                            refreshLiveActivity(modelContainer: modelContainer)
+                        }
+                        .onChange(of: userSettings.appearanceModeRaw) { _, _ in
+                            guard !Self.isRunningTests, !WeekyiiPersistence.isStoreReplacedPendingRestart else { return }
+                            refreshWidgetSnapshot(modelContainer: modelContainer)
+                            refreshLiveActivity(modelContainer: modelContainer)
+                        }
+                        .onChange(of: userSettings.premiumThemeUnlocked) { _, _ in
+                            guard !Self.isRunningTests, !WeekyiiPersistence.isStoreReplacedPendingRestart else { return }
+                            refreshWidgetSnapshot(modelContainer: modelContainer)
+                            refreshLiveActivity(modelContainer: modelContainer)
+                        }
+                        .onChange(of: appState.dataRevision) { _, _ in
+                            guard !Self.isRunningTests, !WeekyiiPersistence.isStoreReplacedPendingRestart else { return }
+                            refreshWidgetSnapshot(modelContainer: modelContainer)
+                            refreshLiveActivity(modelContainer: modelContainer)
+                        }
+                        .onReceive(minuteTimer) { _ in
+                            guard !Self.isRunningTests, !WeekyiiPersistence.isStoreReplacedPendingRestart else { return }
+                            if scenePhase == .active {
+                                _ = appHealthCoordinator?.reconcile(trigger: .minuteTick, force: false)
+                                refreshWidgetSnapshot(modelContainer: modelContainer)
+                                refreshLiveActivity(modelContainer: modelContainer)
+                            }
+                        }
+                        .overlay {
+                            if showLaunchOverlay {
+                                WeekyiiLaunchOverlay(
+                                    reduceMotion: systemReduceMotion || userSettings.reduceMotionEnabled,
+                                    onFinished: {
+                                        withAnimation(.easeOut(duration: 0.28)) {
+                                            showLaunchOverlay = false
+                                        }
+                                    }
+                                )
+                                .transition(.opacity)
+                            }
+                        }
+                case .failed(let message):
+                    PersistenceFailureView(
+                        message: message,
+                        canRestore: BackupRecoveryService.listSnapshots(
+                            storeURL: WeekyiiPersistence.persistentStoreURL()
+                        ).contains(where: \.isValid),
+                        onRetry: retryPersistentStore,
+                        onRestore: restoreLatestPersistentStoreSnapshot
+                    )
+                    .id("\(userSettings.selectedTheme.rawValue)-\(userSettings.appearanceModeRaw)-\(userSettings.premiumThemeUnlocked)")
                     .preferredColorScheme(userSettings.effectiveColorScheme)
+                }
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: WeekyiiPersistence.didReplaceStorePendingRestartNotification)) { _ in
+                guard !Self.isRunningTests else { return }
+                isStoreReplacedPendingRestart = true
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
+                guard !Self.isUITesting, !Self.isRunningTests else { return }
+                switch launchState {
+                case .resolving, .failed:
+                    Task { await bootstrapPersistentContainerAsync(allowFromFailed: true) }
+                case .ready:
+                    break
+                }
+            }
+            .onChange(of: scenePhase) { _, newPhase in
+                guard !Self.isUITesting, !Self.isRunningTests else { return }
+                switch newPhase {
+                case .active:
+                    switch launchState {
+                    case .resolving:
+                        Task { await bootstrapPersistentContainerAsync() }
+                    case .failed where !didAutoRetryFailureOnActive:
+                        didAutoRetryFailureOnActive = true
+                        Task { await bootstrapPersistentContainerAsync(allowFromFailed: true) }
+                    case .failed, .ready:
+                        break
+                    }
+                case .background:
+                    didAutoRetryFailureOnActive = false
+                case .inactive:
+                    break
+                @unknown default:
+                    break
+                }
             }
         }
     }
 
     private func retryPersistentStore() {
-        launchState = WeekyiiPersistence.bootstrapSharedPersistentContainer()
+        Task {
+            await bootstrapPersistentContainerAsync(allowFromFailed: true)
+        }
     }
 
     /// Live Activity buttons (`LiveActivityPerformActionIntent`) run in this process,
     /// possibly after a background launch where no scene has bootstrapped
     /// persistence yet. Both paths share one container via
-    /// `WeekyiiPersistence.bootstrapSharedPersistentContainer()`.
+    /// `WeekyiiPersistence.bootstrapSharedPersistentContainerWithRetry()`.
     private static func registerLiveActivityIntentBridge(appState: AppState, userSettings: UserSettings) {
         #if canImport(ActivityKit) && canImport(AppIntents)
         LiveActivityIntentBridge.performAction = { action, days in
-            guard case .ready(let container, _) = WeekyiiPersistence.bootstrapSharedPersistentContainer() else {
+            guard !WeekyiiPersistence.isStoreReplacedPendingRestart else {
+                return false
+            }
+            guard case .ready(let container, _) = await WeekyiiPersistence.bootstrapSharedPersistentContainerWithRetry() else {
                 return false
             }
             let modelContext = container.mainContext
@@ -822,28 +914,27 @@ struct WeekyiiApp: App {
 
     private func restoreLatestPersistentStoreSnapshot() {
         let storeURL = WeekyiiPersistence.persistentStoreURL()
-        do {
-            guard try BackupRecoveryService.restoreLatestValidSnapshot(to: storeURL) != nil else {
-                launchState = .failed("没有找到可用的本地恢复点。")
-                return
-            }
-            let restoredState = WeekyiiPersistence.bootstrapPersistentContainer(
-                storeURL: storeURL
-            )
-            WeekyiiPersistence.replaceSharedLaunchState(restoredState)
-            launchState = restoredState
-        } catch {
-            launchState = .failed("恢复本地数据库失败：\(error.localizedDescription)")
-        }
+        launchState = WeekyiiPersistence.restoreLatestSnapshotGuarded(
+            storeURL: storeURL,
+            settings: userSettings
+        )
     }
 
-    private func bootstrapPersistentContainer() {
-        guard case .resolving = launchState else {
-            assertionFailure("Weekyii opened a persistence container more than once during launch.")
+    private func bootstrapPersistentContainerAsync(allowFromFailed: Bool = false) async {
+        guard !isBootstrappingPersistence else { return }
+        switch launchState {
+        case .resolving:
+            break
+        case .failed where allowFromFailed:
+            break
+        case .failed, .ready:
             return
         }
 
-        switch WeekyiiPersistence.bootstrapSharedPersistentContainer() {
+        isBootstrappingPersistence = true
+        defer { isBootstrappingPersistence = false }
+
+        switch await WeekyiiPersistence.bootstrapSharedPersistentContainerWithRetry() {
         case .ready(let container, let diagnostics):
             if diagnostics.invariantRepair.totalRepairs > 0 || !diagnostics.consistency.isConsistent {
                 print(
@@ -852,11 +943,14 @@ struct WeekyiiApp: App {
                         + "consistency=\(diagnostics.consistency.diagnostics)"
                 )
             }
+            didAutoRetryFailureOnActive = false
             launchState = .ready(container, diagnostics: diagnostics)
         case .failed(let message):
             launchState = .failed(message)
         case .resolving:
-            assertionFailure("bootstrapPersistentContainer cannot return a resolving state.")
+            // Protected data is not available yet; stay in `.resolving` until
+            // `protectedDataDidBecomeAvailableNotification` or foreground `.active`.
+            break
         }
     }
 
@@ -951,6 +1045,34 @@ private struct PersistenceFailureView: View {
     }
 }
 
+private struct PersistenceRestartRequiredView: View {
+    var body: some View {
+        ZStack {
+            Color.backgroundPrimary
+                .ignoresSafeArea()
+
+            VStack(spacing: WeekSpacing.lg) {
+                Image(systemName: "arrow.triangle.2.circlepath.circle.fill")
+                    .font(.system(size: 40, weight: .semibold))
+                    .foregroundStyle(Color.weekyiiPrimary)
+
+                Text("恢复完成，请重启应用")
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(Color.textPrimary)
+
+                Text("本地数据库文件已替换为所选恢复点。为避免旧会话继续写入并覆盖新数据，请从系统后台上滑完全退出 Weekyii，然后重新打开。")
+                    .font(.body)
+                    .foregroundStyle(Color.textSecondary)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(WeekSpacing.xl)
+            .frame(maxWidth: 420)
+            .background(Color.backgroundSecondary, in: RoundedRectangle(cornerRadius: WeekRadius.large, style: .continuous))
+            .padding(WeekSpacing.base)
+        }
+    }
+}
+
 private struct PersistenceResolvingView: View {
     var body: some View {
         WeekyiiLaunchStyle.background
@@ -976,6 +1098,7 @@ private struct WeekyiiLaunchOverlay: View {
     @State private var logoWidth: CGFloat = 0
     @State private var writeProgress: CGFloat = 0
     @State private var subtitleOpacity: Double = 0
+    @State private var hasFinished = false
 
     // Do not "sync" this value with LaunchScreen.storyboard: together with
     // LaunchBackground.imageset it tunes the cached splash snapshot, whose sRGB
@@ -990,11 +1113,13 @@ private struct WeekyiiLaunchOverlay: View {
                     .font(.custom("SnellRoundhand-Bold", size: 42))
                     .foregroundColor(WeekyiiLaunchStyle.brandInk)
                     .fixedSize()
-                    .background(
-                        GeometryReader { proxy in
-                            Color.clear.onAppear { logoWidth = proxy.size.width }
+                    .onGeometryChange(for: CGFloat.self) { proxy in
+                        proxy.size.width
+                    } action: { newWidth in
+                        if newWidth > 0 {
+                            logoWidth = newWidth
                         }
-                    )
+                    }
                     .mask(alignment: .leading) {
                         Rectangle().frame(width: max(logoWidth * writeProgress, 0.001))
                     }
@@ -1005,34 +1130,52 @@ private struct WeekyiiLaunchOverlay: View {
                     .opacity(subtitleOpacity)
             }
         }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            finishIfNeeded()
+        }
         .task { await runSequence() }
     }
 
+    @MainActor
+    private func finishIfNeeded() {
+        guard !hasFinished else { return }
+        hasFinished = true
+        onFinished()
+    }
+
+    @MainActor
     private func runSequence() async {
         var attempts = 0
-        while logoWidth == 0 && attempts < 30 {
+        while logoWidth == 0 && attempts < 12 {
             attempts += 1
-            try? await Task.sleep(nanoseconds: 16_000_000)
+            try? await Task.sleep(nanoseconds: 8_000_000)
         }
+        guard !Task.isCancelled, !hasFinished else { return }
 
         if reduceMotion {
             writeProgress = 1
             subtitleOpacity = 1
-            try? await Task.sleep(nanoseconds: 900_000_000)
-            onFinished()
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            guard !Task.isCancelled else { return }
+            finishIfNeeded()
             return
         }
 
-        withAnimation(.easeInOut(duration: 1.5)) {
+        // Readable 1.05s handwritten reveal with overlapping subtitle fade (+0.68s)
+        // and a 0.35s visual settle (~1.68s total vs original 3.10s).
+        withAnimation(.easeInOut(duration: 1.05)) {
             writeProgress = 1
         }
-        try? await Task.sleep(nanoseconds: 1_550_000_000)
+        try? await Task.sleep(nanoseconds: 680_000_000)
+        guard !Task.isCancelled, !hasFinished else { return }
 
-        withAnimation(.easeOut(duration: 0.35)) {
+        withAnimation(.easeOut(duration: 0.32)) {
             subtitleOpacity = 1
         }
-        try? await Task.sleep(nanoseconds: 1_200_000_000)
+        try? await Task.sleep(nanoseconds: 720_000_000)
+        guard !Task.isCancelled else { return }
 
-        onFinished()
+        finishIfNeeded()
     }
 }

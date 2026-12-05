@@ -94,6 +94,9 @@ struct TodayActivityAttributes: ActivityAttributes {
         var pendingActionRaw: String?
         /// Localization the app is running in, e.g. "zh-Hans" / "en".
         var languageCode: String?
+        /// Active focus reminder window (flexible mode only).
+        var focusReminderStartedAt: Date?
+        var focusReminderEndsAt: Date?
 
         var pendingAction: LiveActivityAction? {
             pendingActionRaw.flatMap(LiveActivityAction.init(rawValue:))

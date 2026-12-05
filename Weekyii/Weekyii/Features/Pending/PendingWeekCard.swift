@@ -7,6 +7,7 @@ struct PendingWeekCard: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.themeSkin) private var skin
+    @Environment(\.weekyiiReduceMotion) private var reduceMotion
     @State private var displayMode: OutlookDisplayMode = .highlights
     @ScaledMetric(relativeTo: .caption) private var outlookBodyMinHeight: CGFloat = 78
 
@@ -15,10 +16,16 @@ struct PendingWeekCard: View {
     }
     let week: WeekModel
     let outlook: PendingViewModel.WeekOutlookSnapshot
+    let zoomNamespace: Namespace.ID?
 
-    init(week: WeekModel, outlook: PendingViewModel.WeekOutlookSnapshot) {
+    init(
+        week: WeekModel,
+        outlook: PendingViewModel.WeekOutlookSnapshot,
+        zoomNamespace: Namespace.ID? = nil
+    ) {
         self.week = week
         self.outlook = outlook
+        self.zoomNamespace = zoomNamespace
     }
 
     private static let monthDayFormatter: DateFormatter = {
@@ -33,6 +40,11 @@ struct PendingWeekCard: View {
                 // Navigation and the segmented control are siblings, not nested buttons.
                 NavigationLink {
                     PendingWeekDetailView(week: week)
+                        .weekZoomNavigationDestination(
+                            sourceID: week.weekId,
+                            in: zoomNamespace,
+                            reduceMotion: reduceMotion
+                        )
                 } label: {
                     HStack(spacing: WeekSpacing.xs) {
                         CatCoveredSymbol(systemName: "calendar", pointSize: 13)
@@ -90,6 +102,11 @@ struct PendingWeekCard: View {
 
                         NavigationLink {
                             PendingWeekDetailView(week: week)
+                                .weekZoomNavigationDestination(
+                                    sourceID: week.weekId,
+                                    in: zoomNamespace,
+                                    reduceMotion: reduceMotion
+                                )
                         } label: {
                             VStack(alignment: .leading, spacing: 6) {
                                 // Lay out both states together so switching does not move the next card.
@@ -98,9 +115,11 @@ struct PendingWeekCard: View {
                                     ZStack(alignment: .topLeading) {
                                         highlightContent
                                             .opacity(displayMode == .highlights ? 1 : 0)
+                                            .scaleEffect(displayMode == .highlights || reduceMotion ? 1 : 0.985)
                                             .accessibilityHidden(displayMode != .highlights)
                                         WeekOutlookTrend(days: outlook.days, tint: toneColor)
                                             .opacity(displayMode == .trend ? 1 : 0)
+                                            .scaleEffect(displayMode == .trend || reduceMotion ? 1 : 0.985)
                                             .accessibilityHidden(displayMode != .trend)
                                     }
                                     .frame(maxWidth: .infinity, minHeight: outlookBodyMinHeight, alignment: .topLeading)
@@ -136,6 +155,7 @@ struct PendingWeekCard: View {
                 )
             }
         }
+        .weekZoomTransitionSource(id: week.weekId, in: zoomNamespace)
         .overlay(alignment: .topLeading) {
             if skin.isQuenya {
                 BookmarkRibbonShape()
@@ -221,7 +241,9 @@ struct PendingWeekCard: View {
     private func modeSegment(_ mode: OutlookDisplayMode, title: String) -> some View {
         let isOn = displayMode == mode
         return Button {
-            displayMode = mode
+            withAnimation(WeekMotion.micro(reduceMotion: reduceMotion)) {
+                displayMode = mode
+            }
         } label: {
             Text(title)
                 .font(.caption2.weight(.semibold))
@@ -247,6 +269,7 @@ struct PendingWeekCard: View {
         Text(String(format: String(localized: "pending.week.outlook.total", defaultValue: "%lld 项任务"), Int64(outlook.days.reduce(0) { $0 + $1.taskCount })))
             .font(.caption2)
             .foregroundStyle(Color.textTertiary)
+            .contentTransition(.numericText())
             .lineLimit(1)
     }
 

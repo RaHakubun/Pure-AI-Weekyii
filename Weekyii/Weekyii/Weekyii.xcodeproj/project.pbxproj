@@ -44,6 +44,8 @@
 		944E58692F2B593A00DB2DEE /* PendingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 944E58132F2B593A00DB2DEE /* PendingView.swift */; };
 		944E586A2F2B593A00DB2DEE /* StateMachine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 944E58322F2B593A00DB2DEE /* StateMachine.swift */; };
 		944E586B2F2B593A00DB2DEE /* TodayViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 944E581B2F2B593A00DB2DEE /* TodayViewModel.swift */; };
+		FA0000000000000000000002 /* FocusReminder.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0000000000000000000001 /* FocusReminder.swift */; };
+		FA0000000000000000000004 /* FocusReminderRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0000000000000000000003 /* FocusReminderRow.swift */; };
 		944E586C2F2B593A00DB2DEE /* Array+Move.swift in Sources */ = {isa = PBXBuildFile; fileRef = 944E583B2F2B593A00DB2DEE /* Array+Move.swift */; };
 		944E586D2F2B593A00DB2DEE /* Date+Weekyii.swift in Sources */ = {isa = PBXBuildFile; fileRef = 944E583E2F2B593A00DB2DEE /* Date+Weekyii.swift */; };
 		944E586E2F2B593A00DB2DEE /* PastDayDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 944E580D2F2B593A00DB2DEE /* PastDayDetailView.swift */; };
@@ -242,6 +244,8 @@
 		944E58192F2B593A00DB2DEE /* FrozenZoneView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrozenZoneView.swift; sourceTree = "<group>"; };
 		944E581A2F2B593A00DB2DEE /* TodayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayView.swift; sourceTree = "<group>"; };
 		944E581B2F2B593A00DB2DEE /* TodayViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayViewModel.swift; sourceTree = "<group>"; };
+		FA0000000000000000000001 /* FocusReminder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusReminder.swift; sourceTree = "<group>"; };
+		FA0000000000000000000003 /* FocusReminderRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusReminderRow.swift; sourceTree = "<group>"; };
 		944E581D2F2B593A00DB2DEE /* DayCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayCardView.swift; sourceTree = "<group>"; };
 		944E581E2F2B593A00DB2DEE /* DayDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayDetailView.swift; sourceTree = "<group>"; };
 		944E581F2F2B593A00DB2DEE /* WeekOverviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeekOverviewView.swift; sourceTree = "<group>"; };
@@ -480,6 +484,8 @@
 				A1B2C3D42F70000100ABCD02 /* PostponeTaskSheet.swift */,
 				944E581A2F2B593A00DB2DEE /* TodayView.swift */,
 				944E581B2F2B593A00DB2DEE /* TodayViewModel.swift */,
+				FA0000000000000000000001 /* FocusReminder.swift */,
+				FA0000000000000000000003 /* FocusReminderRow.swift */,
 			);
 			path = Today;
 			sourceTree = "<group>";
@@ -986,6 +992,8 @@
 				9466DE502F69868200EF5E24 /* KillTimeSlider.swift in Sources */,
 				A1B2C3D42F70000100ABCD03 /* TaskPostponeService.swift in Sources */,
 				944E586B2F2B593A00DB2DEE /* TodayViewModel.swift in Sources */,
+				FA0000000000000000000002 /* FocusReminder.swift in Sources */,
+				FA0000000000000000000004 /* FocusReminderRow.swift in Sources */,
 				A1B2C3D42F70000100ABCD01 /* PostponeTaskSheet.swift in Sources */,
 				944E586C2F2B593A00DB2DEE /* Array+Move.swift in Sources */,
 				945022922F433AB7000D67FF /* MindStampRitualView.swift in Sources */,
@@ -1250,7 +1258,7 @@
 				CODE_SIGN_ENTITLEMENTS = Resources/Weekyii.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = W8UNGRPC5N;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -1267,7 +1275,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.2.2;
+				MARKETING_VERSION = 1.3;
 				PRODUCT_BUNDLE_IDENTIFIER = com.fluentdesign.Weekyii;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -1289,7 +1297,7 @@
 				CODE_SIGN_ENTITLEMENTS = Resources/Weekyii.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Distribution";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = W8UNGRPC5N;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -1306,7 +1314,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.2.2;
+				MARKETING_VERSION = 1.3;
 				PRODUCT_BUNDLE_IDENTIFIER = com.fluentdesign.Weekyii;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "Weekyii App Store CloudKit";
@@ -1406,7 +1414,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = WeekyiiWidget/WeekyiiWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = W8UNGRPC5N;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = WeekyiiWidget/Info.plist;
@@ -1416,7 +1424,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.2.2;
+				MARKETING_VERSION = 1.3;
 				PRODUCT_BUNDLE_IDENTIFIER = com.fluentdesign.Weekyii.widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -1436,7 +1444,7 @@
 				CODE_SIGN_ENTITLEMENTS = WeekyiiWidget/WeekyiiWidget.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Distribution";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = W8UNGRPC5N;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = WeekyiiWidget/Info.plist;
@@ -1446,7 +1454,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.2.2;
+				MARKETING_VERSION = 1.3;
 				PRODUCT_BUNDLE_IDENTIFIER = com.fluentdesign.Weekyii.widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "Weekyii Widget App Store";
@@ -1525,7 +1533,7 @@
 				CODE_SIGN_ENTITLEMENTS = Resources/Weekyii.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Distribution";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = W8UNGRPC5N;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -1542,7 +1550,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.2.2;
+				MARKETING_VERSION = 1.3;
 				PRODUCT_BUNDLE_IDENTIFIER = com.fluentdesign.Weekyii;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "Weekyii App Store CloudKit";
@@ -1603,7 +1611,7 @@
 				CODE_SIGN_ENTITLEMENTS = WeekyiiWidget/WeekyiiWidget.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Distribution";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = W8UNGRPC5N;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = WeekyiiWidget/Info.plist;
@@ -1613,7 +1621,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.2.2;
+				MARKETING_VERSION = 1.3;
 				PRODUCT_BUNDLE_IDENTIFIER = com.fluentdesign.Weekyii.widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "Weekyii Widget App Store";

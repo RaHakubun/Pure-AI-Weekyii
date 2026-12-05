@@ -117,13 +117,19 @@ struct TaskTypeCatalog {
             context.insert(definition)
         }
 
-        let tasks = try context.fetch(FetchDescriptor<TaskItem>())
-        for task in tasks where task.taskTypeIdRaw.isEmpty {
+        let emptyTaskTypeDescriptor = FetchDescriptor<TaskItem>(
+            predicate: #Predicate { $0.taskTypeIdRaw == "" }
+        )
+        let tasks = try context.fetch(emptyTaskTypeDescriptor)
+        for task in tasks {
             task.taskTypeIdRaw = task.taskType.rawValue
         }
 
-        let suspended = try context.fetch(FetchDescriptor<SuspendedTaskItem>())
-        for task in suspended where task.taskTypeIdRaw.isEmpty {
+        let emptySuspendedTypeDescriptor = FetchDescriptor<SuspendedTaskItem>(
+            predicate: #Predicate { $0.taskTypeIdRaw == "" }
+        )
+        let suspended = try context.fetch(emptySuspendedTypeDescriptor)
+        for task in suspended {
             task.taskTypeIdRaw = task.taskType.rawValue
         }
 

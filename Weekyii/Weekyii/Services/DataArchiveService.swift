@@ -138,6 +138,28 @@ enum WeekyiiDataArchiveService {
         var autoStartEnabled: Bool? = nil
         var autoStartHour: Int? = nil
         var autoStartMinute: Int? = nil
+        // Settings that predate archive schema 8 but were never added here
+        // (commit 10fc1d1 grew UserSettings without touching this record).
+        // Optional-with-default so archives from older readers still decode.
+        var morningReminderHour: Int? = nil
+        var morningReminderMinute: Int? = nil
+        var suspendedReminderEnabled: Bool? = nil
+        var suspendedReminderIntensityRaw: String? = nil
+        var suspendedReminderAdvanceDays: Int? = nil
+        var suspendedReminderEveningHour: Int? = nil
+        var suspendedReminderEveningMinute: Int? = nil
+        var suspendedDefaultCountdownDays: Int? = nil
+        var suspendedExpiryPolicyRaw: String? = nil
+        var defaultProjectColorHex: String? = nil
+        var defaultProjectIconName: String? = nil
+        var boardColumnCount: Int? = nil
+        var reduceMotionEnabled: Bool? = nil
+        var moduleTileRotationEnabled: Bool? = nil
+        var startRitualEnabled: Bool? = nil
+        var languageOverrideRaw: String? = nil
+        var recoveryPointRetentionCount: Int? = nil
+        var focusReminderMinutes: Int? = nil
+        var focusReminderSoundRaw: String? = nil
     }
     struct AppStateRecord: Codable {
         let daysStartedCount: Int; let dataRevision: Int; let stateTransitionRevision: Int
@@ -244,7 +266,7 @@ enum WeekyiiDataArchiveService {
             suspendedTasks: suspended.map { suspendedRecord($0) },
             taskTypes: taskTypes.map { .init(idRaw: $0.idRaw, name: $0.name, iconName: $0.iconName, colorHex: $0.colorHex, baseKindRaw: $0.baseKindRaw, sortOrder: $0.sortOrder, isBuiltIn: $0.isBuiltIn, isArchived: $0.isArchived) },
             habits: habits.map { habitRecord($0) },
-            settings: .init(defaultKillTimeHour: settings.defaultKillTimeHour, defaultKillTimeMinute: settings.defaultKillTimeMinute, defaultTaskTypeRaw: settings.defaultTaskType.rawValue, defaultTaskTypeIdRaw: settings.defaultTaskTypeIdRaw, defaultExecutionModeRaw: settings.defaultExecutionModeRaw, killTimeReminderMinutes: settings.killTimeReminderMinutes, fixedReminderEnabled: settings.fixedReminderEnabled, fixedReminderHour: settings.fixedReminderHour, fixedReminderMinute: settings.fixedReminderMinute, weekStartsOnMonday: settings.weekStartsOnMonday, defaultProjectDurationDays: settings.defaultProjectDurationDays, defaultProjectTileSizeRaw: settings.defaultProjectTileSizeRaw, pendingMonthShowRegular: settings.pendingMonthShowRegular, pendingMonthShowDDL: settings.pendingMonthShowDDL, pendingMonthShowLeisure: settings.pendingMonthShowLeisure, selectedThemeRaw: settings.selectedThemeRaw, appearanceModeRaw: settings.appearanceModeRaw, premiumThemeUnlocked: false, autoStartEnabled: settings.autoStartConfiguration.isEnabled, autoStartHour: settings.autoStartConfiguration.hour, autoStartMinute: settings.autoStartConfiguration.minute),
+            settings: .init(defaultKillTimeHour: settings.defaultKillTimeHour, defaultKillTimeMinute: settings.defaultKillTimeMinute, defaultTaskTypeRaw: settings.defaultTaskType.rawValue, defaultTaskTypeIdRaw: settings.defaultTaskTypeIdRaw, defaultExecutionModeRaw: settings.defaultExecutionModeRaw, killTimeReminderMinutes: settings.killTimeReminderMinutes, fixedReminderEnabled: settings.fixedReminderEnabled, fixedReminderHour: settings.fixedReminderHour, fixedReminderMinute: settings.fixedReminderMinute, weekStartsOnMonday: settings.weekStartsOnMonday, defaultProjectDurationDays: settings.defaultProjectDurationDays, defaultProjectTileSizeRaw: settings.defaultProjectTileSizeRaw, pendingMonthShowRegular: settings.pendingMonthShowRegular, pendingMonthShowDDL: settings.pendingMonthShowDDL, pendingMonthShowLeisure: settings.pendingMonthShowLeisure, selectedThemeRaw: settings.selectedThemeRaw, appearanceModeRaw: settings.appearanceModeRaw, premiumThemeUnlocked: false, autoStartEnabled: settings.autoStartConfiguration.isEnabled, autoStartHour: settings.autoStartConfiguration.hour, autoStartMinute: settings.autoStartConfiguration.minute, morningReminderHour: settings.morningReminderHour, morningReminderMinute: settings.morningReminderMinute, suspendedReminderEnabled: settings.suspendedReminderEnabled, suspendedReminderIntensityRaw: settings.suspendedReminderIntensityRaw, suspendedReminderAdvanceDays: settings.suspendedReminderAdvanceDays, suspendedReminderEveningHour: settings.suspendedReminderEveningHour, suspendedReminderEveningMinute: settings.suspendedReminderEveningMinute, suspendedDefaultCountdownDays: settings.suspendedDefaultCountdownDays, suspendedExpiryPolicyRaw: settings.suspendedExpiryPolicyRaw, defaultProjectColorHex: settings.defaultProjectColorHex, defaultProjectIconName: settings.defaultProjectIconName, boardColumnCount: settings.boardColumnCount, reduceMotionEnabled: settings.reduceMotionEnabled, moduleTileRotationEnabled: settings.moduleTileRotationEnabled, startRitualEnabled: settings.startRitualEnabled, languageOverrideRaw: settings.languageOverrideRaw, recoveryPointRetentionCount: settings.recoveryPointRetentionCount, focusReminderMinutes: settings.focusReminderMinutes, focusReminderSoundRaw: settings.focusReminderSoundRaw),
             appState: .init(daysStartedCount: appState.daysStartedCount, dataRevision: appState.dataRevision, stateTransitionRevision: appState.stateTransitionRevision, systemStartDate: appState.systemStartDate, lastProcessedDate: appState.lastProcessedDate, lastRolloverAt: appState.lastRolloverAt)
         )
     }
@@ -401,6 +423,29 @@ enum WeekyiiDataArchiveService {
             hour: value.autoStartHour ?? 9,
             minute: value.autoStartMinute ?? 0
         )
+        // Post-schema-8 settings travel as optionals: absent (nil) on archives
+        // written before these fields existed, in which case the device-local
+        // value stays untouched. That keeps old archives restorable without
+        // silently resetting the receiving device to factory defaults.
+        if let morningReminderHour = value.morningReminderHour { settings.morningReminderHour = morningReminderHour }
+        if let morningReminderMinute = value.morningReminderMinute { settings.morningReminderMinute = morningReminderMinute }
+        if let suspendedReminderEnabled = value.suspendedReminderEnabled { settings.suspendedReminderEnabled = suspendedReminderEnabled }
+        if let suspendedReminderIntensityRaw = value.suspendedReminderIntensityRaw { settings.suspendedReminderIntensityRaw = suspendedReminderIntensityRaw }
+        if let suspendedReminderAdvanceDays = value.suspendedReminderAdvanceDays { settings.suspendedReminderAdvanceDays = suspendedReminderAdvanceDays }
+        if let suspendedReminderEveningHour = value.suspendedReminderEveningHour { settings.suspendedReminderEveningHour = suspendedReminderEveningHour }
+        if let suspendedReminderEveningMinute = value.suspendedReminderEveningMinute { settings.suspendedReminderEveningMinute = suspendedReminderEveningMinute }
+        if let suspendedDefaultCountdownDays = value.suspendedDefaultCountdownDays { settings.suspendedDefaultCountdownDays = suspendedDefaultCountdownDays }
+        if let suspendedExpiryPolicyRaw = value.suspendedExpiryPolicyRaw { settings.suspendedExpiryPolicyRaw = suspendedExpiryPolicyRaw }
+        if let defaultProjectColorHex = value.defaultProjectColorHex { settings.defaultProjectColorHex = defaultProjectColorHex }
+        if let defaultProjectIconName = value.defaultProjectIconName { settings.defaultProjectIconName = defaultProjectIconName }
+        if let boardColumnCount = value.boardColumnCount { settings.boardColumnCount = boardColumnCount }
+        if let reduceMotionEnabled = value.reduceMotionEnabled { settings.reduceMotionEnabled = reduceMotionEnabled }
+        if let moduleTileRotationEnabled = value.moduleTileRotationEnabled { settings.moduleTileRotationEnabled = moduleTileRotationEnabled }
+        if let startRitualEnabled = value.startRitualEnabled { settings.startRitualEnabled = startRitualEnabled }
+        if let languageOverrideRaw = value.languageOverrideRaw { settings.languageOverrideRaw = languageOverrideRaw }
+        if let recoveryPointRetentionCount = value.recoveryPointRetentionCount { settings.recoveryPointRetentionCount = recoveryPointRetentionCount }
+        if let focusReminderMinutes = value.focusReminderMinutes { settings.focusReminderMinutes = focusReminderMinutes }
+        if let focusReminderSoundRaw = value.focusReminderSoundRaw { settings.focusReminderSoundRaw = focusReminderSoundRaw }
     }
     private static func apply(_ value: AppStateRecord, to state: AppState) {
         state.daysStartedCount = value.daysStartedCount; state.dataRevision = value.dataRevision; state.stateTransitionRevision = value.stateTransitionRevision

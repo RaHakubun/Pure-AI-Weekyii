@@ -1081,6 +1081,544 @@ final class ModelTests: XCTestCase {
     }
 
     @MainActor
+    private static var retainedPersistenceTestObjects: [AnyObject] = []
+
+    @MainActor
+    func test_bootstrapWithRetryWaitsInResolvingWhenProtectedDataUnavailable() async throws {
+        WeekyiiPersistence.resetSharedStateForTesting()
+        defer { WeekyiiPersistence.resetSharedStateForTesting() }
+
+        let storeURL = try makeTemporaryStoreURL()
+        var protectedAvailable = false
+        var bootstrapAttempts = 0
+
+        let firstState = await WeekyiiPersistence.bootstrapSharedPersistentContainerWithRetry(
+            isProtectedDataAvailable: { protectedAvailable },
+            maxAttempts: 3,
+            retryDelaysNanoseconds: [0, 0],
+            sleep: { _ in },
+            attemptBootstrap: {
+                bootstrapAttempts += 1
+                return WeekyiiPersistence.bootstrapPersistentContainer(
+                    storeURL: storeURL,
+                    legacyStoreURL: storeURL.deletingLastPathComponent().appendingPathComponent("MissingLegacy.store")
+                )
+            }
+        )
+
+        guard case .resolving = firstState else {
+            XCTFail("Bootstrap must remain in .resolving while protected data is unavailable instead of latching into .failed")
+            return
+        }
+        XCTAssertEqual(bootstrapAttempts, 0)
+
+        protectedAvailable = true
+        let secondState = await WeekyiiPersistence.bootstrapSharedPersistentContainerWithRetry(
+            isProtectedDataAvailable: { protectedAvailable },
+            maxAttempts: 3,
+            retryDelaysNanoseconds: [0, 0],
+            sleep: { _ in },
+            attemptBootstrap: {
+                bootstrapAttempts += 1
+                return WeekyiiPersistence.bootstrapPersistentContainer(
+                    storeURL: storeURL,
+                    legacyStoreURL: storeURL.deletingLastPathComponent().appendingPathComponent("MissingLegacy.store")
+                )
+            }
+        )
+
+        guard case .ready(let container, _) = secondState else {
+            XCTFail("Bootstrap must succeed once protected data becomes available")
+            return
+        }
+        Self.retainedPersistenceTestObjects.append(container)
+        XCTAssertEqual(bootstrapAttempts, 1)
+    }
+
+    @MainActor
+    func test_bootstrapWithRetryRecoversFromTransientLockedStoreSwiftDataError() async throws {
+        WeekyiiPersistence.resetSharedStateForTesting()
+        defer { WeekyiiPersistence.resetSharedStateForTesting() }
+
+        let storeURL = try makeTemporaryStoreURL()
+        let missingLegacy = storeURL.deletingLastPathComponent().appendingPathComponent("MissingLegacy.store")
+
+        // Seed a real persistent store with user data.
+        let seeded = try WeekyiiPersistence.makeModelContainer(storeURL: storeURL)
+        Self.retainedPersistenceTestObjects.append(seeded)
+        let week = WeekCalculator().makeWeek(for: Date(), status: .present)
+        if let today = week.days.first {
+            let task = TaskItem(title: "Keep me intact", taskType: .regular, order: 1, zone: .draft)
+            today.tasks.append(task)
+            today.status = .draft
+        }
+        seeded.mainContext.insert(week)
+        try seeded.mainContext.save()
+
+        // Simulate transient OS/DataProtection lock on Weekyii.store (triggers SwiftDataError error 1).
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: storeURL.path)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: storeURL.path)
+        }
+
+        var attempts = 0
+        var sleepCount = 0
+
+        let recoveredState = await WeekyiiPersistence.bootstrapSharedPersistentContainerWithRetry(
+            isProtectedDataAvailable: { true },
+            maxAttempts: 3,
+            retryDelaysNanoseconds: [10_000_000, 20_000_000],
+            sleep: { _ in
+                sleepCount += 1
+                // Unlock store before the retry attempt.
+                try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: storeURL.path)
+            },
+            attemptBootstrap: {
+                attempts += 1
+                return WeekyiiPersistence.bootstrapPersistentContainer(
+                    storeURL: storeURL,
+                    legacyStoreURL: missingLegacy
+                )
+            }
+        )
+
+        XCTAssertEqual(attempts, 2)
+        XCTAssertEqual(sleepCount, 1)
+        guard case .ready(let container, _) = recoveredState else {
+            XCTFail("Transient SwiftDataError.loadIssueModelContainer should recover on automatic retry")
+            return
+        }
+        Self.retainedPersistenceTestObjects.append(container)
+        let tasks = try container.mainContext.fetch(FetchDescriptor<TaskItem>())
+        XCTAssertTrue(tasks.contains(where: { $0.title == "Keep me intact" }))
+        XCTAssertNil(WeekyiiPersistence.lastBootstrapFailure)
+    }
+
+    @MainActor
+    func test_bootstrapFailureDiagnosticsCapturesStageErrorReflectionAndStoreFiles() throws {
+        WeekyiiPersistence.resetSharedStateForTesting()
+        defer { WeekyiiPersistence.resetSharedStateForTesting() }
+
+        let storeURL = try makeTemporaryStoreURL()
+        try Data("not-empty".utf8).write(to: storeURL)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: storeURL.path)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: storeURL.path)
+        }
+
+        let state = WeekyiiPersistence.bootstrapPersistentContainer(
+            storeURL: storeURL,
+            legacyStoreURL: storeURL.deletingLastPathComponent().appendingPathComponent("MissingLegacy.store")
+        )
+
+        guard case .failed = state else {
+            XCTFail("Locked store must fail bootstrap")
+            return
+        }
+
+        let record = try XCTUnwrap(WeekyiiPersistence.lastBootstrapFailure)
+        XCTAssertEqual(record.stage, .openContainer)
+        XCTAssertTrue(record.isTransient)
+        XCTAssertTrue(record.errorReflection.contains("loadIssueModelContainer"))
+
+        let diagnostics = WeekyiiPersistence.failureDiagnostics(storeURL: storeURL)
+        XCTAssertTrue(diagnostics.contains("failure_stage=openContainer"))
+        XCTAssertTrue(diagnostics.contains("failure_transient=true"))
+        XCTAssertTrue(diagnostics.contains("loadIssueModelContainer"))
+        XCTAssertTrue(diagnostics.contains("store_files="))
+        XCTAssertTrue(diagnostics.contains("Weekyii.store:"))
+    }
+
+    @MainActor
+    func test_bootstrapWithRetryDoesNotRetryNonTransientRepairFailure() async throws {
+        WeekyiiPersistence.resetSharedStateForTesting()
+        defer { WeekyiiPersistence.resetSharedStateForTesting() }
+
+        let storeURL = try makeTemporaryStoreURL()
+        var attempts = 0
+        var sleepCount = 0
+
+        let state = await WeekyiiPersistence.bootstrapSharedPersistentContainerWithRetry(
+            isProtectedDataAvailable: { true },
+            maxAttempts: 3,
+            retryDelaysNanoseconds: [10_000_000, 20_000_000],
+            sleep: { _ in sleepCount += 1 },
+            attemptBootstrap: {
+                attempts += 1
+                return WeekyiiPersistence.bootstrapPersistentContainer(
+                    storeURL: storeURL,
+                    legacyStoreURL: storeURL.deletingLastPathComponent().appendingPathComponent("MissingLegacy.store"),
+                    invariantRepair: { container, _ in
+                        Self.retainedPersistenceTestObjects.append(container)
+                        throw WeekyiiPersistenceError.inconsistentState("deterministic repair failure")
+                    }
+                )
+            }
+        )
+
+        guard case .failed = state else {
+            XCTFail("Deterministic invariant repair failure must fail")
+            return
+        }
+        XCTAssertEqual(attempts, 1)
+        XCTAssertEqual(sleepCount, 0)
+        XCTAssertEqual(WeekyiiPersistence.lastBootstrapFailure?.stage, .invariantRepair)
+        XCTAssertEqual(WeekyiiPersistence.lastBootstrapFailure?.isTransient, false)
+    }
+
+    @MainActor
+    func test_restoreLatestSnapshotGuardedDisablesCloudSyncAndClearsMetadata() throws {
+        WeekyiiPersistence.resetSharedStateForTesting()
+        defer { WeekyiiPersistence.resetSharedStateForTesting() }
+
+        // Seed on a separate store URL so no open SQLite file descriptor sits on
+        // `storeURL` when `restoreLatestValidSnapshot` replaces it on disk.
+        let seedURL = try makeTemporaryStoreURL()
+        let seeded = try WeekyiiPersistence.makeModelContainer(storeURL: seedURL)
+        Self.retainedPersistenceTestObjects.append(seeded)
+        let week = WeekCalculator().makeWeek(for: Date(), status: .present)
+        if let today = week.days.first {
+            today.tasks.append(TaskItem(title: "Restored task", taskType: .regular, order: 1, zone: .draft))
+            today.status = .draft
+        }
+        seeded.mainContext.insert(week)
+        try seeded.mainContext.save()
+
+        let storeURL = try makeTemporaryStoreURL()
+        for suffix in ["", "-wal", "-shm"] {
+            let src = URL(fileURLWithPath: seedURL.path + suffix)
+            let dst = URL(fileURLWithPath: storeURL.path + suffix)
+            if FileManager.default.fileExists(atPath: src.path) {
+                try FileManager.default.copyItem(at: src, to: dst)
+            }
+        }
+        _ = try XCTUnwrap(BackupRecoveryService.createSnapshot(storeURL: storeURL, reason: "guarded-test"))
+
+        let suiteName = "weekyii.test.guardedRestore.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let settings = UserSettings(defaults: defaults, restoresBrowseModes: false)
+        Self.retainedPersistenceTestObjects.append(settings)
+        settings.setCloudSyncRequested(true)
+
+        let metadataRoot = storeURL.deletingLastPathComponent().appendingPathComponent("CloudSyncMeta", isDirectory: true)
+        let metadataStore = CloudSyncMetadataStore(rootURL: metadataRoot)
+        let accountHash = try CloudSyncMetadataStore.accountHash(for: "test-account-record")
+        var accountMetadata = CloudSyncMetadata(accountHash: accountHash)
+        accountMetadata.zoneInitialized = true
+        accountMetadata.remoteChangeToken = Data("token".utf8)
+        try metadataStore.save(accountMetadata, forAccountRecordName: "test-account-record")
+        XCTAssertNotNil(try metadataStore.load(forAccountRecordName: "test-account-record"))
+
+        var receivedSuspendNotification = false
+        let token = NotificationCenter.default.addObserver(
+            forName: CloudSyncLocalReplacementGuard.didSuspendSyncNotification,
+            object: nil,
+            queue: nil
+        ) { _ in
+            receivedSuspendNotification = true
+        }
+        defer { NotificationCenter.default.removeObserver(token) }
+
+        let state = WeekyiiPersistence.restoreLatestSnapshotGuarded(
+            storeURL: storeURL,
+            settings: settings,
+            metadataStore: metadataStore
+        )
+
+        XCTAssertFalse(settings.cloudSyncRequested)
+        XCTAssertTrue(receivedSuspendNotification)
+        let clearedMetadata = try metadataStore.load(forAccountRecordName: "test-account-record")
+        XCTAssertNil(clearedMetadata?.remoteChangeToken)
+        XCTAssertNotEqual(clearedMetadata?.zoneInitialized, true)
+        guard case .ready(let container, _) = state else {
+            XCTFail("Guarded snapshot restore must open the restored store cleanly")
+            return
+        }
+        Self.retainedPersistenceTestObjects.append(container)
+        let tasks = try container.mainContext.fetch(FetchDescriptor<TaskItem>())
+        XCTAssertTrue(tasks.contains(where: { $0.title == "Restored task" }))
+    }
+
+    @MainActor
+    func test_preflightBackupCompletionMarkerPreventsRecopyAfterSnapshotRotation() throws {
+        let storeURL = try makeTemporaryStoreURL()
+        try Data("store-payload".utf8).write(to: storeURL)
+
+        let suiteName = "weekyii.test.preflightMarker.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        WeekyiiPersistence.backupPersistentStoreIfExists(storeURL: storeURL, defaults: defaults)
+        XCTAssertTrue(defaults.bool(forKey: WeekyiiPersistence.preflightV8CompletedKey))
+        let firstSnapshots = BackupRecoveryService.listSnapshots(storeURL: storeURL)
+            .filter { $0.folderName.contains("preflight-v8") }
+        XCTAssertEqual(firstSnapshots.count, 1)
+
+        // Simulate snapshot retention rotation removing the old preflight-v8 snapshot.
+        let backupFolder = storeURL.deletingLastPathComponent().appendingPathComponent("Backups", isDirectory: true)
+        try FileManager.default.removeItem(at: backupFolder)
+
+        // Subsequent launch must NOT synchronously re-copy the entire store on MainActor.
+        WeekyiiPersistence.backupPersistentStoreIfExists(storeURL: storeURL, defaults: defaults)
+        let afterRotationSnapshots = BackupRecoveryService.listSnapshots(storeURL: storeURL)
+            .filter { $0.folderName.contains("preflight-v8") }
+        XCTAssertEqual(afterRotationSnapshots.count, 0)
+    }
+
+    @MainActor
+    func test_appHealthCoordinatorSkipsReconcileAfterStoreReplacedPendingRestart() throws {
+        WeekyiiPersistence.resetSharedStateForTesting()
+        defer { WeekyiiPersistence.resetSharedStateForTesting() }
+
+        let container = try WeekyiiPersistence.makeModelContainer(inMemory: true)
+        Self.retainedPersistenceTestObjects.append(container)
+        let suiteName = "weekyii.test.pendingRestart.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let settings = UserSettings(defaults: defaults, restoresBrowseModes: false)
+        Self.retainedPersistenceTestObjects.append(settings)
+        let appState = AppState()
+        let coordinator = AppHealthCoordinator(
+            modelContainer: container,
+            timeProvider: TimeProvider(),
+            notificationService: .shared,
+            appState: appState,
+            userSettings: settings,
+            autoStartSettings: settings,
+            liveActivityService: TodayLiveActivityService.shared
+        )
+        Self.retainedPersistenceTestObjects.append(appState)
+        Self.retainedPersistenceTestObjects.append(coordinator)
+
+        WeekyiiPersistence.markStoreReplacedPendingRestart()
+        let report = coordinator.reconcile(trigger: .minuteTick, force: true)
+        XCTAssertTrue(report.skipped)
+    }
+
+    @MainActor
+    func test_bootstrapFailureDiagnosticsCapturesCoreDataOSLogEntries() throws {
+        WeekyiiPersistence.resetSharedStateForTesting()
+        defer { WeekyiiPersistence.resetSharedStateForTesting() }
+
+        let storeURL = try makeTemporaryStoreURL()
+        try Data("not-empty".utf8).write(to: storeURL)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: storeURL.path)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: storeURL.path)
+        }
+
+        let state = WeekyiiPersistence.bootstrapPersistentContainer(
+            storeURL: storeURL,
+            legacyStoreURL: storeURL.deletingLastPathComponent().appendingPathComponent("MissingLegacy.store")
+        )
+        guard case .failed = state else {
+            XCTFail("Locked store must fail bootstrap")
+            return
+        }
+
+        let record = try XCTUnwrap(WeekyiiPersistence.lastBootstrapFailure)
+        XCTAssertFalse(
+            record.coreDataLogLines.isEmpty,
+            "OSLogStore must capture underlying CoreData/SwiftData error lines on failure"
+        )
+        let combinedLogs = record.coreDataLogLines.joined(separator: "\n")
+        XCTAssertTrue(
+            combinedLogs.contains("NSCocoaErrorDomain")
+                || combinedLogs.contains("Code=257")
+                || combinedLogs.contains("No access to file")
+                || combinedLogs.contains("Store failed"),
+            "Captured OSLog lines should include underlying CoreData failure detail, got: \(combinedLogs)"
+        )
+        let diagnostics = WeekyiiPersistence.failureDiagnostics(storeURL: storeURL)
+        XCTAssertTrue(diagnostics.contains("coredata_logs="))
+    }
+
+    @MainActor
+    func test_bootstrapWithRetryRecoversTransientErrorDuringLegacyConsolidation() async throws {
+        WeekyiiPersistence.resetSharedStateForTesting()
+        defer { WeekyiiPersistence.resetSharedStateForTesting() }
+
+        let canonicalURL = try makeTemporaryStoreURL()
+        let legacyURL = canonicalURL.deletingLastPathComponent()
+            .appendingPathComponent(LegacyStoreConsolidator.legacyStoreFileName)
+
+        // Seed a valid legacy store with user data on a separate URL, then copy to legacyURL
+        // so no open SQLite fd sits on legacyURL during chmod/retirement.
+        let seedURL = try makeTemporaryStoreURL()
+        let seeded = try WeekyiiPersistence.makeModelContainer(storeURL: seedURL)
+        Self.retainedPersistenceTestObjects.append(seeded)
+        let week = WeekCalculator().makeWeek(for: Date(), status: .present)
+        if let today = week.days.first {
+            today.tasks.append(TaskItem(title: "Legacy task", taskType: .regular, order: 1, zone: .draft))
+            today.status = .draft
+        }
+        seeded.mainContext.insert(week)
+        try seeded.mainContext.save()
+
+        for suffix in ["", "-wal", "-shm"] {
+            let src = URL(fileURLWithPath: seedURL.path + suffix)
+            let dst = URL(fileURLWithPath: legacyURL.path + suffix)
+            if FileManager.default.fileExists(atPath: src.path) {
+                try FileManager.default.copyItem(at: src, to: dst)
+            }
+        }
+
+        let suiteName = "weekyii.test.legacyRetry.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        // Lock the legacy store so attempt 1 fails with a transient SwiftDataError during .legacyConsolidation.
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: legacyURL.path)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: legacyURL.path)
+        }
+
+        var attempts = 0
+        var sleepCount = 0
+        var firstFailureStage: WeekyiiPersistence.BootstrapStage?
+        var firstFailureWasTransient: Bool?
+
+        let recoveredState = await WeekyiiPersistence.bootstrapSharedPersistentContainerWithRetry(
+            isProtectedDataAvailable: { true },
+            maxAttempts: 3,
+            retryDelaysNanoseconds: [10_000_000, 20_000_000],
+            sleep: { _ in
+                await MainActor.run {
+                    sleepCount += 1
+                    firstFailureStage = WeekyiiPersistence.lastBootstrapFailure?.stage
+                    firstFailureWasTransient = WeekyiiPersistence.lastBootstrapFailure?.isTransient
+                }
+                try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: legacyURL.path)
+            },
+            attemptBootstrap: {
+                attempts += 1
+                return WeekyiiPersistence.bootstrapPersistentContainer(
+                    storeURL: canonicalURL,
+                    legacyStoreURL: legacyURL,
+                    defaults: defaults
+                )
+            }
+        )
+
+        XCTAssertEqual(attempts, 2)
+        XCTAssertEqual(sleepCount, 1)
+        XCTAssertEqual(firstFailureStage, .legacyConsolidation)
+        XCTAssertEqual(firstFailureWasTransient, true)
+        guard case .ready(let container, _) = recoveredState else {
+            XCTFail("Transient error during legacy consolidation should recover automatically on retry")
+            return
+        }
+        Self.retainedPersistenceTestObjects.append(container)
+        let tasks = try container.mainContext.fetch(FetchDescriptor<TaskItem>())
+        XCTAssertTrue(tasks.contains(where: { $0.title == "Legacy task" }))
+    }
+
+    @MainActor
+    func test_markStoreReplacedPendingRestartPostsNotificationAndSetsLatch() {
+        WeekyiiPersistence.resetSharedStateForTesting()
+        defer { WeekyiiPersistence.resetSharedStateForTesting() }
+
+        var notified = false
+        let token = NotificationCenter.default.addObserver(
+            forName: WeekyiiPersistence.didReplaceStorePendingRestartNotification,
+            object: nil,
+            queue: nil
+        ) { _ in
+            notified = true
+        }
+        defer { NotificationCenter.default.removeObserver(token) }
+
+        XCTAssertFalse(WeekyiiPersistence.isStoreReplacedPendingRestart)
+        WeekyiiPersistence.markStoreReplacedPendingRestart()
+        XCTAssertTrue(WeekyiiPersistence.isStoreReplacedPendingRestart)
+        XCTAssertTrue(notified)
+    }
+
+    func test_weekMotionRespectsReduceMotionPreference() {
+        XCTAssertNotNil(WeekMotion.snappy(reduceMotion: false))
+        XCTAssertNotNil(WeekMotion.gentle(reduceMotion: false))
+        XCTAssertNotNil(WeekMotion.micro(reduceMotion: false))
+
+        XCTAssertNil(WeekMotion.snappy(reduceMotion: true))
+        XCTAssertNil(WeekMotion.gentle(reduceMotion: true))
+        XCTAssertNil(WeekMotion.micro(reduceMotion: true))
+    }
+
+    func test_celebrationThemeStyleCoversEveryPersonalisedThemeUniquely() {
+        XCTAssertEqual(CelebrationThemeStyle(theme: .quenya), .quenya)
+        XCTAssertEqual(CelebrationThemeStyle(theme: .astrolabe), .astrolabe)
+        XCTAssertEqual(CelebrationThemeStyle(theme: .cat), .cat)
+        XCTAssertEqual(CelebrationThemeStyle(theme: .terminal), .terminal)
+        XCTAssertEqual(CelebrationThemeStyle(theme: .brutal), .brutal)
+        XCTAssertEqual(CelebrationThemeStyle(theme: .neon), .neon)
+        XCTAssertEqual(CelebrationThemeStyle(theme: .paper), .paper)
+
+        for freeTheme in WeekTheme.freeThemes {
+            XCTAssertEqual(CelebrationThemeStyle(theme: freeTheme), .classic)
+        }
+
+        XCTAssertEqual(CelebrationThemeStyle.quenya.shockwaveKind, .engravedGoldOrbits)
+        XCTAssertEqual(CelebrationThemeStyle.astrolabe.shockwaveKind, .counterRotatingAstrolabe)
+        XCTAssertEqual(CelebrationThemeStyle.terminal.shockwaveKind, .sharpTerminalFrames)
+        XCTAssertEqual(CelebrationThemeStyle.brutal.shockwaveKind, .brutalistSquares)
+        XCTAssertEqual(CelebrationThemeStyle.neon.shockwaveKind, .neonDualRings)
+        XCTAssertEqual(CelebrationThemeStyle.paper.shockwaveKind, .inkBloom)
+        XCTAssertFalse(CelebrationThemeStyle.paper.showsSunburstRays)
+        XCTAssertEqual(CelebrationThemeStyle.paper.sweepKind, .none)
+        XCTAssertNotNil(CelebrationThemeStyle.quenya.statusAccentText)
+        XCTAssertNotNil(CelebrationThemeStyle.terminal.statusAccentText)
+    }
+
+    @MainActor
+    func test_seedBuiltInTypesIfNeededPredicateBackfillsOnlyEmptyRows() throws {
+        let container = try WeekyiiPersistence.makeModelContainer(inMemory: true)
+        Self.retainedPersistenceTestObjects.append(container)
+        let context = container.mainContext
+
+        for index in 0..<300 {
+            let task = TaskItem(
+                title: "Task \(index)",
+                taskType: index % 2 == 0 ? .ddl : .leisure,
+                order: index,
+                zone: .draft
+            )
+            if index == 10 || index == 250 {
+                task.taskTypeIdRaw = ""
+            }
+            context.insert(task)
+        }
+        let emptySuspended = SuspendedTaskItem(
+            title: "Legacy suspended",
+            taskType: .ddl,
+            decisionDeadline: Date().addingTimeInterval(86_400),
+            preferredCountdownDays: 1
+        )
+        emptySuspended.taskTypeIdRaw = ""
+        context.insert(emptySuspended)
+        try context.save()
+
+        try TaskTypeCatalog.seedBuiltInTypesIfNeeded(in: context)
+
+        let remainingEmptyTasks = try context.fetch(
+            FetchDescriptor<TaskItem>(predicate: #Predicate { $0.taskTypeIdRaw == "" })
+        )
+        let remainingEmptySuspended = try context.fetch(
+            FetchDescriptor<SuspendedTaskItem>(predicate: #Predicate { $0.taskTypeIdRaw == "" })
+        )
+        XCTAssertTrue(remainingEmptyTasks.isEmpty)
+        XCTAssertTrue(remainingEmptySuspended.isEmpty)
+        XCTAssertEqual(emptySuspended.taskTypeIdRaw, TaskType.ddl.rawValue)
+
+        // Steady-state launch pass: 0 empty rows -> predicate query returns immediately.
+        let start = CFAbsoluteTimeGetCurrent()
+        try TaskTypeCatalog.seedBuiltInTypesIfNeeded(in: context)
+        let elapsedMs = (CFAbsoluteTimeGetCurrent() - start) * 1000
+        print(String(format: "Weekyii benchmark: seedBuiltInTypesIfNeeded steady-state (300 tasks) = %.2f ms", elapsedMs))
+        XCTAssertLessThan(elapsedMs, 100.0)
+    }
+
+    @MainActor
     func test_publishedV6FixtureMigratesToV7() throws {
         let storeURL = try makeTemporaryStoreURL()
         do {
@@ -2002,6 +2540,74 @@ final class ModelTests: XCTestCase {
         XCTAssertTrue(habits.isEmpty)
         let records = try context.fetch(FetchDescriptor<HabitDayRecord>())
         XCTAssertTrue(records.isEmpty)
+    }
+
+    @MainActor
+    func test_dataArchiveRoundTripsPostSchema8Settings() throws {
+        let container = try WeekyiiPersistence.makeModelContainer(inMemory: true)
+        let context = container.mainContext
+        let suiteName = "ModelTests.ArchiveSettings.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defaults.removePersistentDomain(forName: suiteName)
+        let settings = UserSettings(defaults: defaults)
+        Self.retainedUserSettings.append(settings)
+        let appState = AppState()
+        Self.retainedAppStates.append(appState)
+
+        // The 17 settings that predate this fix were silently dropped from
+        // archives. Set every one to a non-default value.
+        settings.morningReminderHour = 7
+        settings.morningReminderMinute = 15
+        settings.suspendedReminderEnabled = false
+        settings.suspendedReminderIntensityRaw = SuspendedReminderIntensity.standard.rawValue
+        settings.suspendedReminderAdvanceDays = 5
+        settings.suspendedReminderEveningHour = 20
+        settings.suspendedReminderEveningMinute = 45
+        settings.suspendedDefaultCountdownDays = 14
+        settings.suspendedExpiryPolicyRaw = SuspendedExpiryPolicy.keepOverdue.rawValue
+        settings.defaultProjectColorHex = "#ABCDEF"
+        settings.defaultProjectIconName = "star.fill"
+        settings.boardColumnCount = 6
+        settings.reduceMotionEnabled = true
+        settings.moduleTileRotationEnabled = false
+        settings.startRitualEnabled = false
+        settings.languageOverrideRaw = LanguageOverride.english.rawValue
+        settings.recoveryPointRetentionCount = 20
+
+        let archive = try WeekyiiDataArchiveService.export(modelContext: context, settings: settings, appState: appState)
+
+        // A fresh device restores the archive: every value must come back.
+        let restoreSuiteName = "ModelTests.ArchiveSettingsRestore.\(UUID().uuidString)"
+        let restoreDefaults = UserDefaults(suiteName: restoreSuiteName)!
+        restoreDefaults.removePersistentDomain(forName: restoreSuiteName)
+        let restoreSettings = UserSettings(defaults: restoreDefaults)
+        Self.retainedUserSettings.append(restoreSettings)
+        let restoreContainer = try WeekyiiPersistence.makeModelContainer(inMemory: true)
+        _ = try WeekyiiDataArchiveService.importReplacing(
+            archive,
+            modelContext: restoreContainer.mainContext,
+            settings: restoreSettings,
+            appState: appState,
+            storeURL: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("store")
+        )
+
+        XCTAssertEqual(restoreSettings.morningReminderHour, 7)
+        XCTAssertEqual(restoreSettings.morningReminderMinute, 15)
+        XCTAssertFalse(restoreSettings.suspendedReminderEnabled)
+        XCTAssertEqual(restoreSettings.suspendedReminderIntensity, .standard)
+        XCTAssertEqual(restoreSettings.suspendedReminderAdvanceDays, 5)
+        XCTAssertEqual(restoreSettings.suspendedReminderEveningHour, 20)
+        XCTAssertEqual(restoreSettings.suspendedReminderEveningMinute, 45)
+        XCTAssertEqual(restoreSettings.suspendedDefaultCountdownDays, 14)
+        XCTAssertEqual(restoreSettings.suspendedExpiryPolicy, .keepOverdue)
+        XCTAssertEqual(restoreSettings.defaultProjectColorHex, "#ABCDEF")
+        XCTAssertEqual(restoreSettings.defaultProjectIconName, "star.fill")
+        XCTAssertEqual(restoreSettings.boardColumnCount, 6)
+        XCTAssertTrue(restoreSettings.reduceMotionEnabled)
+        XCTAssertFalse(restoreSettings.moduleTileRotationEnabled)
+        XCTAssertFalse(restoreSettings.startRitualEnabled)
+        XCTAssertEqual(restoreSettings.languageOverride, .english)
+        XCTAssertEqual(restoreSettings.recoveryPointRetentionCount, 20)
     }
 
     @MainActor
@@ -8512,5 +9118,252 @@ final class ProjectDetailWeekTests: XCTestCase {
 
     func test_emptySectionsProduceNoWeeks() {
         XCTAssertTrue(ProjectDetailWeek.groups(from: []).isEmpty)
+    }
+}
+
+// MARK: - Focus reminder
+
+/// Exercised as a value type on purpose. Building an observed reference type here
+/// crashed the runner on deallocation, and the arithmetic does not need one.
+final class FocusReminderTimingTests: XCTestCase {
+    func testChimeFiresOnceAndOnlyAfterTheDeadline() {
+        var timing = FocusReminderTiming(minutes: 5)
+        let now = Date()
+        timing.arm(for: UUID(), at: now)
+
+        XCTAssertFalse(timing.consumeChime(at: now.addingTimeInterval(60)))
+        XCTAssertTrue(timing.consumeChime(at: now.addingTimeInterval(301)))
+        XCTAssertFalse(timing.consumeChime(at: now.addingTimeInterval(302)))
+    }
+
+    func testRetuneKeepsTheOriginalStart() {
+        var timing = FocusReminderTiming(minutes: 10)
+        let now = Date()
+        timing.arm(for: UUID(), at: now)
+
+        timing.retune(to: 30, at: now.addingTimeInterval(120))
+
+        // Anchored to the start, not to the moment of the drag.
+        XCTAssertEqual(timing.endsAt, now.addingTimeInterval(1800))
+    }
+
+    func testDiscardIfStaleClearsAnExpiredArming() {
+        var timing = FocusReminderTiming(minutes: 5)
+        let now = Date()
+        timing.arm(for: UUID(), at: now)
+
+        timing.discardIfStale(at: now.addingTimeInterval(301))
+
+        XCTAssertFalse(timing.isArmed)
+        XCTAssertNil(timing.taskId)
+    }
+
+    func testDiscardIfStaleKeepsFiredReminderAcrossTabSwitches() {
+        var timing = FocusReminderTiming(minutes: 5)
+        let now = Date()
+        let taskId = UUID()
+        timing.arm(for: taskId, at: now)
+        XCTAssertTrue(timing.consumeChime(at: now.addingTimeInterval(301)))
+
+        timing.discardIfStale(at: now.addingTimeInterval(360))
+
+        XCTAssertTrue(timing.isArmed)
+        XCTAssertEqual(timing.taskId, taskId)
+        XCTAssertTrue(timing.hasFired)
+    }
+
+    func testDisarmKeepsTheChosenRung() {
+        var timing = FocusReminderTiming(minutes: 45)
+        timing.arm(for: UUID(), at: Date())
+
+        timing.disarm()
+
+        XCTAssertFalse(timing.isArmed)
+        XCTAssertEqual(timing.minutes, 45)
+    }
+
+    func testRetuningBelowElapsedTimeLetsTheNextTickRing() {
+        var timing = FocusReminderTiming(minutes: 30)
+        let now = Date()
+        timing.arm(for: UUID(), at: now)
+        XCTAssertTrue(timing.consumeChime(at: now.addingTimeInterval(1801)))
+
+        timing.retune(to: 5, at: now.addingTimeInterval(1801))
+
+        XCTAssertTrue(timing.consumeChime(at: now.addingTimeInterval(1801)))
+    }
+
+    func testLadderClipsToWhatIsLeftOfTheDay() {
+        XCTAssertEqual(FocusReminderLadder.options(capMinutes: 0), [])
+        XCTAssertEqual(FocusReminderLadder.options(capMinutes: 3), [3])
+        XCTAssertEqual(FocusReminderLadder.options(capMinutes: 40), [5, 10, 15, 20, 25, 30, 40])
+        XCTAssertEqual(FocusReminderLadder.options(capMinutes: 60), [5, 10, 15, 20, 25, 30, 45, 60])
+        XCTAssertEqual(FocusReminderLadder.options(capMinutes: 600).last, 60)
+    }
+
+    func testSnappedSelectionAlignsNonStandardRungsToAvailableOptions() {
+        let standard = FocusReminderLadder.standard
+        XCTAssertEqual(FocusReminderLadder.snappedSelection(for: 38, in: standard), 30)
+        XCTAssertEqual(FocusReminderLadder.snappedSelection(for: 25, in: standard), 25)
+        XCTAssertEqual(FocusReminderLadder.snappedSelection(for: 2, in: standard), 5)
+        XCTAssertEqual(FocusReminderLadder.snappedSelection(for: 25, in: [3]), 3)
+        XCTAssertNil(FocusReminderLadder.snappedSelection(for: 25, in: []))
+    }
+
+    func testClampToDeadlinePullsBackRunningReminder() {
+        var timing = FocusReminderTiming(minutes: 45)
+        let start = Date()
+        timing.arm(for: UUID(), at: start)
+
+        let earlierDeadline = start.addingTimeInterval(20 * 60)
+        timing.clampToDeadline(earlierDeadline, at: start.addingTimeInterval(60))
+
+        XCTAssertTrue(timing.isArmed)
+        XCTAssertEqual(timing.endsAt, earlierDeadline)
+        XCTAssertEqual(timing.minutes, 20)
+    }
+
+    func testClampToDeadlineDisarmsWhenDeadlineAlreadyPassed() {
+        var timing = FocusReminderTiming(minutes: 30)
+        let start = Date()
+        timing.arm(for: UUID(), at: start)
+
+        let pastDeadline = start.addingTimeInterval(60)
+        timing.clampToDeadline(pastDeadline, at: start.addingTimeInterval(120))
+
+        XCTAssertFalse(timing.isArmed)
+        XCTAssertNil(timing.taskId)
+    }
+
+    func testSteplessClampedMinutesRespectsBoundsAndDeadlineCap() {
+        XCTAssertNil(FocusReminderLadder.clampedMinutes(25, capMinutes: 0))
+        XCTAssertEqual(FocusReminderLadder.clampedMinutes(0, capMinutes: 40), 1)
+        XCTAssertEqual(FocusReminderLadder.clampedMinutes(17, capMinutes: 40), 17)
+        XCTAssertEqual(FocusReminderLadder.clampedMinutes(55, capMinutes: 38), 38)
+        XCTAssertEqual(FocusReminderLadder.clampedMinutes(90, capMinutes: 200), 60)
+    }
+}
+
+final class PastWeekCardMetricsTests: XCTestCase {
+    func testPerfectWeekMetricsShowFullCompletionAndHighlights() {
+        let week = WeekCalculator().makeWeek(for: Date().startOfDay.addingTimeInterval(-7 * 86400), status: .past)
+        week.completedTasksCount = 3
+        week.expiredTasksCount = 0
+
+        let sortedDays = week.days.sorted { $0.date < $1.date }
+        let mon = sortedDays[0]
+        mon.status = .completed
+        let t1 = TaskItem(title: "Ship release", order: 1, zone: .complete)
+        t1.startedAt = mon.date.addingTimeInterval(9 * 3600)
+        t1.endedAt = mon.date.addingTimeInterval(10 * 3600 + 30 * 60)
+        let t2 = TaskItem(title: "Write notes", order: 2, zone: .complete)
+        t2.startedAt = mon.date.addingTimeInterval(11 * 3600)
+        t2.endedAt = mon.date.addingTimeInterval(11 * 3600 + 45 * 60)
+        let t3 = TaskItem(title: "Archive backlog", order: 3, zone: .complete)
+        mon.tasks = [t1, t2, t3]
+
+        let metrics = PastWeekCardMetrics.build(from: week)
+
+        XCTAssertTrue(metrics.isPerfectWeek)
+        XCTAssertEqual(metrics.formattedCompletionPercent, "100%")
+        XCTAssertEqual(metrics.formattedFocusDuration, "2.2h")
+        XCTAssertEqual(metrics.completedHighlights, ["Ship release", "Write notes"])
+        XCTAssertEqual(metrics.extraCompletedCount, 1)
+        XCTAssertEqual(metrics.dayDots.count, 7)
+        XCTAssertEqual(metrics.dayDots.first?.outcome, .completed)
+        XCTAssertEqual(metrics.dayDots[1].outcome, .inactive)
+    }
+
+    func testMixedWeekComputesRateAndNeverLeaksExpiredTitles() {
+        let week = WeekCalculator().makeWeek(for: Date().startOfDay.addingTimeInterval(-14 * 86400), status: .past)
+        week.completedTasksCount = 2
+        week.expiredTasksCount = 3
+
+        let sortedDays = week.days.sorted { $0.date < $1.date }
+        sortedDays[0].status = .completed
+        let done = TaskItem(title: "Completed item", order: 1, zone: .complete)
+        done.startedAt = sortedDays[0].date.addingTimeInterval(3600)
+        done.endedAt = sortedDays[0].date.addingTimeInterval(3600 + 25 * 60)
+        sortedDays[0].tasks = [done]
+
+        sortedDays[1].status = .expired
+        sortedDays[1].expiredCount = 3
+        let secretExpired = TaskItem(title: "Secret expired item", order: 1, zone: .frozen)
+        sortedDays[1].tasks = [secretExpired]
+
+        let metrics = PastWeekCardMetrics.build(from: week)
+
+        XCTAssertFalse(metrics.isPerfectWeek)
+        XCTAssertEqual(metrics.formattedCompletionPercent, "40%")
+        XCTAssertEqual(metrics.formattedFocusDuration, "25m")
+        XCTAssertEqual(metrics.completedHighlights, ["Completed item"])
+        XCTAssertFalse(metrics.completedHighlights.contains("Secret expired item"))
+        XCTAssertEqual(metrics.dayDots[1].outcome, .expired)
+    }
+
+    func testEmptyWeekShowsDashAndZeroMinutes() {
+        let week = WeekCalculator().makeWeek(for: Date().startOfDay.addingTimeInterval(-21 * 86400), status: .past)
+        week.completedTasksCount = 0
+        week.expiredTasksCount = 0
+
+        let metrics = PastWeekCardMetrics.build(from: week)
+
+        XCTAssertFalse(metrics.isPerfectWeek)
+        XCTAssertNil(metrics.completionRate)
+        XCTAssertEqual(metrics.formattedCompletionPercent, "—")
+        XCTAssertEqual(metrics.formattedFocusDuration, "0m")
+        XCTAssertTrue(metrics.completedHighlights.isEmpty)
+    }
+}
+
+final class HealthHabitInsightsTests: XCTestCase {
+    @MainActor
+    func testBuildsVitalityStageAndBodyClockPeakFromRealHistory() {
+        let now = Date().startOfDay.addingTimeInterval(15 * 3600)
+        let start = now.startOfDay.addingTimeInterval(-6 * 86400)
+        let habit = HabitModel(
+            name: "Drink Water",
+            category: .health,
+            scheduleKind: .weekly,
+            scheduleWeekdays: Set(1...7),
+            startDayId: start.dayId
+        )
+
+        var records: [HabitDayRecord] = []
+        for offset in 1...3 {
+            let dayDate = now.startOfDay.addingTimeInterval(-Double(offset) * 86400)
+            let record = HabitDayRecord(dayId: dayDate.dayId, createdAt: dayDate)
+            record.status = .completed
+            record.completedAt = dayDate.addingTimeInterval(9 * 3600 + 30 * 60) // 09:30 morning
+            record.habit = habit
+            records.append(record)
+        }
+        habit.records = records
+
+        let stats = HabitStatisticsCalculator.statistics(for: habit, today: now)
+        let weekDays = HabitWeekStripDay.currentWeek(for: habit, today: now)
+        let insights = HealthHabitInsights.build(
+            for: habit,
+            stats: stats,
+            weekDays: weekDays,
+            isDoneToday: false,
+            now: now
+        )
+
+        XCTAssertEqual(insights.vitalityStageTitle, "稳态滋养")
+        XCTAssertEqual(insights.daysSinceStart, 7)
+        XCTAssertEqual(insights.periodBuckets.first(where: { $0.id == "morning" })?.count, 3)
+        XCTAssertEqual(insights.peakPeriodSummary, "常在晨间 · 均于 09:30")
+        // 3 recorded days + today (pending) = 4 timeline nodes
+        XCTAssertEqual(insights.recentFootprints.count, 4)
+    }
+
+    func testAll16HabitIconOptionsMapToDistinctArtworks() {
+        let icons = HabitEditorSheet.iconOptions
+        XCTAssertEqual(icons.count, 16)
+        let resolved = icons.map { HabitArtworkTheme.resolve(iconName: $0, fallbackCategory: .health) }
+        XCTAssertEqual(Set(resolved).count, 16)
+        XCTAssertEqual(Set(resolved), Set(HabitArtworkTheme.allCases))
+        XCTAssertEqual(HabitArtworkTheme.resolve(iconName: "unknown.icon", fallbackCategory: .learning), .book)
     }
 }

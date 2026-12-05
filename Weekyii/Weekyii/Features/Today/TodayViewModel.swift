@@ -230,7 +230,12 @@ final class TodayViewModel {
 
         if let next = day.frozenTasks.first {
             next.zone = .focus
-            next.startedAt = now
+            // A task promoted after a swap already carries the moment it first
+            // became the focus. Overwriting it would restart the measurement and
+            // lose the earlier stretch, so only a fresh task gets a new start.
+            if next.startedAt == nil {
+                next.startedAt = now
+            }
             // Renumber the promoted focus and the remaining queue to 1, 2, 3…
             // so a later queue reorder (which starts at 2) cannot collide with it.
             next.order = 1
@@ -259,7 +264,8 @@ final class TodayViewModel {
         type: TaskType,
         taskTypeIdRaw: String? = nil,
         steps: [TaskStep] = [],
-        attachments: [TaskAttachment] = []
+        attachments: [TaskAttachment] = [],
+        promoteImmediately: Bool = false
     ) throws {
         let day = try resolveUnlockedFlexibleExecutionDay()
         let payload = TaskDraftPayload(
@@ -270,8 +276,12 @@ final class TodayViewModel {
             steps: steps,
             attachments: attachments
         )
-        _ = try taskMutationService.createTask(in: day, payload: payload, zone: .frozen)
-        taskMutationService.normalizeOrder(in: day, zone: .frozen)
+        let created = try taskMutationService.createTask(in: day, payload: payload, zone: .frozen)
+        if promoteImmediately {
+            promoteFrozenTaskToFocus(created, in: day)
+        } else {
+            taskMutationService.normalizeOrder(in: day, zone: .frozen)
+        }
         try modelContext.save()
         reconcileNotificationsAfterMutation(for: day)
         syncToday()
@@ -325,13 +335,20 @@ final class TodayViewModel {
         guard let nextFocus = day.frozenTasks.first else { throw WeekyiiError.executionQueueEmpty }
 
         let remainingFrozen = day.frozenTasks.dropFirst()
+        // `startedAt` survives the swap on purpose. The day's focus duration is
+        // measured as `endedAt - startedAt` (see `PastAnalyticsService`), so
+        // clearing it here erased every minute the user had already spent on the
+        // task. Keeping it means the stretch spent waiting in the queue is counted
+        // as focus time as well — the trade we accepted in exchange for not
+        // adding a persisted accumulator to the schema.
         currentFocus.zone = .frozen
-        currentFocus.startedAt = nil
         currentFocus.endedAt = nil
         currentFocus.completedOrder = 0
 
         nextFocus.zone = .focus
-        nextFocus.startedAt = timeProvider.now
+        if nextFocus.startedAt == nil {
+            nextFocus.startedAt = timeProvider.now
+        }
         nextFocus.endedAt = nil
         nextFocus.completedOrder = 0
         nextFocus.order = 1
@@ -342,6 +359,151 @@ final class TodayViewModel {
         }
 
         try modelContext.save()
+        syncToday()
+    }
+
+    /// Promotes any queued task directly into the focus seat, sliding the current
+    /// focus task to the head of the queue (`order = 2`) while preserving both
+    /// tasks' `startedAt` timestamps.
+    func promoteExecutionTaskToFocus(_ task: TaskItem) throws {
+        let day = try resolveUnlockedFlexibleExecutionDay()
+        guard task.zone == .frozen,
+              day.tasks.contains(where: { $0.id == task.id }) else {
+            throw WeekyiiError.taskNotFound(task.id)
+        }
+
+        promoteFrozenTaskToFocus(task, in: day)
+        try modelContext.save()
+        reconcileNotificationsAfterMutation(for: day)
+        syncToday()
+    }
+
+    private func promoteFrozenTaskToFocus(_ nextFocus: TaskItem, in day: DayModel) {
+        let currentFocus = day.focusTask
+        let remainingFrozen = day.frozenTasks.filter { $0.id != nextFocus.id }
+
+        if let currentFocus {
+            currentFocus.zone = .frozen
+            currentFocus.endedAt = nil
+            currentFocus.completedOrder = 0
+        }
+
+        nextFocus.zone = .focus
+        if nextFocus.startedAt == nil {
+            nextFocus.startedAt = timeProvider.now
+        }
+        nextFocus.endedAt = nil
+        nextFocus.completedOrder = 0
+        nextFocus.order = 1
+
+        var nextOrder = 2
+        if let currentFocus {
+            currentFocus.order = nextOrder
+            nextOrder += 1
+        }
+        for queued in remainingFrozen {
+            queued.order = nextOrder
+            nextOrder += 1
+        }
+    }
+
+    /// Toggles a step directly from the flexible-mode focus card.
+    func toggleFocusStep(_ step: TaskStep) throws {
+        let day = try resolveFlexibleExecutionDay()
+        guard let focusTask = day.focusTask,
+              focusTask.steps.contains(where: { $0.id == step.id }) else {
+            return
+        }
+        step.isCompleted.toggle()
+        try modelContext.save()
+        syncToday()
+    }
+
+    /// Admission rule for moving an executing task into the Suspended Box:
+    /// only unbound tasks (no habit and no project) are eligible.
+    static func isEligibleForSuspendedBox(_ task: TaskItem) -> Bool {
+        task.habit == nil && task.project == nil
+    }
+
+    /// Moves a flexible-mode focus or unlocked-queue task into the Suspended Box
+    /// with an explicit decision countdown (`1...120` days).
+    func moveTaskToSuspendedBox(_ task: TaskItem, countdownDays: Int) throws {
+        let day = try resolveFlexibleExecutionDay()
+        guard day.tasks.contains(where: { $0.id == task.id }) else {
+            throw WeekyiiError.taskNotFound(task.id)
+        }
+        guard Self.isEligibleForSuspendedBox(task) else {
+            throw WeekyiiError.cannotEditStartedDay
+        }
+        guard (1...120).contains(countdownDays) else {
+            throw WeekyiiError.dateFormatInvalid
+        }
+        if task.zone == .frozen {
+            guard day.isDraftZoneUnlocked else {
+                throw WeekyiiError.draftZoneLocked
+            }
+        } else if task.zone != .focus {
+            throw WeekyiiError.cannotEditStartedDay
+        }
+
+        let now = timeProvider.now
+        let removedZone = task.zone
+        let calendar = Calendar(identifier: .iso8601)
+        let deadlineStart = calendar.date(
+            byAdding: .day,
+            value: countdownDays,
+            to: calendar.startOfDay(for: now)
+        ) ?? now
+        let deadline = calendar.date(
+            byAdding: DateComponents(day: 1, second: -1),
+            to: deadlineStart
+        ) ?? deadlineStart
+
+        let suspended = SuspendedTaskItem(
+            title: task.title.trimmingCharacters(in: .whitespacesAndNewlines),
+            taskDescription: task.taskDescription.trimmingCharacters(in: .whitespacesAndNewlines),
+            taskType: task.taskType,
+            createdAt: now,
+            decisionDeadline: deadline,
+            preferredCountdownDays: countdownDays
+        )
+        suspended.taskTypeIdRaw = task.taskTypeIdRaw
+        let copiedSteps = TaskResourceIdentity.stepCopies(from: task.steps)
+        for step in copiedSteps {
+            step.suspendedTask = suspended
+        }
+        suspended.steps = copiedSteps
+        let copiedAttachments = task.attachments.map { item in
+            let copy = TaskAttachment(data: item.data, fileName: item.fileName, fileType: item.fileType)
+            copy.suspendedTask = suspended
+            return copy
+        }
+        suspended.attachments = copiedAttachments
+
+        modelContext.insert(suspended)
+        day.tasks.removeAll { $0.id == task.id }
+        modelContext.delete(task)
+
+        if removedZone == .focus {
+            if let nextFocus = day.frozenTasks.first {
+                nextFocus.zone = .focus
+                if nextFocus.startedAt == nil {
+                    nextFocus.startedAt = now
+                }
+                nextFocus.order = 1
+                taskMutationService.normalizeOrder(in: day, zone: .frozen)
+            } else {
+                day.isDraftZoneUnlocked = false
+                day.status = .completed
+                day.closedAt = now
+            }
+        } else {
+            taskMutationService.normalizeOrder(in: day, zone: .frozen)
+        }
+
+        try modelContext.save()
+        notificationService.scheduleSuspendedTaskNotifications(for: suspended)
+        reconcileNotificationsAfterMutation(for: day)
         syncToday()
     }
 
