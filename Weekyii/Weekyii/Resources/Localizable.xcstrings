@@ -5105,6 +5105,54 @@
         }
       }
     },
+    "onboarding.cutoff.early": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Early Wind-down"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "早睡松弛"
+          }
+        }
+      }
+    },
+    "onboarding.cutoff.late": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Night Owl"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "夜猫收尾"
+          }
+        }
+      }
+    },
+    "onboarding.cutoff.standard": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Balanced"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标准节奏"
+          }
+        }
+      }
+    },
     "onboarding.legal.lifetime": {
       "localizations": {
         "en": {
@@ -5409,6 +5457,150 @@
         }
       }
     },
+    "onboarding.qa.cutoff.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When should your day wrap up & clear?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每天几点「到点清零」，结束今天？"
+          }
+        }
+      }
+    },
+    "onboarding.qa.pain.1.reply": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weekyii keeps only today's promises in front of you — everything else waits."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weekyii 只让你面对今天承诺的几件事，其余留给未来。"
+          }
+        }
+      }
+    },
+    "onboarding.qa.pain.1.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lists keep growing until they feel overwhelming"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清单越积越多，越看越焦虑"
+          }
+        }
+      }
+    },
+    "onboarding.qa.pain.2.reply": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Once started, Focus holds only one task until it's done."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启动后专注区只留唯一焦点，做完再解锁下一项。"
+          }
+        }
+      }
+    },
+    "onboarding.qa.pain.2.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jumping between tasks and finishing none"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "总在多件事之间来回切换，一件没做完"
+          }
+        }
+      }
+    },
+    "onboarding.qa.pain.3.reply": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "At Kill Time, unfinished items clear cleanly so every day closes with peace."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "到达截止时间自动清零遗忘，让每一天都能体面收尾。"
+          }
+        }
+      }
+    },
+    "onboarding.qa.pain.3.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ending every day with guilt over unfinished items"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每天都有未完成项，睡前充满愧疚"
+          }
+        }
+      }
+    },
+    "onboarding.qa.subtitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What frustrates you most about to-do apps?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用待办工具时，你最想解决哪个问题？"
+          }
+        }
+      }
+    },
+    "onboarding.qa.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Let's Tune Your Rhythm"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先了解你的节奏"
+          }
+        }
+      }
+    },
     "onboarding.skip": {
       "localizations": {
         "en": {
@@ -5453,6 +5645,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "不堆砌无尽清单，只兑现今天的承诺"
+          }
+        }
+      }
+    },
+    "onboarding.step2.sandbox_sub": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next, try a 30-second live sandbox in this exact theme."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下一步将直接用你选的主题，带你进入 30 秒真实界面沙箱体验"
           }
         }
       }
@@ -5517,6 +5725,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "稍后再写"
+          }
+        }
+      }
+    },
+    "onboarding.step3.enter_sandbox": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try 30-Second Live Sandbox"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "进入 30 秒真实界面体验"
           }
         }
       }
@@ -9129,6 +9353,22 @@
         }
       }
     },
+    "sandbox.action.finish_step": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish Tour"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完成体验"
+          }
+        }
+      }
+    },
     "sandbox.action.prepare_start": {
       "localizations": {
         "en": {
@@ -9497,6 +9737,54 @@
         }
       }
     },
+    "sandbox.pill.1": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Task"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添任务"
+          }
+        }
+      }
+    },
+    "sandbox.pill.2": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start Day"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "准备开始"
+          }
+        }
+      }
+    },
+    "sandbox.pill.3": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish / Forget"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完成/遗忘"
+          }
+        }
+      }
+    },
     "sandbox.real.hint.completed": {
       "localizations": {
         "en": {
@@ -9733,6 +10021,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "已截止"
+          }
+        }
+      }
+    },
+    "sandbox.step.prompt.1": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Step 1: Tap + in Today's Draft below to add a simulated task."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 1 步：点下方草稿区的「+」，亲手添加一条体验任务。"
+          }
+        }
+      }
+    },
+    "sandbox.step.prompt.2": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Step 2: Tap Prepare to Start below to leave a MindStamp and lock today's queue."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 2 步：任务已就绪！点底部「准备开始」，贴上呆胶布锁定队列。"
+          }
+        }
+      }
+    },
+    "sandbox.step.prompt.3": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Step 3: Tap Complete Focus to advance, or Try Forget above to experience cutoff."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 3 步：点专注卡片「完成专注」推进下一项，或点右上「体验遗忘」。"
+          }
+        }
+      }
+    },
+    "sandbox.step.prompt.done_completed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tour complete! You just lived a full Weekyii day — zero real data touched."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "体验完成！你已走完完整的一天，真实数据零污染。"
+          }
+        }
+      }
+    },
+    "sandbox.step.prompt.done_expired": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tour complete! Unfinished items cleared cleanly — zero real data touched."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "体验完成！未完项已清零仅留计数，真实数据零污染。"
           }
         }
       }
