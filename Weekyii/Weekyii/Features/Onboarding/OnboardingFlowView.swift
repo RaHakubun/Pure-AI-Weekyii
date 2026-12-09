@@ -80,8 +80,9 @@ private final class OnboardingSandboxEnvironment: ObservableObject {
         sandboxSettings.appearanceModeRaw = appearanceModeRaw
         sandboxSettings.defaultKillTimeHour = killTimeHour
         sandboxSettings.defaultKillTimeMinute = killTimeMinute
-        // Allow experiencing the picked VIP theme inside the temporary sandbox
+        // Allow experiencing the picked VIP theme & Flexible Mode inside the temporary sandbox
         sandboxSettings.premiumThemeUnlocked = true
+        sandboxSettings.vipAccessResolved = true
         sandboxSettings.hasCompletedOnboarding = true
         self.userSettings = sandboxSettings
 
@@ -1159,7 +1160,7 @@ private struct SandboxTodayHostView: View {
                     Image(systemName: "sparkles")
                         .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(Color.weekyiiPrimary)
-                    Text(String(localized: "sandbox.banner.title", defaultValue: "体验沙箱 · 不影响真实数据"))
+                    Text(String(localized: "sandbox.banner.title", defaultValue: "新手体验"))
                         .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                         .foregroundStyle(Color.textPrimary)
                 }
@@ -1169,32 +1170,13 @@ private struct SandboxTodayHostView: View {
 
                 Spacer(minLength: 4)
 
-                if todayStatus == .execute {
-                    Button {
-                        sandbox.simulateKillTimeExpiry()
-                        refreshSandboxMetrics()
-                    } label: {
-                        HStack(spacing: 3) {
-                            Image(systemName: "flame.fill")
-                                .font(.system(size: 10, weight: .bold))
-                            Text(String(localized: "sandbox.action.simulate_expire", defaultValue: "体验遗忘"))
-                                .font(.system(size: 11.5, weight: .semibold, design: .rounded))
-                        }
-                        .foregroundStyle(Color.taskDDL)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 5)
-                        .background(Color.taskDDL.opacity(0.12), in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
-
                 Button {
                     onSkipAll()
                 } label: {
-                    Text(String(localized: "sandbox.exit", defaultValue: "退出体验"))
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    Text(String(localized: "sandbox.exit", defaultValue: "退出"))
+                        .font(.system(size: 12.5, weight: .semibold, design: .rounded))
                         .foregroundStyle(Color.textSecondary)
-                        .padding(.horizontal, 6)
+                        .padding(.horizontal, 8)
                         .padding(.vertical, 5)
                 }
                 .buttonStyle(.plain)
@@ -1208,8 +1190,8 @@ private struct SandboxTodayHostView: View {
                 coachPill(number: 3, title: String(localized: "sandbox.pill.3", defaultValue: "完成/遗忘"), isDone: step3Done, isCurrent: step2Done && !step3Done)
             }
 
-            // Current Single-Step Instruction + Action
-            HStack(spacing: 8) {
+            // Current Single-Step Instruction + Contextual Action
+            HStack(spacing: 10) {
                 Text(currentStepPrompt)
                     .font(.system(size: 12.5, weight: .medium, design: .rounded))
                     .foregroundStyle(Color.textPrimary)
@@ -1217,7 +1199,24 @@ private struct SandboxTodayHostView: View {
 
                 Spacer(minLength: 4)
 
-                if step3Done {
+                if todayStatus == .execute {
+                    Button {
+                        sandbox.simulateKillTimeExpiry()
+                        refreshSandboxMetrics()
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "flame.fill")
+                                .font(.system(size: 10.5, weight: .bold))
+                            Text(String(localized: "sandbox.action.simulate_expire", defaultValue: "体验遗忘"))
+                                .font(.system(size: 11.5, weight: .bold, design: .rounded))
+                        }
+                        .foregroundStyle(Color.taskDDL)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color.taskDDL.opacity(0.13), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                } else if step3Done {
                     Button {
                         onReplay()
                     } label: {
@@ -1285,17 +1284,17 @@ private struct SandboxTodayHostView: View {
 
     private var currentStepPrompt: String {
         if !step1Done {
-            return String(localized: "sandbox.step.prompt.1", defaultValue: "第 1 步：点下方草稿区的「+」，亲手添加一条体验任务。")
+            return String(localized: "sandbox.step.prompt.1", defaultValue: "点下方草稿区的「+」，亲手添加一条任务。")
         }
         if !step2Done {
-            return String(localized: "sandbox.step.prompt.2", defaultValue: "第 2 步：任务已就绪！点底部「准备开始」，贴上呆胶布锁定队列。")
+            return String(localized: "sandbox.step.prompt.2", defaultValue: "点底部「准备开始」，贴上呆胶布开启今天。")
         }
         if !step3Done {
-            return String(localized: "sandbox.step.prompt.3", defaultValue: "第 3 步：点专注卡片「完成专注」推进下一项，或点右上「体验遗忘」。")
+            return String(localized: "sandbox.step.prompt.3", defaultValue: "点「完成专注」推进，也可试试右侧的到点遗忘。")
         }
         return todayStatus == .expired
-            ? String(localized: "sandbox.step.prompt.done_expired", defaultValue: "体验完成！未完项已清零仅留计数，真实数据零污染。")
-            : String(localized: "sandbox.step.prompt.done_completed", defaultValue: "体验完成！你已走完完整的一天，真实数据零污染。")
+            ? String(localized: "sandbox.step.prompt.done_expired", defaultValue: "到点未完的任务已自动遗忘，明天轻装重启。")
+            : String(localized: "sandbox.step.prompt.done_completed", defaultValue: "很棒！你已体验完 Weekyii 的一天。")
     }
 
     private func refreshSandboxMetrics() {

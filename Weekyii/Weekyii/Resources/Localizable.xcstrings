@@ -9422,13 +9422,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sandbox Mode · Zero Real Data Touched"
+            "value": "Quick Tour"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "体验沙箱 · 不影响真实数据"
+            "value": "新手体验"
           }
         }
       }
@@ -9620,7 +9620,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "退出体验"
+            "value": "退出"
           }
         }
       }
@@ -10030,13 +10030,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Step 1: Tap + in Today's Draft below to add a simulated task."
+            "value": "Tap + in Today's Draft below to add a task."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "第 1 步：点下方草稿区的「+」，亲手添加一条体验任务。"
+            "value": "点下方草稿区的「+」，亲手添加一条任务。"
           }
         }
       }
@@ -10046,13 +10046,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Step 2: Tap Prepare to Start below to leave a MindStamp and lock today's queue."
+            "value": "Tap Prepare to Start below to leave a MindStamp and begin."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "第 2 步：任务已就绪！点底部「准备开始」，贴上呆胶布锁定队列。"
+            "value": "点底部「准备开始」，贴上呆胶布开启今天。"
           }
         }
       }
@@ -10062,13 +10062,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Step 3: Tap Complete Focus to advance, or Try Forget above to experience cutoff."
+            "value": "Tap Complete Focus to advance, or try cutoff forget on the right."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "第 3 步：点专注卡片「完成专注」推进下一项，或点右上「体验遗忘」。"
+            "value": "点「完成专注」推进，也可试试右侧的到点遗忘。"
           }
         }
       }
@@ -10078,13 +10078,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tour complete! You just lived a full Weekyii day — zero real data touched."
+            "value": "Great! You've just experienced a complete Weekyii day."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "体验完成！你已走完完整的一天，真实数据零污染。"
+            "value": "很棒！你已体验完 Weekyii 的一天。"
           }
         }
       }
@@ -10094,13 +10094,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tour complete! Unfinished items cleared cleanly — zero real data touched."
+            "value": "Unfinished tasks cleared at cutoff so tomorrow starts light."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "体验完成！未完项已清零仅留计数，真实数据零污染。"
+            "value": "到点未完的任务已自动遗忘，明天轻装重启。"
           }
         }
       }
