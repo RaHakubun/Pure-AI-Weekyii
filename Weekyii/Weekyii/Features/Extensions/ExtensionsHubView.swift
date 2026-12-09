@@ -2422,6 +2422,7 @@ private struct ProjectsFullView: View {
     @State private var errorMessage: String?
     @State private var selectedFilter: ProjectFilter = .current
     @State private var displayMode: ProjectDisplayMode = .tiles
+    @State private var schedulingProject: ProjectModel?
 
     init(viewModel: ExtensionsViewModel) {
         _viewModel = State(initialValue: viewModel)
@@ -2438,6 +2439,11 @@ private struct ProjectsFullView: View {
                 viewModel.refresh()
             }) {
                 CreateProjectSheet(viewModel: viewModel)
+            }
+            .sheet(item: $schedulingProject, onDismiss: {
+                viewModel.refresh()
+            }) { project in
+                AddProjectTaskSheet(project: project, viewModel: viewModel)
             }
             .onAppear {
                 syncTileProjectsFromModel(force: true)
@@ -2485,33 +2491,78 @@ private struct ProjectsFullView: View {
                 if viewModel.projects.isEmpty {
                     emptyStateView
                 } else {
-                    Picker(String(localized: "project.filter.label", defaultValue: "项目状态"), selection: $selectedFilter) {
-                        ForEach(ProjectFilter.allCases) { filter in
-                            Text(filterLabel(filter)).tag(filter)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-
-                    if !isEditingTiles {
-                        Picker(String(localized: "project.display.label", defaultValue: "项目视图"), selection: $displayMode) {
-                            ForEach(ProjectDisplayMode.allCases) { mode in
-                                Text(mode.title).tag(mode)
+                    // Unified iOS-native filter rail + matching view switcher
+                    HStack(spacing: 8) {
+                        HStack(spacing: 2) {
+                            ForEach(ProjectFilter.allCases) { filter in
+                                let isSelected = selectedFilter == filter
+                                let count = viewModel.projects.filter { filter.includes($0.status) }.count
+                                Button {
+                                    withAnimation(WeekMotion.snappy(reduceMotion: reduceMotion)) {
+                                        selectedFilter = filter
+                                    }
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Text(filter.title)
+                                            .font(.system(size: 13, weight: isSelected ? .semibold : .medium, design: .rounded))
+                                            .lineLimit(1)
+                                        if count > 0 {
+                                            Text("\(count)")
+                                                .font(.system(size: 11, weight: .bold, design: .rounded).monospacedDigit())
+                                                .foregroundStyle(isSelected ? Color.weekyiiPrimary : Color.textTertiary)
+                                        }
+                                    }
+                                    .foregroundStyle(isSelected ? Color.textPrimary : Color.textSecondary)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 7)
+                                    .background(
+                                        Capsule(style: .continuous)
+                                            .fill(isSelected ? Color.backgroundPrimary : Color.clear)
+                                            .shadow(color: isSelected ? .black.opacity(0.06) : .clear, radius: 4, x: 0, y: 1.5)
+                                    )
+                                }
+                                .buttonStyle(.plain)
                             }
                         }
-                        .pickerStyle(.segmented)
-                        .accessibilityIdentifier("projectDisplayModePicker")
-                    }
+                        .padding(3)
+                        .background(Color.backgroundSecondary.opacity(0.88), in: Capsule(style: .continuous))
+                        .overlay(
+                            Capsule(style: .continuous)
+                                .strokeBorder(Color.textTertiary.opacity(0.14), lineWidth: 0.75)
+                        )
 
-                    if selectedFilter == .current, !isEditingTiles, let summary = overdueSummary {
-                        HStack(spacing: 5) {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .font(.caption2)
-                            Text(summary)
-                                .font(.caption.weight(.medium))
+                        if !isEditingTiles {
+                            HStack(spacing: 2) {
+                                ForEach(ProjectDisplayMode.allCases) { mode in
+                                    let isSelected = displayMode == mode
+                                    Button {
+                                        withAnimation(WeekMotion.snappy(reduceMotion: reduceMotion)) {
+                                            displayMode = mode
+                                        }
+                                    } label: {
+                                        Image(systemName: mode == .tiles ? "square.grid.2x2.fill" : "chart.bar.xaxis")
+                                            .font(.system(size: 13, weight: .semibold))
+                                            .foregroundStyle(isSelected ? Color.textPrimary : Color.textTertiary)
+                                            .frame(width: 32, height: 28)
+                                            .background(
+                                                Capsule(style: .continuous)
+                                                    .fill(isSelected ? Color.backgroundPrimary : Color.clear)
+                                                    .shadow(color: isSelected ? .black.opacity(0.06) : .clear, radius: 4, x: 0, y: 1.5)
+                                            )
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel(mode.title)
+                                }
+                            }
+                            .padding(3)
+                            .background(Color.backgroundSecondary.opacity(0.88), in: Capsule(style: .continuous))
+                            .overlay(
+                                Capsule(style: .continuous)
+                                    .strokeBorder(Color.textTertiary.opacity(0.14), lineWidth: 0.75)
+                            )
+                            .accessibilityElement(children: .contain)
+                            .accessibilityIdentifier("projectDisplayModePicker")
                         }
-                        .foregroundStyle(Color.taskDDL)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityElement(children: .combine)
                     }
 
                     if tileProjects.isEmpty {
@@ -2576,19 +2627,16 @@ private struct ProjectsFullView: View {
         }
     }
 
-    // A presentation-only alternative using the same filtered, ordered projects and snapshots.
-    // It does not edit the board order or task data; each row opens the existing detail.
+    // Track view: distinctly different from Tiles — a shared 4-week cross-project
+    // timeline on top + a high-density compact single-row action list below.
     private var projectTrack: some View {
-        VStack(alignment: .leading, spacing: WeekSpacing.md) {
-            Text(selectedFilter == .current
-                 ? String(localized: "project.display.track.heading", defaultValue: "每个项目的下一步")
-                 : String(localized: "project.display.track.summary", defaultValue: "项目概览"))
-                .font(.titleSmall)
-                .foregroundStyle(Color.textPrimary)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        VStack(alignment: .leading, spacing: 14) {
+            if selectedFilter == .current {
+                projectWeeklyHorizonCard
+            }
 
-            VStack(alignment: .leading, spacing: WeekSpacing.md) {
-                ForEach(tileProjects) { project in
+            VStack(spacing: 0) {
+                ForEach(Array(tileProjects.enumerated()), id: \.element.id) { index, project in
                     let snapshot = snapshotForTile(project)
                     NavigationLink(
                         destination: ProjectDetailView(project: project, viewModel: viewModel)
@@ -2606,81 +2654,236 @@ private struct ProjectsFullView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("projectTrackRow_\(project.id.uuidString)")
+
+                    if index + 1 < tileProjects.count {
+                        Divider()
+                            .overlay(Color.textTertiary.opacity(0.14))
+                            .padding(.leading, 32)
+                    }
                 }
             }
-            .background(alignment: .leading) {
-                Rectangle()
-                    .fill(Color.backgroundTertiary)
-                    .frame(width: 1)
-                    .padding(.leading, 4.5)
-                    .padding(.vertical, WeekSpacing.lg)
-                    .accessibilityHidden(true)
-            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 4)
+            .background(Color.backgroundSecondary, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(Color.textTertiary.opacity(0.14), lineWidth: 0.75)
+            )
+            .weekSoftShadow(color: .black.opacity(0.04), radius: 8, x: 0, y: 3)
         }
         // Keep the container discoverable without overwriting each row's identifier.
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("projectTrackView")
     }
 
+    private var projectWeeklyHorizonCard: some View {
+        let isoCal = Calendar(identifier: .iso8601)
+        let today = isoCal.startOfDay(for: Date())
+        let weekStart = today.startOfWeek
+        let windowDays: Double = 28.0
+        let windowEnd = isoCal.date(byAdding: .day, value: 28, to: weekStart) ?? today
+        let todayOffsetDays = Double(isoCal.dateComponents([.day], from: weekStart, to: today).day ?? 0) + 0.5
+        let todayRatio = min(max(todayOffsetDays / windowDays, 0.02), 0.98)
+
+        let weekHeaders: [(label: String, isCurrent: Bool)] = (0..<4).map { idx in
+            let d = isoCal.date(byAdding: .day, value: idx * 7, to: weekStart) ?? weekStart
+            let wNum = isoCal.component(.weekOfYear, from: d)
+            let code = String(format: "W%02d", wNum)
+            return (idx == 0 ? "\(code) 本周" : code, idx == 0)
+        }
+
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 0) {
+                ForEach(Array(weekHeaders.enumerated()), id: \.offset) { _, header in
+                    HStack(spacing: 4) {
+                        if header.isCurrent {
+                            Circle()
+                                .fill(Color.weekyiiPrimary)
+                                .frame(width: 5, height: 5)
+                        }
+                        Text(header.label)
+                            .font(.system(size: 11, weight: header.isCurrent ? .bold : .medium, design: .rounded).monospacedDigit())
+                            .foregroundStyle(header.isCurrent ? Color.textPrimary : Color.textTertiary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(tileProjects) { project in
+                    let snapshot = snapshotForTile(project)
+                    let color = Color.weekyiiEmphasis(hex: snapshot.colorHex)
+                    let fraction = snapshot.totalCount > 0
+                        ? min(max(Double(snapshot.completedCount) / Double(snapshot.totalCount), 0), 1)
+                        : 0
+                    let pct = Int(round(fraction * 100))
+
+                    let pStart = max(isoCal.startOfDay(for: project.startDate), weekStart)
+                    let pEndRaw = isoCal.date(byAdding: .day, value: 1, to: isoCal.startOfDay(for: project.endDate)) ?? windowEnd
+                    let pEnd = min(max(pEndRaw, isoCal.date(byAdding: .day, value: 3, to: pStart) ?? pEndRaw), windowEnd)
+                    let startFrac = min(max(Double(isoCal.dateComponents([.day], from: weekStart, to: pStart).day ?? 0) / windowDays, 0), 0.82)
+                    let spanDays = max(Double(isoCal.dateComponents([.day], from: pStart, to: pEnd).day ?? 4), 4.0)
+                    let widthFrac = min(max(spanDays / windowDays, 0.16), 1.0 - startFrac)
+
+                    NavigationLink(
+                        destination: ProjectDetailView(project: project, viewModel: viewModel)
+                    ) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 6) {
+                                Circle()
+                                    .fill(color)
+                                    .frame(width: 7, height: 7)
+                                Text(snapshot.name)
+                                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                    .foregroundStyle(Color.textPrimary)
+                                    .lineLimit(1)
+                                Spacer(minLength: 8)
+                                Text("\(pct)%")
+                                    .font(.system(size: 11.5, weight: .bold, design: .rounded).monospacedDigit())
+                                    .foregroundStyle(color)
+                            }
+
+                            GeometryReader { geo in
+                                let w = geo.size.width
+                                let barX = w * CGFloat(startFrac)
+                                let barW = max(w * CGFloat(widthFrac), 28)
+                                let todayX = w * CGFloat(todayRatio)
+
+                                ZStack(alignment: .leading) {
+                                    Capsule(style: .continuous)
+                                        .fill(Color.textTertiary.opacity(0.08))
+                                        .frame(height: 8)
+
+                                    ForEach(1..<4, id: \.self) { idx in
+                                        Rectangle()
+                                            .fill(Color.textTertiary.opacity(0.18))
+                                            .frame(width: 1, height: 10)
+                                            .offset(x: w * CGFloat(idx) / 4.0)
+                                    }
+
+                                    ZStack(alignment: .leading) {
+                                        Capsule(style: .continuous)
+                                            .fill(color.opacity(0.22))
+                                            .frame(width: barW, height: 8)
+
+                                        if fraction > 0 {
+                                            Capsule(style: .continuous)
+                                                .fill(color)
+                                                .frame(width: max(barW * CGFloat(fraction), 8), height: 8)
+                                        }
+                                    }
+                                    .offset(x: barX)
+
+                                    Capsule(style: .continuous)
+                                        .fill(Color.weekyiiPrimary)
+                                        .frame(width: 2, height: 14)
+                                        .offset(x: todayX - 1)
+                                }
+                                .frame(height: 14)
+                            }
+                            .frame(height: 14)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(16)
+        .background(Color.backgroundSecondary, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(Color.textTertiary.opacity(0.14), lineWidth: 0.75)
+        )
+        .weekSoftShadow(color: .black.opacity(0.04), radius: 10, x: 0, y: 4)
+    }
+
     private func projectTrackRow(_ project: ProjectModel, snapshot: ProjectTileSnapshot) -> some View {
         let color = Color.weekyiiEmphasis(hex: snapshot.colorHex)
-        let fraction = snapshot.totalCount > 0 ? Double(snapshot.completedCount) / Double(snapshot.totalCount) : 0
-        return HStack(alignment: .top, spacing: WeekSpacing.sm) {
+        let cal = WeekyiiTimeZone.calendar
+        let today = cal.startOfDay(for: Date())
+        let weekStart = cal.startOfDay(for: today.startOfWeek)
+        let weekEnd = cal.date(byAdding: .day, value: 6, to: weekStart) ?? today
+
+        let hasThisWeekSchedule: Bool = {
+            if let nextDate = snapshot.nextTaskDate {
+                let d = cal.startOfDay(for: nextDate)
+                if d >= weekStart && d <= weekEnd { return true }
+            }
+            return snapshot.upcomingTasks.contains { entry in
+                guard let entryDate = entry.date else { return false }
+                let d = cal.startOfDay(for: entryDate)
+                return d >= weekStart && d <= weekEnd
+            }
+        }()
+        let needsThisWeekPlan = (selectedFilter == .current && !hasThisWeekSchedule)
+
+        return HStack(alignment: .center, spacing: 10) {
             Circle()
                 .fill(color)
-                .frame(width: 10, height: 10)
-                .padding(.top, WeekSpacing.lg)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: WeekSpacing.sm) {
-                HStack(alignment: .firstTextBaseline, spacing: WeekSpacing.sm) {
-                    Text(snapshot.name)
-                        .font(.bodyMedium.weight(.semibold))
-                        .foregroundStyle(Color.textPrimary)
-                        .lineLimit(2)
-                    Spacer(minLength: WeekSpacing.xs)
+                .frame(width: 9, height: 9)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(snapshot.name)
+                    .font(.system(size: 14.5, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Color.textPrimary)
+                    .lineLimit(1)
+
+                if selectedFilter == .current {
+                    if hasThisWeekSchedule, let nextTitle = snapshot.nextTaskTitle {
+                        HStack(spacing: 5) {
+                            Text(nextTitle)
+                                .font(.system(size: 12, weight: .medium, design: .rounded))
+                                .foregroundStyle(Color.textSecondary)
+                                .lineLimit(1)
+                            if let date = snapshot.nextTaskDate {
+                                Text("· \(WeekyiiWeekday.localizedSymbol(for: date.isoWeekday)) \(date.formatted(.dateTime.month().day()))")
+                                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                                    .foregroundStyle(Color.textTertiary)
+                                    .lineLimit(1)
+                            }
+                        }
+                    } else {
+                        Text("本周未安排")
+                            .font(.system(size: 12, weight: .medium, design: .rounded))
+                            .foregroundStyle(Color.textTertiary)
+                    }
+                } else {
+                    Text("\(snapshot.completedCount)/\(snapshot.totalCount) 完成")
+                        .font(.system(size: 12, weight: .medium, design: .rounded).monospacedDigit())
+                        .foregroundStyle(Color.textSecondary)
+                }
+            }
+
+            Spacer(minLength: 6)
+
+            if needsThisWeekPlan {
+                Button {
+                    schedulingProject = project
+                } label: {
+                    Text("排进本周")
+                        .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(color, in: Capsule(style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("projectScheduleThisWeek_\(project.id.uuidString)")
+            } else {
+                HStack(spacing: 6) {
                     if snapshot.totalCount > 0 {
-                        Text("\(snapshot.completedCount) / \(snapshot.totalCount)")
-                            .font(.caption.weight(.medium))
+                        Text("\(snapshot.completedCount)/\(snapshot.totalCount)")
+                            .font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
                             .foregroundStyle(Color.textSecondary)
                     }
                     Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Color.textTertiary)
-                }
-                if snapshot.totalCount > 0 {
-                    ProgressView(value: min(max(fraction, 0), 1))
-                        .tint(color)
-                } else {
-                    Text(String(localized: "project.tasks.empty"))
-                        .font(.caption)
-                        .foregroundStyle(Color.textSecondary)
-                }
-                if selectedFilter == .current && snapshot.totalCount > 0 {
-                    HStack(alignment: .firstTextBaseline, spacing: WeekSpacing.sm) {
-                        Text(String(localized: "project.detail.next", defaultValue: "下一步"))
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(color)
-                        Text(snapshot.nextTaskTitle ?? String(localized: "project.detail.no_next", defaultValue: "暂无待办任务"))
-                            .font(.caption)
-                            .foregroundStyle(Color.textPrimary)
-                            .lineLimit(2)
-                    }
-                    if let date = snapshot.nextTaskDate, snapshot.nextTaskTitle != nil {
-                        Text(date, format: .dateTime.month().day())
-                            .font(.caption)
-                            .foregroundStyle(Color.textSecondary)
-                    }
-                }
-                if snapshot.expiredCount > 0 {
-                    Text(String(format: String(localized: "project.card.expired"), snapshot.expiredCount))
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(Color.taskDDL)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Color.textTertiary.opacity(0.65))
                 }
             }
-            .padding(WeekSpacing.base)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .extensionAccentSurface(color, strength: 0.35)
         }
+        .padding(.vertical, 11)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func filterLabel(_ filter: ProjectFilter) -> String {
@@ -2774,6 +2977,8 @@ private struct ProjectsFullView: View {
                 snapshot: snapshot,
                 tileSize: project.tileSize,
                 statusText: project.status.displayName,
+                startDate: project.startDate,
+                endDate: project.endDate,
                 isEditing: true,
                 isDragging: isDraggingTile,
                 isCompactBoard: isCompactBoard
@@ -2844,6 +3049,8 @@ private struct ProjectsFullView: View {
                     snapshot: snapshot,
                     tileSize: project.tileSize,
                     statusText: project.status.displayName,
+                    startDate: project.startDate,
+                    endDate: project.endDate,
                     isEditing: false,
                     isDragging: false,
                     isCompactBoard: isCompactBoard
@@ -2929,15 +3136,42 @@ private struct ProjectMetroTileView: View {
     let snapshot: ProjectTileSnapshot
     let tileSize: ProjectTileSize
     let statusText: String
+    let startDate: Date
+    let endDate: Date
     let isEditing: Bool
     let isDragging: Bool
     let isCompactBoard: Bool
 
-    /// 磁贴底色：过暗的项目色在渲染时抬到亮度下限之上，存储值不动。
-    private var projectColor: Color { Color.weekyiiTileSurface(hex: snapshot.colorHex) }
+    @Environment(\.colorScheme) private var colorScheme
 
-    /// 磁贴唯一墨色。深浅层次只靠同一墨色的透明度分级，避免一屏内白字与黑字混排。
-    private var tileInk: Color { .weekyiiTileInk }
+    /// 项目主题强调色（用于淡彩玻璃纸底的柔光浸染、图标章与描边）。
+    private var accentColor: Color { Color.weekyiiEmphasis(hex: snapshot.colorHex) }
+
+    /// 磁贴墨色：随浅/深色模式自动保持高对比度。
+    private var tileInk: Color { Color.textPrimary }
+
+    private var progressFraction: Double {
+        guard snapshot.totalCount > 0 else { return 0 }
+        return min(max(Double(snapshot.completedCount) / Double(snapshot.totalCount), 0), 1)
+    }
+
+    private var progressPercent: Int {
+        Int(round(progressFraction * 100))
+    }
+
+    private var remainingDaysLabel: String? {
+        let cal = Calendar(identifier: .iso8601)
+        let today = cal.startOfDay(for: Date())
+        let end = cal.startOfDay(for: endDate)
+        let days = cal.dateComponents([.day], from: today, to: end).day ?? 0
+        if days > 0 {
+            return "剩 \(days) 天"
+        } else if days == 0 {
+            return "今日截止"
+        } else {
+            return "已过周期"
+        }
+    }
 
     /// 空项目：一个任务都还没有。计数徽标在此状态下会画成 "✓ 0"，读起来像"全部完成"，
     /// 所以空项目一律不渲染计数，只留一条低强度说明。
@@ -2971,13 +3205,16 @@ private struct ProjectMetroTileView: View {
         .clipShape(RoundedRectangle(cornerRadius: WeekRadius.medium, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: WeekRadius.medium, style: .continuous)
-                .stroke(isEditing ? tileInk.opacity(0.18) : tileInk.opacity(0.10), lineWidth: isEditing ? 1.5 : 1)
+                .strokeBorder(
+                    accentColor.opacity(isEditing ? 0.52 : (colorScheme == .dark ? 0.34 : 0.26)),
+                    lineWidth: isEditing ? 1.5 : 1
+                )
         )
         .weekSoftShadow(
-            color: .black.opacity(isDragging ? 0.16 : 0.10),
-            radius: isDragging ? 8 : 5,
+            color: accentColor.opacity(isDragging ? 0.22 : (colorScheme == .dark ? 0.18 : 0.10)),
+            radius: isDragging ? 12 : 8,
             x: 0,
-            y: isDragging ? 4 : 3
+            y: isDragging ? 5 : 3
         )
         .scaleEffect(scaleValue)
     }
@@ -2998,54 +3235,88 @@ private struct ProjectMetroTileView: View {
 
     private var tileBackground: some View {
         ZStack {
+            // Option B: 暖纸玻璃底 + 淡彩项目色柔和浸染 + 顶光径向玻璃光泽
+            Color.backgroundSecondary
+
             LinearGradient(
                 colors: [
-                    projectColor.opacity(0.95),
-                    projectColor.opacity(0.82)
+                    accentColor.opacity(colorScheme == .dark ? 0.24 : 0.15),
+                    accentColor.opacity(colorScheme == .dark ? 0.10 : 0.06)
                 ],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
 
-            LinearGradient(
+            RadialGradient(
                 colors: [
-                    .white.opacity(isEditing ? 0.10 : 0.14),
-                    .white.opacity(0.02),
-                    .black.opacity(0.10)
+                    .white.opacity(colorScheme == .dark ? 0.08 : 0.48),
+                    .white.opacity(0.0)
                 ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
+                center: .topLeading,
+                startRadius: 4,
+                endRadius: 150
             )
 
             RoundedRectangle(cornerRadius: WeekRadius.medium, style: .continuous)
-                .fill(.white.opacity(0.05))
-                .padding(1)
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [
+                            .white.opacity(colorScheme == .dark ? 0.16 : 0.72),
+                            .clear
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1
+                )
+                .padding(0.5)
         }
     }
 
     private func miniTileBody(presentation: ProjectTilePresentation) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            tileIconBadge(size: 10)
+        VStack(alignment: .leading, spacing: 4) {
+            // Micro progress ring wrapping project icon
+            ZStack {
+                Circle()
+                    .stroke(accentColor.opacity(0.20), lineWidth: 2.5)
+                Circle()
+                    .trim(from: 0, to: isEmptyProject ? 0 : max(progressFraction, snapshot.completedCount > 0 ? 0.08 : 0))
+                    .stroke(accentColor, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                Image(systemName: snapshot.icon)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(accentColor)
+            }
+            .frame(width: 26, height: 26)
 
             Spacer(minLength: 0)
 
-            miniPrimaryValue
+            if isEmptyProject {
+                Text("—")
+                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .foregroundStyle(tileInk.opacity(0.45))
+            } else {
+                Text("\(progressPercent)%")
+                    .font(.system(size: 17, weight: .bold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(snapshot.expiredCount > 0 ? Color.taskDDL : tileInk)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
 
             if presentation.showsTitle {
                 Text(snapshot.name)
-                    .font(.system(size: 11, weight: .bold, design: .rounded))
-                    .foregroundStyle(tileInk.opacity(0.92))
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .foregroundStyle(tileInk.opacity(0.86))
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .overlay(alignment: .topTrailing) {
-            // In edit mode this corner belongs to the delete button.
             if snapshot.expiredCount > 0, !isEditing {
                 Circle()
-                    .fill(Self.overdueInk)
-                    .frame(width: 9, height: 9)
+                    .fill(Color.taskDDL)
+                    .frame(width: 8, height: 8)
                     .overlay(Circle().stroke(.white.opacity(0.9), lineWidth: 1.5))
                     .accessibilityHidden(true)
             }
@@ -3053,16 +3324,21 @@ private struct ProjectMetroTileView: View {
     }
 
     private func smallTileBody(presentation: ProjectTilePresentation) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(alignment: .center, spacing: WeekSpacing.xs) {
-                tileIconBadge(size: 9)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .center, spacing: 6) {
+                tileIconBadge(size: 10)
 
                 if presentation.showsTitle {
-                    tileTitle(size: 14)
+                    tileTitle(size: 13.5, weight: .bold)
                 }
 
                 if snapshot.expiredCount > 0 {
                     overdueChip(compact: true)
+                } else if !isEmptyProject {
+                    Text("\(progressPercent)%")
+                        .font(.system(size: 14, weight: .bold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(accentColor)
+                        .fixedSize()
                 }
             }
 
@@ -3071,66 +3347,222 @@ private struct ProjectMetroTileView: View {
             if isEmptyProject {
                 addFirstTaskPanel(showsHint: false, compact: true)
             } else {
-                taskSegments(height: 5)
-                if presentation.secondaryContent == .microStatsStrip {
-                    ratioLine
+                taskSegments(height: 5.5)
+
+                HStack(spacing: 6) {
+                    if let next = snapshot.nextTaskTitle, !next.isEmpty {
+                        Text(next)
+                            .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                            .foregroundStyle(tileInk.opacity(0.78))
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    } else if let rem = remainingDaysLabel {
+                        Text(rem)
+                            .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                            .foregroundStyle(tileInk.opacity(0.68))
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 2)
+                    Text("\(snapshot.completedCount)/\(snapshot.totalCount)")
+                        .font(.system(size: 10.5, weight: .semibold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(tileInk.opacity(0.68))
+                        .fixedSize()
                 }
             }
         }
     }
 
     private func mediumTileBody(presentation: ProjectTilePresentation) -> some View {
-        VStack(alignment: .leading, spacing: WeekSpacing.sm) {
+        VStack(alignment: .leading, spacing: 10) {
             tileHeader(
                 presentation: presentation,
-                titleFontSize: isEditing ? 15 : 17,
-                titleWeight: .semibold
+                titleFontSize: isEditing ? 14 : 15.5,
+                titleWeight: .bold
             )
 
-            Spacer(minLength: 0)
-
             if isEmptyProject {
+                Spacer(minLength: 0)
                 addFirstTaskPanel(showsHint: !isEditing, compact: false)
                 Spacer(minLength: 0)
             } else {
-                completedRatioHero(fontSize: presentation.primaryNumberFontSize * 0.7)
+                Spacer(minLength: 0)
 
-                taskSegments(height: 6)
+                // Center Bento Hero: Large Progress Ring + Live Metrics Stack
+                HStack(alignment: .center, spacing: 12) {
+                    ZStack {
+                        Circle()
+                            .stroke(accentColor.opacity(0.18), lineWidth: 5.5)
+                        Circle()
+                            .trim(from: 0, to: max(progressFraction, snapshot.completedCount > 0 ? 0.05 : 0))
+                            .stroke(accentColor, style: StrokeStyle(lineWidth: 5.5, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                        Text("\(progressPercent)%")
+                            .font(.system(size: 14, weight: .bold, design: .rounded).monospacedDigit())
+                            .foregroundStyle(tileInk)
+                    }
+                    .frame(width: 54, height: 54)
 
-                if presentation.secondaryContent == .compactPills {
-                    nextStepLine
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(alignment: .firstTextBaseline, spacing: 3) {
+                            Text("\(snapshot.completedCount)")
+                                .font(.system(size: 20, weight: .bold, design: .rounded).monospacedDigit())
+                                .foregroundStyle(tileInk)
+                            Text("/ \(snapshot.totalCount)")
+                                .font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
+                                .foregroundStyle(tileInk.opacity(0.60))
+                        }
+
+                        if let rem = remainingDaysLabel {
+                            Text(rem)
+                                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                .foregroundStyle(accentColor)
+                                .lineLimit(1)
+                        }
+                    }
+
+                    Spacer(minLength: 0)
                 }
+
+                Spacer(minLength: 0)
+
+                // Frosted Next-Step Footer Pill
+                HStack(spacing: 5) {
+                    if let next = snapshot.nextTaskTitle, !next.isEmpty {
+                        Circle()
+                            .fill(accentColor)
+                            .frame(width: 5, height: 5)
+                        Text(next)
+                            .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                            .foregroundStyle(tileInk.opacity(0.88))
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        Spacer(minLength: 2)
+                        if let suffix = nextTaskDateSuffix {
+                            Text(suffix.text)
+                                .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                                .foregroundStyle(suffix.isOverdue ? Color.taskDDL : tileInk.opacity(0.62))
+                                .fixedSize()
+                        }
+                    } else {
+                        Text(snapshot.expiredCount > 0 ? "本周未安排 · 需补排" : "本周未安排")
+                            .font(.system(size: 11, weight: .medium, design: .rounded))
+                            .foregroundStyle(tileInk.opacity(0.62))
+                        Spacer(minLength: 0)
+                    }
+                }
+                .padding(.horizontal, 9)
+                .padding(.vertical, 6)
+                .background(
+                    Color.backgroundPrimary.opacity(colorScheme == .dark ? 0.42 : 0.72),
+                    in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+                )
             }
         }
     }
 
     private func wideTileBody(presentation: ProjectTilePresentation) -> some View {
-        VStack(alignment: .leading, spacing: WeekSpacing.sm) {
-            tileHeader(
-                presentation: presentation,
-                titleFontSize: isEditing ? 15 : 16,
-                titleWeight: .semibold,
-                showsTrendLegend: presentation.showsTrendChart && trendFutureStartIndex != nil
-            )
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center, spacing: WeekSpacing.xs) {
+                tileIconBadge(size: 11)
 
-            if presentation.showsTrendChart {
-                trendChart(
-                    minHeight: presentation.trendChartMinHeight,
-                    maxHeight: presentation.trendChartMaxHeight
-                )
+                if presentation.showsTitle {
+                    tileTitle(size: isEditing ? 15 : 16, weight: .bold)
+                }
+
+                if let rem = remainingDaysLabel, !isEditing {
+                    Text(rem)
+                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                        .foregroundStyle(accentColor)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3.5)
+                        .background(accentColor.opacity(0.13), in: Capsule())
+                        .fixedSize()
+                }
+
+                if presentation.showsStatusChip {
+                    healthChip
+                }
             }
 
-            if presentation.taskRowCount > 0, !snapshot.upcomingTasks.isEmpty {
-                tileTaskList(limit: presentation.taskRowCount)
-            } else if isEmptyProject {
+            if isEmptyProject {
                 Spacer(minLength: 0)
                 addFirstTaskPanel(showsHint: !isEditing, compact: false)
-            } else if presentation.secondaryContent == .compactPills {
-                completedRatioHero(fontSize: 24)
-                nextStepLine
-            }
+                Spacer(minLength: 0)
+            } else {
+                // True 2-Column Bento Dashboard: Left (Progress + Bar + Trend) | Right (Upcoming Tasks)
+                HStack(alignment: .top, spacing: 12) {
+                    // Left column: Progress Hero + Color Segments + Mini Trend
+                    VStack(alignment: .leading, spacing: 7) {
+                        HStack(alignment: .lastTextBaseline, spacing: 5) {
+                            Text("\(progressPercent)%")
+                                .font(.system(size: 26, weight: .bold, design: .rounded).monospacedDigit())
+                                .foregroundStyle(tileInk)
+                            Text("\(snapshot.completedCount)/\(snapshot.totalCount)")
+                                .font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
+                                .foregroundStyle(tileInk.opacity(0.62))
+                        }
 
-            Spacer(minLength: 0)
+                        taskSegments(height: 6)
+
+                        if presentation.showsTrendChart {
+                            trendChart(
+                                minHeight: 24,
+                                maxHeight: 38
+                            )
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+
+                    // Right column: Up to 3 upcoming tasks simultaneously visible!
+                    VStack(alignment: .leading, spacing: 5) {
+                        if !snapshot.upcomingTasks.isEmpty {
+                            ForEach(Array(snapshot.upcomingTasks.prefix(3).enumerated()), id: \.offset) { _, entry in
+                                HStack(spacing: 6) {
+                                    Circle()
+                                        .fill(accentColor)
+                                        .frame(width: 5, height: 5)
+                                    Text(entry.title)
+                                        .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                                        .foregroundStyle(tileInk.opacity(0.88))
+                                        .lineLimit(1)
+                                        .truncationMode(.tail)
+                                    Spacer(minLength: 2)
+                                    if let d = entry.date {
+                                        Text(d.formatted(.dateTime.month().day()))
+                                            .font(.system(size: 10, weight: .semibold, design: .rounded).monospacedDigit())
+                                            .foregroundStyle(tileInk.opacity(0.55))
+                                            .fixedSize()
+                                    }
+                                }
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 5)
+                                .background(
+                                    Color.backgroundPrimary.opacity(colorScheme == .dark ? 0.40 : 0.70),
+                                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                )
+                            }
+                        } else {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(snapshot.expiredCount > 0 ? "本周未安排" : "已全部完成")
+                                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                    .foregroundStyle(tileInk.opacity(0.75))
+                                if snapshot.expiredCount > 0 {
+                                    Text("已遗忘 \(snapshot.expiredCount) 项")
+                                        .font(.system(size: 11, weight: .medium))
+                                        .foregroundStyle(Color.taskDDL)
+                                }
+                            }
+                            .padding(10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(
+                                Color.backgroundPrimary.opacity(colorScheme == .dark ? 0.36 : 0.62),
+                                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            )
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                }
+            }
         }
     }
 
@@ -3160,10 +3592,10 @@ private struct ProjectMetroTileView: View {
     private func tileIconBadge(size: CGFloat) -> some View {
         Image(systemName: snapshot.icon)
             .font(.system(size: size, weight: .semibold))
-            .foregroundStyle(tileInk)
+            .foregroundStyle(accentColor)
             .padding(.horizontal, 8)
             .padding(.vertical, 6)
-            .background(tileInk.opacity(0.08), in: Capsule())
+            .background(accentColor.opacity(colorScheme == .dark ? 0.22 : 0.14), in: Capsule())
     }
 
     // MARK: Display helpers (read-only views of the snapshot)
@@ -3209,22 +3641,14 @@ private struct ProjectMetroTileView: View {
     }
 
     private func overdueChip(compact: Bool) -> some View {
-        Text(
-            String(
-                format: compact
-                    ? String(localized: "project.tile.overdue.compact", defaultValue: "%lld 逾期")
-                    : String(localized: "project.tile.overdue", defaultValue: "%lld 项逾期"),
-                locale: Locale.current,
-                Int64(snapshot.expiredCount)
-            )
-        )
-        .font(.system(size: 10, weight: .bold))
-        .foregroundStyle(Color.taskDDL)
-        .padding(.horizontal, 7)
-        .padding(.vertical, 4)
-        .background(.white.opacity(0.96), in: Capsule())
-        .fixedSize()
-        .layoutPriority(1)
+        Text(compact ? "\(snapshot.expiredCount) 遗忘" : "\(snapshot.expiredCount) 项遗忘")
+            .font(.system(size: 10, weight: .bold, design: .rounded).monospacedDigit())
+            .foregroundStyle(Color.taskDDL)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 4)
+            .background(.white.opacity(0.96), in: Capsule())
+            .fixedSize()
+            .layoutPriority(1)
     }
 
     /// One capsule per task: completed (ink) → overdue (deep red) → open (faint).
@@ -3235,9 +3659,9 @@ private struct ProjectMetroTileView: View {
         let open = openCount
         if snapshot.totalCount <= Self.segmentLimit {
             HStack(spacing: 3) {
-                ForEach(0..<completed, id: \.self) { _ in segment(tileInk.opacity(0.85)) }
-                ForEach(0..<overdue, id: \.self) { _ in segment(Self.overdueInk) }
-                ForEach(0..<open, id: \.self) { _ in segment(tileInk.opacity(0.14)) }
+                ForEach(0..<completed, id: \.self) { _ in segment(accentColor) }
+                ForEach(0..<overdue, id: \.self) { _ in segment(Color.taskDDL) }
+                ForEach(0..<open, id: \.self) { _ in segment(accentColor.opacity(0.18)) }
             }
             .frame(height: height)
             .accessibilityHidden(true)
@@ -3246,9 +3670,9 @@ private struct ProjectMetroTileView: View {
                 let total = CGFloat(max(completed + overdue + open, 1))
                 let width = max(proxy.size.width - 6, 0)
                 HStack(spacing: 3) {
-                    if completed > 0 { segment(tileInk.opacity(0.85)).frame(width: width * CGFloat(completed) / total) }
-                    if overdue > 0 { segment(Self.overdueInk).frame(width: width * CGFloat(overdue) / total) }
-                    if open > 0 { segment(tileInk.opacity(0.14)) }
+                    if completed > 0 { segment(accentColor).frame(width: width * CGFloat(completed) / total) }
+                    if overdue > 0 { segment(Color.taskDDL).frame(width: width * CGFloat(overdue) / total) }
+                    if open > 0 { segment(accentColor.opacity(0.18)) }
                 }
             }
             .frame(height: height)
@@ -3473,10 +3897,13 @@ private struct ProjectMetroTileView: View {
                 ForEach(Array(points.enumerated()), id: \.offset) { index, point in
                     let showsLabel = index == last || (last - index) % 3 == 0
                     let isBoundary = index == lastHistoryIndex
+                    let dayNum = WeekyiiTimeZone.calendar.component(.day, from: point.day)
 
-                    Text(showsLabel ? point.day.formatted(.dateTime.day()) : " ")
-                        .font(.system(size: 8, weight: isBoundary ? .bold : .medium, design: .rounded))
+                    Text(showsLabel ? "\(dayNum)" : " ")
+                        .font(.system(size: 8.5, weight: isBoundary ? .bold : .medium, design: .rounded).monospacedDigit())
                         .foregroundStyle(tileInk.opacity(isBoundary ? 0.95 : 0.62))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                         .frame(maxWidth: .infinity)
                 }
             }

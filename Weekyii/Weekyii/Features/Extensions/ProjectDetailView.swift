@@ -10,7 +10,7 @@ struct ProjectDetailView: View {
     @State private var showingCompleteConfirm = false
     @State private var deletingTask: TaskItem?
     @State private var editingTask: TaskItem?
-    @State private var selectedDayID: String?
+    @State private var selectedStageWeekStart: Date?
     @State private var expandedTaskIDs: Set<UUID> = []
     @State private var errorMessage: String?
     @Environment(\.dismiss) private var dismiss
@@ -36,10 +36,9 @@ struct ProjectDetailView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: WeekSpacing.lg) {
-                identitySection
+            VStack(alignment: .leading, spacing: WeekSpacing.md) {
+                heroHeaderCard
                 lifecycleSection
-                summarySection
                 ledgerSection
             }
             .weekPadding(WeekSpacing.base)
@@ -194,32 +193,62 @@ struct ProjectDetailView: View {
         }
     }
 
-    private var identitySection: some View {
-        WeekCard(useGradient: true, accentColor: projectColor, shadow: .medium) {
-            VStack(alignment: .leading, spacing: WeekSpacing.md) {
+    private var timeElapsedFraction: Double {
+        let cal = WeekyiiTimeZone.calendar
+        let start = cal.startOfDay(for: snapshot.startDate)
+        let end = cal.startOfDay(for: snapshot.endDate)
+        let today = cal.startOfDay(for: Date())
+        let totalDays = max(Double(cal.dateComponents([.day], from: start, to: end).day ?? 0) + 1, 1)
+        let elapsedDays = Double(cal.dateComponents([.day], from: start, to: today).day ?? 0) + 1
+        return min(max(elapsedDays / totalDays, 0), 1)
+    }
+
+    private var completionFraction: Double {
+        guard snapshot.totalCount > 0 else { return 0 }
+        return min(max(Double(snapshot.completedCount) / Double(snapshot.totalCount), 0), 1)
+    }
+
+    private var heroHeaderCard: some View {
+        let pct = Int(round(completionFraction * 100))
+        let timePct = Int(round(timeElapsedFraction * 100))
+        let cal = WeekyiiTimeZone.calendar
+        let today = cal.startOfDay(for: Date())
+        let daysLeft = cal.dateComponents([.day], from: today, to: cal.startOfDay(for: snapshot.endDate)).day ?? 0
+        let statusCorner: CGFloat = (skin.card?.cornerRadius ?? 12) <= 6 ? WeekRadius.small : 999
+        let statusShape = RoundedRectangle(cornerRadius: statusCorner, style: .continuous)
+
+        return WeekCard(useGradient: true, accentColor: projectColor, shadow: .medium) {
+            VStack(alignment: .leading, spacing: 14) {
+                // Identity + Objective Status (theme-reactive)
                 HStack(alignment: .top, spacing: WeekSpacing.md) {
                     Image(systemName: snapshot.icon)
-                        .font(.system(size: 22, weight: .semibold))
+                        .font(.system(size: 20, weight: .semibold))
                         .foregroundStyle(Color.weekyiiOnFeature)
-                        .frame(width: 48, height: 48)
+                        .frame(width: 44, height: 44)
                         .background(Color.weekyiiOnFeature.opacity(0.2))
                         .clipShape(.rect(cornerRadius: WeekRadius.medium))
 
-                    VStack(alignment: .leading, spacing: WeekSpacing.xs) {
+                    VStack(alignment: .leading, spacing: 3) {
                         Text(snapshot.name)
                             .font(.titleMedium)
                             .foregroundStyle(Color.weekyiiOnFeature)
                             .fixedSize(horizontal: false, vertical: true)
-                        if !snapshot.projectDescription.isEmpty {
-                            Text(snapshot.projectDescription)
-                                .font(.caption)
+                        HStack(spacing: 6) {
+                            Text(dateRangeText)
+                                .font(.caption.weight(.medium))
                                 .foregroundStyle(Color.weekyiiOnFeatureSecondary)
-                                .lineLimit(3)
+                            if !isProjectClosed {
+                                Text("·")
+                                    .foregroundStyle(Color.weekyiiOnFeatureSecondary.opacity(0.7))
+                                Text(daysLeft >= 0 ? "剩 \(daysLeft) 天" : "已到期")
+                                    .font(.caption.weight(.semibold).monospacedDigit())
+                                    .foregroundStyle(Color.weekyiiOnFeature)
+                            }
                         }
                     }
-                    Spacer(minLength: 0)
-                    let statusCorner: CGFloat = (skin.card?.cornerRadius ?? 12) <= 6 ? WeekRadius.small : 999
-                    let statusShape = RoundedRectangle(cornerRadius: statusCorner, style: .continuous)
+
+                    Spacer(minLength: 4)
+
                     Text(snapshot.status.displayName)
                         .font(.captionBold)
                         .foregroundStyle(Color.weekyiiOnFeature)
@@ -228,14 +257,88 @@ struct ProjectDetailView: View {
                         .background(statusShape.fill(Color.weekyiiOnFeature.opacity(0.18)))
                         .overlay(statusShape.strokeBorder(Color.weekyiiOnFeature.opacity(0.35), lineWidth: 1))
                 }
-                Rectangle().fill(Color.weekyiiOnFeature.opacity(0.25)).frame(height: 1)
-                HStack {
-                    Text(dateRangeText)
-                    Spacer(minLength: WeekSpacing.sm)
-                    Text(String(localized: "project.detail.period", defaultValue: "项目周期"))
+
+                if !snapshot.projectDescription.isEmpty {
+                    Text(snapshot.projectDescription)
+                        .font(.caption)
+                        .foregroundStyle(Color.weekyiiOnFeatureSecondary)
+                        .lineLimit(2)
                 }
-                .font(.caption)
-                .foregroundStyle(Color.weekyiiOnFeatureSecondary)
+
+                Rectangle()
+                    .fill(Color.weekyiiOnFeature.opacity(0.22))
+                    .frame(height: 1)
+
+                // Dual-Track Pacing on Theme-Reactive Surface
+                VStack(alignment: .leading, spacing: 9) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack {
+                            Text("推进进度")
+                                .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                                .foregroundStyle(Color.weekyiiOnFeatureSecondary)
+                            Spacer()
+                            HStack(spacing: 10) {
+                                Text("完成 \(snapshot.completedCount)")
+                                Text("\(isProjectClosed ? "遗留" : "待办") \(openTaskCount)")
+                                if snapshot.expiredCount > 0 {
+                                    Text("遗忘 \(snapshot.expiredCount)")
+                                }
+                                Text("\(pct)%")
+                                    .fontWeight(.bold)
+                            }
+                            .font(.system(size: 11.5, weight: .semibold, design: .rounded).monospacedDigit())
+                            .foregroundStyle(Color.weekyiiOnFeature)
+                        }
+                        GeometryReader { geometry in
+                            let total = max(snapshot.totalCount, 0)
+                            let completed = min(max(snapshot.completedCount, 0), total)
+                            let flagged = isProjectClosed
+                                ? total - completed
+                                : min(max(snapshot.expiredCount, 0), total - completed)
+                            HStack(spacing: 0) {
+                                if total > 0 {
+                                    Color.weekyiiOnFeature
+                                        .frame(width: geometry.size.width * CGFloat(completed) / CGFloat(total))
+                                    Color.weekyiiOnFeature.opacity(0.45)
+                                        .frame(width: geometry.size.width * CGFloat(flagged) / CGFloat(total))
+                                }
+                                Color.weekyiiOnFeature.opacity(0.18)
+                            }
+                            .clipShape(Capsule())
+                        }
+                        .frame(height: 7)
+                    }
+
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack {
+                            Text("周期流逝")
+                                .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                                .foregroundStyle(Color.weekyiiOnFeatureSecondary)
+                            Spacer()
+                            Text("已过 \(timePct)%")
+                                .font(.system(size: 11.5, weight: .semibold, design: .rounded).monospacedDigit())
+                                .foregroundStyle(Color.weekyiiOnFeature)
+                        }
+                        GeometryReader { geo in
+                            let w = geo.size.width
+                            let fillW = w * CGFloat(timeElapsedFraction)
+                            ZStack(alignment: .leading) {
+                                Capsule(style: .continuous)
+                                    .fill(Color.weekyiiOnFeature.opacity(0.18))
+                                    .frame(height: 4)
+                                Capsule(style: .continuous)
+                                    .fill(Color.weekyiiOnFeature.opacity(0.65))
+                                    .frame(width: max(fillW, 4), height: 4)
+                                Circle()
+                                    .fill(Color.weekyiiOnFeature)
+                                    .frame(width: 8, height: 8)
+                                    .offset(x: min(max(fillW - 4, 0), max(w - 8, 0)))
+                            }
+                            .frame(height: 8)
+                        }
+                        .frame(height: 8)
+                    }
+                }
             }
         }
     }
@@ -344,162 +447,139 @@ struct ProjectDetailView: View {
         )
     }
 
-    private var summarySection: some View {
-        VStack(alignment: .leading, spacing: WeekSpacing.md) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(String(localized: "project.detail.progress", defaultValue: "项目进展"))
-                    .font(.titleMedium)
-                    .foregroundStyle(Color.textPrimary)
-                Spacer(minLength: WeekSpacing.sm)
-                // The all-done path keeps its green confirmation card, so this
-                // button only appears when that card is not on screen.
-                if project.status == .active && !project.isAllCompleted {
-                    Button {
-                        requestComplete()
-                    } label: {
-                        Text(String(localized: "project.action.complete"))
-                            .font(.captionBold)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .tint(projectColor)
-                }
-            }
-
-            VStack(alignment: .leading, spacing: WeekSpacing.md) {
-                    HStack(alignment: .firstTextBaseline, spacing: WeekSpacing.xs) {
-                        Text("\(snapshot.completedCount) / \(snapshot.totalCount)")
-                            .font(.system(size: 28, weight: .bold, design: .rounded))
-                            .foregroundStyle(Color.textPrimary)
-                        Text(String(localized: "project.detail.items_completed", defaultValue: "项已完成"))
-                            .font(.caption)
-                            .foregroundStyle(Color.textSecondary)
-                    }
-                    progressBar
-                    HStack(alignment: .top, spacing: WeekSpacing.sm) {
-                        summaryMetric(String(localized: "project.stat.completed"), value: snapshot.completedCount, color: .accentGreen)
-                        summaryMetric(String(localized: "project.stat.expired"), value: snapshot.expiredCount, color: .taskDDL)
-                        summaryMetric(openTaskLabel, value: openTaskCount, color: .textPrimary)
-                    }
-                    if snapshot.expiredCount > 0 {
-                        Label {
-                            Text(expiredCountText(snapshot.expiredCount))
-                                .font(.captionBold)
-                            + Text(String(localized: "project.detail.overdue_in_remaining", defaultValue: " · 计入剩余任务"))
-                                .font(.caption)
-                        } icon: {
-                            Image(systemName: "exclamationmark.circle.fill")
-                        }
-                        .foregroundStyle(Color.taskDDL)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(WeekSpacing.sm)
-                        .background(Color.taskDDL.opacity(0.10))
-                        .clipShape(.rect(cornerRadius: WeekRadius.medium))
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(WeekSpacing.lg)
-                .extensionAccentSurface(projectColor, strength: 0.6)
-
-            // A closed project has no next step; leftover titles live in the ledger below.
-            if !isProjectClosed {
-                WeekCard {
-                    HStack(alignment: .center, spacing: WeekSpacing.sm) {
-                        Image(systemName: "arrow.right.circle.fill")
-                            .foregroundStyle(projectColor)
-                        VStack(alignment: .leading, spacing: WeekSpacing.xs) {
-                            Text(String(localized: "project.detail.next", defaultValue: "下一步"))
-                                .font(.captionBold)
-                                .foregroundStyle(Color.textPrimary)
-                            if let title = snapshot.nextTaskTitle {
-                                Text(title)
-                                    .font(.bodyMedium)
-                                    .foregroundStyle(Color.textPrimary)
-                                    .lineLimit(2)
-                                if let date = snapshot.nextTaskDate {
-                                    Text(date, format: .dateTime.month().day().weekday(.abbreviated))
-                                        .font(.caption)
-                                        .foregroundStyle(Color.textSecondary)
-                                }
-                            } else {
-                                Text(String(localized: "project.detail.no_next", defaultValue: "暂无待办任务"))
-                                    .font(.caption)
-                                    .foregroundStyle(Color.textSecondary)
-                            }
-                        }
-                        Spacer(minLength: WeekSpacing.sm)
-                        if snapshot.nextTaskTitle == nil && isProjectWritable {
-                            Button {
-                                showingAddTaskSheet = true
-                            } label: {
-                                Label(String(localized: "project.detail.add_task", defaultValue: "添加任务"), systemImage: "plus")
-                                    .font(.captionBold)
-                                    .foregroundStyle(projectColor)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     private var progressBar: some View {
         GeometryReader { geometry in
             let total = max(snapshot.totalCount, 0)
             let completed = min(max(snapshot.completedCount, 0), total)
-            // While the project runs, only overdue work is flagged in orange.
-            // Once it is closed, every unfinished task is a leftover.
             let flagged = isProjectClosed
                 ? total - completed
                 : min(max(snapshot.expiredCount, 0), total - completed)
             HStack(spacing: 0) {
                 if total > 0 {
                     Color.accentGreen.frame(width: geometry.size.width * CGFloat(completed) / CGFloat(total))
-                    Color.taskDDL.frame(width: geometry.size.width * CGFloat(flagged) / CGFloat(total))
+                    Color.taskDDL.opacity(0.8).frame(width: geometry.size.width * CGFloat(flagged) / CGFloat(total))
                 }
-                Color.backgroundTertiary
+                Color.textTertiary.opacity(0.12)
             }
             .clipShape(Capsule())
         }
-        .frame(height: 9)
+        .frame(height: 7)
         .accessibilityHidden(true)
     }
 
-    private func summaryMetric(_ title: String, value: Int, color: Color) -> some View {
-        VStack(alignment: .leading, spacing: WeekSpacing.xs) {
-            Text("\(value)")
-                .font(.titleSmall)
-                .foregroundStyle(color)
-                .contentTransition(.numericText())
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(Color.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+    // MARK: - Project Stage Strip + Stage Deliverables (项目阶段航道)
+
+    private struct StreamTaskEntry: Identifiable {
+        let task: TaskItem
+        let date: Date
+        var id: UUID { task.id }
+    }
+
+    private struct StreamExpiredEntry: Identifiable {
+        let date: Date
+        let count: Int
+        var id: String { date.dayId }
+    }
+
+    private struct ProjectWeekStage: Identifiable {
+        let index: Int
+        let weekStart: Date
+        let weekEnd: Date
+        let isCurrentWeek: Bool
+        let isPastWeek: Bool
+        let openEntries: [StreamTaskEntry]
+        let completedEntries: [StreamTaskEntry]
+        let expiredEntries: [StreamExpiredEntry]
+
+        var id: Date { weekStart }
+        var expiredCount: Int { expiredEntries.reduce(0) { $0 + $1.count } }
+        var totalCount: Int { openEntries.count + completedEntries.count + expiredCount }
+        var completionFraction: Double {
+            guard totalCount > 0 else { return 0 }
+            return Double(completedEntries.count) / Double(totalCount)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
+    }
+
+    private func buildProjectStages() -> [ProjectWeekStage] {
+        let cal = WeekyiiTimeZone.calendar
+        let today = cal.startOfDay(for: Date())
+        let currentWeekStart = cal.startOfDay(for: today.startOfWeek)
+
+        let sortedSections = snapshot.sections.sorted { $0.date < $1.date }
+        let earliestDate = min(snapshot.startDate, sortedSections.first?.date ?? snapshot.startDate)
+        let latestDate = max(snapshot.endDate, sortedSections.last?.date ?? snapshot.endDate)
+        let firstWeekStart = cal.startOfDay(for: earliestDate.startOfWeek)
+        let lastWeekStart = cal.startOfDay(for: latestDate.startOfWeek)
+
+        let sectionsByWeek = Dictionary(grouping: sortedSections) { section in
+            cal.startOfDay(for: section.date.startOfWeek)
+        }
+
+        var stages: [ProjectWeekStage] = []
+        var cursor = firstWeekStart
+        var idx = 1
+        while cursor <= lastWeekStart && idx <= 20 {
+            let weekEnd = cal.date(byAdding: .day, value: 6, to: cursor) ?? cursor
+            let weekSections = sectionsByWeek[cursor] ?? []
+            let openEntries = weekSections.flatMap { section in
+                section.tasks
+                    .filter { $0.zone != .complete && !section.overdueTaskIDs.contains($0.id) }
+                    .map { StreamTaskEntry(task: $0, date: section.date) }
+            }
+            let completedEntries = weekSections.flatMap { section in
+                section.tasks
+                    .filter { $0.zone == .complete }
+                    .map { StreamTaskEntry(task: $0, date: section.date) }
+            }
+            let expiredEntries: [StreamExpiredEntry] = weekSections.compactMap { section in
+                section.expiredCount > 0 ? StreamExpiredEntry(date: section.date, count: section.expiredCount) : nil
+            }
+            stages.append(
+                ProjectWeekStage(
+                    index: idx,
+                    weekStart: cursor,
+                    weekEnd: weekEnd,
+                    isCurrentWeek: cal.isDate(cursor, inSameDayAs: currentWeekStart),
+                    isPastWeek: cursor < currentWeekStart,
+                    openEntries: openEntries,
+                    completedEntries: completedEntries,
+                    expiredEntries: expiredEntries
+                )
+            )
+            guard let next = cal.date(byAdding: .day, value: 7, to: cursor) else { break }
+            cursor = next
+            idx += 1
+        }
+        return stages
+    }
+
+    private func defaultStage(from stages: [ProjectWeekStage]) -> ProjectWeekStage? {
+        if let selected = selectedStageWeekStart,
+           let matched = stages.first(where: { WeekyiiTimeZone.calendar.isDate($0.weekStart, inSameDayAs: selected) }) {
+            return matched
+        }
+        if let current = stages.first(where: \.isCurrentWeek) {
+            return current
+        }
+        if let firstOpen = stages.first(where: { !$0.openEntries.isEmpty }) {
+            return firstOpen
+        }
+        return stages.first
     }
 
     private var ledgerSection: some View {
-        VStack(alignment: .leading, spacing: WeekSpacing.md) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(String(localized: "project.detail.weekly_tasks", defaultValue: "每周任务"))
-                    .font(.titleMedium)
-                    .foregroundStyle(Color.textPrimary)
-                Spacer(minLength: WeekSpacing.sm)
-                if !snapshot.sections.isEmpty {
-                    Text(String(localized: "project.detail.select_day", defaultValue: "点击日期查看任务"))
-                        .font(.caption)
-                        .foregroundStyle(Color.textSecondary)
-                }
-            }
+        let stages = buildProjectStages()
+        let activeStage = defaultStage(from: stages)
+        let globalHeroTaskID: UUID? = isProjectClosed
+            ? nil
+            : stages.flatMap(\.openEntries).first?.task.id
 
-            if snapshot.sections.isEmpty {
+        return VStack(alignment: .leading, spacing: WeekSpacing.md) {
+            if stages.isEmpty {
                 WeekCard {
                     VStack(spacing: WeekSpacing.md) {
                         Image(systemName: "tray")
-                            .font(.system(size: 36))
+                            .font(.system(size: 32))
                             .foregroundStyle(Color.textTertiary)
                         Text(String(localized: "project.tasks.empty"))
                             .font(.bodyMedium)
@@ -509,123 +589,435 @@ struct ProjectDetailView: View {
                                 showingAddTaskSheet = true
                             } label: {
                                 Text(String(localized: "project.tasks.add_first"))
-                                    .font(.bodyMedium)
-                                    .foregroundStyle(projectColor)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 8)
+                                    .background(projectColor, in: Capsule())
                             }
+                            .buttonStyle(.plain)
                         }
                     }
                     .frame(maxWidth: .infinity)
                     .weekPaddingVertical(WeekSpacing.lg)
                 }
             } else {
-                HStack(spacing: WeekSpacing.md) {
-                    legendItem("checkmark", title: String(localized: "project.stat.completed"), color: .accentGreen)
-                    legendItem("exclamationmark", title: String(localized: "project.stat.expired"), color: .taskDDL)
-                    legendItem("circle.fill", title: openTaskLabel, color: projectColor)
-                }
-                ForEach(ProjectDetailWeek.groups(from: snapshot.sections)) { week in
-                    weekCard(week)
-                }
-            }
-        }
-    }
-
-    private func legendItem(_ symbol: String, title: String, color: Color) -> some View {
-        HStack(spacing: WeekSpacing.xs) {
-            Image(systemName: symbol).font(.system(size: 10, weight: .bold))
-                .foregroundStyle(color)
-            Text(title).font(.caption).foregroundStyle(Color.textSecondary)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(title))
-    }
-
-    private func weekCard(_ week: ProjectDetailWeek) -> some View {
-        WeekCard {
-            VStack(alignment: .leading, spacing: WeekSpacing.md) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("\(weekDate(week.start, week: week)) – \(weekDate(week.end, week: week))")
-                        .font(.titleSmall)
-                        .foregroundStyle(Color.textPrimary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: WeekSpacing.xs)
-                    Text(String(localized: "project.detail.monday_sunday", defaultValue: "周一至周日"))
-                        .font(.caption)
-                        .foregroundStyle(Color.textSecondary)
-                }
-                HStack(spacing: WeekSpacing.md) {
-                    Text(countText(String(localized: "project.detail.week_completed", defaultValue: "完成 %lld"), count: week.completedCount))
-                        .foregroundStyle(Color.textSecondary)
-                    if week.expiredCount > 0 {
-                        Text(countText(String(localized: "project.detail.week_expired", defaultValue: "逾期 %lld"), count: week.expiredCount))
-                            .foregroundStyle(Color.taskDDL)
+                // 1. Project Stage Strip (Horizontal Expedition Map)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("推进阶段")
+                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                            .foregroundStyle(Color.textSecondary)
+                        Spacer()
+                        Text("共 \(stages.count) 周")
+                            .font(.system(size: 11.5, weight: .medium, design: .rounded).monospacedDigit())
+                            .foregroundStyle(Color.textTertiary)
                     }
-                    if week.openCount > 0 {
-                        Text(countText(weekOpenTemplate, count: week.openCount))
-                            .foregroundStyle(projectColor)
-                    }
-                }
-                .font(.caption)
+                    .padding(.horizontal, 2)
 
-                HStack(alignment: .top, spacing: 0) {
-                    ForEach(week.days, id: \.dayId) { date in
-                        dayButton(date, section: week.section(on: date))
-                    }
-                }
-
-                if let selectedDayID, let date = week.days.first(where: { $0.dayId == selectedDayID }) {
-                    Divider()
-                    selectedDayDetail(date, section: week.section(on: date))
-                }
-            }
-        }
-    }
-
-    private func dayButton(_ date: Date, section: ProjectTaskLedgerSection?) -> some View {
-        let selected = selectedDayID == date.dayId
-        let completed = section?.tasks.filter { $0.zone == .complete }.count ?? 0
-        let overdueIDs = section?.overdueTaskIDs ?? []
-        let open = section?.tasks.filter { $0.zone != .complete && !overdueIDs.contains($0.id) }.count ?? 0
-        let overdue = section?.expiredCount ?? 0
-        let accessibilitySummary = [
-            countText(String(localized: "project.detail.week_completed", defaultValue: "完成 %lld"), count: completed),
-            countText(String(localized: "project.detail.week_expired", defaultValue: "逾期 %lld"), count: overdue),
-            countText(String(localized: "project.detail.week_open", defaultValue: "待办 %lld"), count: open)
-        ].joined(separator: ", ")
-        return Button {
-            withAnimation(.easeInOut(duration: 0.2)) {
-                selectedDayID = selected ? nil : date.dayId
-            }
-        } label: {
-            VStack(spacing: WeekSpacing.xs) {
-                Text(WeekyiiWeekday.localizedSymbol(for: date.isoWeekday))
-                    .font(.caption)
-                    .foregroundStyle(Color.textSecondary)
-                VStack(spacing: WeekSpacing.xs) {
-                    Text("\(WeekyiiTimeZone.calendar.component(.day, from: date))")
-                        .font(.captionBold)
-                        .foregroundStyle(selected ? projectColor : Color.textPrimary)
-                    HStack(spacing: 2) {
-                        if completed > 0 { dayMarker("checkmark", color: .accentGreen) }
-                        if overdue > 0 { dayMarker("exclamationmark", color: .taskDDL) }
-                        if open > 0 { dayMarker("circle.fill", color: projectColor) }
-                        if completed + overdue + open == 0 {
-                            Text("·").font(.caption).foregroundStyle(selected ? projectColor : Color.textTertiary)
+                    ScrollViewReader { proxy in
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(stages) { stage in
+                                    let isSelected = activeStage?.id == stage.id
+                                    stageChip(stage, isSelected: isSelected)
+                                        .id(stage.id)
+                                        .onTapGesture {
+                                            withAnimation(.snappy(duration: 0.22)) {
+                                                selectedStageWeekStart = stage.weekStart
+                                            }
+                                        }
+                                }
+                            }
+                            .padding(.vertical, 2)
+                        }
+                        .onAppear {
+                            if let targetID = activeStage?.id {
+                                proxy.scrollTo(targetID, anchor: .center)
+                            }
                         }
                     }
-                    .frame(height: 11)
                 }
-                .frame(maxWidth: .infinity, minHeight: 46)
-                .background(selected ? projectColor.opacity(0.14) : Color.clear)
-                .clipShape(.rect(cornerRadius: WeekRadius.medium))
-                .overlay(RoundedRectangle(cornerRadius: WeekRadius.medium).stroke(selected ? projectColor : Color.clear, lineWidth: 1))
+
+                // 2. Selected Stage Deliverables
+                if let stage = activeStage {
+                    stageDeliverablesSection(stage: stage, heroTaskID: globalHeroTaskID)
+                }
             }
-            .frame(maxWidth: .infinity)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text("\(shortDate(date)), \(WeekyiiWeekday.localizedSymbol(for: date.isoWeekday)), \(accessibilitySummary)"))
-        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func stageChip(_ stage: ProjectWeekStage, isSelected: Bool) -> some View {
+        let isAllDone = stage.totalCount > 0 && stage.openEntries.isEmpty && stage.expiredCount == 0
+        let hasExpiredOnly = stage.expiredCount > 0 && stage.openEntries.isEmpty && stage.completedEntries.isEmpty
+        let isEmptyWindow = stage.totalCount == 0
+
+        let statusColor: Color = {
+            if isAllDone { return Color.accentGreen }
+            if hasExpiredOnly { return Color.taskDDL }
+            if isEmptyWindow { return Color.textTertiary }
+            return projectColor
+        }()
+
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 4) {
+                Text(stage.isCurrentWeek ? "本周" : "第\(stage.index)周")
+                    .font(.system(size: 12.5, weight: isSelected || stage.isCurrentWeek ? .bold : .semibold, design: .rounded))
+                    .foregroundStyle(isSelected ? Color.textPrimary : (stage.isCurrentWeek ? projectColor : Color.textSecondary))
+
+                Spacer(minLength: 4)
+
+                if isAllDone {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(Color.accentGreen)
+                } else if stage.expiredCount > 0 {
+                    Circle()
+                        .fill(Color.taskDDL)
+                        .frame(width: 6, height: 6)
+                } else if stage.isCurrentWeek {
+                    Circle()
+                        .fill(projectColor)
+                        .frame(width: 6, height: 6)
+                }
+            }
+
+            Text(shortNumericDate(stage.weekStart))
+                .font(.system(size: 10.5, weight: .medium, design: .rounded).monospacedDigit())
+                .foregroundStyle(Color.textTertiary)
+
+            // Mini stage progress indicator
+            if isEmptyWindow {
+                Text("空窗")
+                    .font(.system(size: 10, weight: .medium, design: .rounded))
+                    .foregroundStyle(Color.textTertiary.opacity(0.8))
+                    .frame(height: 12, alignment: .leading)
+            } else {
+                HStack(spacing: 5) {
+                    GeometryReader { geo in
+                        HStack(spacing: 0) {
+                            if stage.completedEntries.count > 0 {
+                                Color.accentGreen
+                                    .frame(width: geo.size.width * CGFloat(stage.completedEntries.count) / CGFloat(stage.totalCount))
+                            }
+                            if stage.expiredCount > 0 {
+                                Color.taskDDL.opacity(0.8)
+                                    .frame(width: geo.size.width * CGFloat(stage.expiredCount) / CGFloat(stage.totalCount))
+                            }
+                            Color.textTertiary.opacity(0.16)
+                        }
+                        .clipShape(Capsule())
+                    }
+                    .frame(height: 4)
+
+                    Text("\(stage.completedEntries.count)/\(stage.totalCount)")
+                        .font(.system(size: 10, weight: .semibold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(statusColor)
+                }
+                .frame(height: 12)
+            }
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 10)
+        .frame(width: 96, alignment: .leading)
+        .background(
+            isSelected ? Color.backgroundPrimary : Color.backgroundSecondary.opacity(0.85),
+            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(
+                    isSelected ? projectColor : Color.textTertiary.opacity(isEmptyWindow ? 0.12 : 0.16),
+                    style: StrokeStyle(
+                        lineWidth: isSelected ? 1.5 : 0.75,
+                        dash: isEmptyWindow && !isSelected ? [3, 3] : []
+                    )
+                )
+        )
+        .weekSoftShadow(color: isSelected ? projectColor.opacity(0.12) : .clear, radius: 6, x: 0, y: 2)
+    }
+
+    @ViewBuilder
+    private func stageDeliverablesSection(stage: ProjectWeekStage, heroTaskID: UUID?) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            // Stage Header
+            HStack(alignment: .firstTextBaseline) {
+                Text(stage.isCurrentWeek ? "第 \(stage.index) 周 · 本周" : "第 \(stage.index) 周")
+                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .foregroundStyle(Color.textPrimary)
+
+                Text("\(shortDate(stage.weekStart)) – \(shortDate(stage.weekEnd))")
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundStyle(Color.textTertiary)
+
+                Spacer()
+
+                if stage.totalCount > 0 {
+                    Text("\(stage.completedEntries.count)/\(stage.totalCount)")
+                        .font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(Color.textSecondary)
+                }
+            }
+            .padding(.horizontal, 2)
+
+            // Forgotten summary bar (strictly count only — never leaks details)
+            if stage.expiredCount > 0 {
+                HStack(spacing: 8) {
+                    Image(systemName: "flame.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Color.taskDDL)
+                    Text("本阶段遗忘 \(stage.expiredCount) 项")
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Color.taskDDL)
+                    Spacer(minLength: 6)
+                    let dates = stage.expiredEntries.prefix(3).map { shortDate($0.date) }.joined(separator: " · ")
+                    Text(stage.expiredEntries.count > 3 ? "\(dates) …" : dates)
+                        .font(.system(size: 11, weight: .medium, design: .rounded))
+                        .foregroundStyle(Color.textTertiary)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(Color.taskDDL.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(Color.taskDDL.opacity(0.16), lineWidth: 0.75)
+                )
+            }
+
+            if stage.openEntries.isEmpty && stage.completedEntries.isEmpty && stage.expiredCount == 0 {
+                HStack(spacing: 10) {
+                    Image(systemName: "flag")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(Color.textTertiary)
+                    Text(stage.isPastWeek ? "本阶段无记录" : "本阶段尚未排期")
+                        .font(.system(size: 13.5, weight: .medium, design: .rounded))
+                        .foregroundStyle(Color.textSecondary)
+                    Spacer()
+                    if isProjectWritable && !stage.isPastWeek {
+                        Button {
+                            showingAddTaskSheet = true
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "plus")
+                                    .font(.system(size: 11, weight: .bold))
+                                Text(stage.isCurrentWeek ? "排进本周" : "排入阶段")
+                                    .font(.system(size: 12.5, weight: .semibold, design: .rounded))
+                            }
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(projectColor, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 15)
+                .padding(.vertical, 16)
+                .background(Color.backgroundSecondary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(Color.textTertiary.opacity(0.14), lineWidth: 0.75)
+                )
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(stage.openEntries) { entry in
+                        streamTaskCard(
+                            entry: entry,
+                            isHero: entry.task.id == heroTaskID,
+                            isCompleted: false
+                        )
+                    }
+
+                    ForEach(stage.completedEntries) { entry in
+                        streamTaskCard(
+                            entry: entry,
+                            isHero: false,
+                            isCompleted: true
+                        )
+                    }
+
+                    if isProjectWritable && !stage.isPastWeek {
+                        Button {
+                            showingAddTaskSheet = true
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "plus")
+                                    .font(.system(size: 12, weight: .bold))
+                                Text(stage.isCurrentWeek ? "添加本周交付" : "添加本阶段交付")
+                                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                            }
+                            .foregroundStyle(projectColor)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 11)
+                            .background(projectColor.opacity(0.07), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .strokeBorder(projectColor.opacity(0.22), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.top, 2)
+                    }
+                }
+            }
+        }
+    }
+
+    private func shortNumericDate(_ date: Date) -> String {
+        let cal = WeekyiiTimeZone.calendar
+        let comps = cal.dateComponents([.month, .day], from: date)
+        return "\(comps.month ?? 1)/\(comps.day ?? 1)"
+    }
+
+    private func streamTaskCard(entry: StreamTaskEntry, isHero: Bool, isCompleted: Bool) -> some View {
+        let task = entry.task
+        let cal = WeekyiiTimeZone.calendar
+        let today = cal.startOfDay(for: Date())
+        let dayDate = cal.startOfDay(for: entry.date)
+        let dateLabel: String = {
+            if cal.isDate(dayDate, inSameDayAs: today) {
+                return "今天"
+            }
+            return "\(WeekyiiWeekday.localizedSymbol(for: entry.date.isoWeekday)) · \(shortDate(entry.date))"
+        }()
+
+        return HStack(spacing: 0) {
+            if isHero {
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .fill(projectColor)
+                    .frame(width: 3.5)
+                    .padding(.vertical, 10)
+                    .padding(.leading, 6)
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .center, spacing: 10) {
+                    if isCompleted {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(Color.accentGreen)
+                    } else {
+                        Circle()
+                            .strokeBorder(isHero ? projectColor : Color.textTertiary.opacity(0.45), lineWidth: isHero ? 2 : 1.5)
+                            .background(Circle().fill(isHero ? projectColor.opacity(0.16) : Color.clear))
+                            .frame(width: 15, height: 15)
+                    }
+
+                    Button {
+                        toggleTaskExpansion(task.id)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 6) {
+                                Text(task.title)
+                                    .font(.system(size: 15, weight: isHero ? .bold : .semibold, design: .rounded))
+                                    .foregroundStyle(isCompleted ? Color.textSecondary : Color.textPrimary)
+                                    .strikethrough(isCompleted)
+                                    .lineLimit(2)
+                                    .multilineTextAlignment(.leading)
+
+                                Spacer(minLength: 4)
+
+                                if isHero {
+                                    Text("当前焦点")
+                                        .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 7)
+                                        .padding(.vertical, 2.5)
+                                        .background(projectColor, in: Capsule())
+                                }
+                            }
+
+                            HStack(spacing: 8) {
+                                Text(dateLabel)
+                                    .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                                    .foregroundStyle(isHero ? projectColor : Color.textTertiary)
+
+                                if !task.steps.isEmpty {
+                                    let doneSteps = task.steps.filter(\.isCompleted).count
+                                    HStack(spacing: 3) {
+                                        Image(systemName: "checklist")
+                                            .font(.system(size: 10, weight: .medium))
+                                        Text("\(doneSteps)/\(task.steps.count)")
+                                            .font(.system(size: 11, weight: .medium, design: .rounded).monospacedDigit())
+                                    }
+                                    .foregroundStyle(Color.textTertiary)
+                                }
+
+                                if !task.taskDescription.isEmpty {
+                                    Text(task.taskDescription)
+                                        .font(.system(size: 11.5))
+                                        .foregroundStyle(Color.textTertiary)
+                                        .lineLimit(1)
+                                }
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+
+                    if canEditTaskFromProject(task) {
+                        Menu {
+                            Button(String(localized: "action.edit")) {
+                                editingTask = task
+                            }
+                            Button(String(localized: "project.task.delete.action"), role: .destructive) {
+                                deletingTask = task
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(Color.textTertiary)
+                                .frame(width: 28, height: 28)
+                        }
+                    }
+                }
+
+                if expandedTaskIDs.contains(task.id) && (!task.steps.isEmpty || !task.taskDescription.isEmpty) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        if !task.taskDescription.isEmpty {
+                            Text(task.taskDescription)
+                                .font(.caption)
+                                .foregroundStyle(Color.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        ForEach(task.steps.sorted(by: { $0.sortOrder < $1.sortOrder })) { step in
+                            HStack(spacing: 6) {
+                                Image(systemName: step.isCompleted ? "checkmark.circle.fill" : "circle")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(step.isCompleted ? Color.accentGreen : Color.textTertiary)
+                                Text(step.title)
+                                    .font(.caption)
+                                    .foregroundStyle(step.isCompleted ? Color.textTertiary : Color.textSecondary)
+                                    .strikethrough(step.isCompleted)
+                            }
+                        }
+                    }
+                    .padding(.leading, 25)
+                    .padding(.top, 2)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, isHero ? 13 : 11)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            ZStack {
+                Color.backgroundSecondary
+                if isHero {
+                    projectColor.opacity(0.06)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(
+                    isHero ? projectColor.opacity(0.28) : Color.textTertiary.opacity(0.13),
+                    lineWidth: isHero ? 1 : 0.75
+                )
+        )
+        .weekSoftShadow(color: .black.opacity(0.03), radius: 6, x: 0, y: 2)
     }
 
     private func dayMarker(_ symbol: String, color: Color) -> some View {
@@ -647,9 +1039,23 @@ struct ProjectDetailView: View {
                     .foregroundStyle(Color.textSecondary)
             }
             if let section {
-                // Each row carries its own 逾期 badge, so no day-level repeat here.
-                ForEach(section.tasks) { task in
-                    taskRow(task, isOverdue: section.overdueTaskIDs.contains(task.id))
+                let visibleTasks = section.tasks.filter { !section.overdueTaskIDs.contains($0.id) }
+                if section.expiredCount > 0 {
+                    HStack(spacing: 8) {
+                        Image(systemName: "flame.fill")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Color.taskDDL)
+                        Text("已遗忘 \(section.expiredCount) 项 · 过期任务不保留详情")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(Color.textSecondary)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .background(Color.taskDDL.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+                ForEach(visibleTasks) { task in
+                    taskRow(task, isOverdue: false)
                 }
             } else {
                 Text(String(localized: "project.detail.no_tasks_day", defaultValue: "当天没有任务"))
