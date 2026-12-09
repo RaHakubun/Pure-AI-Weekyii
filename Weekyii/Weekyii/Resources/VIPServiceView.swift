@@ -1052,7 +1052,7 @@ private struct VIPThemeCarousel: View {
 }
 
 /// A miniature "Today" screen drawn with a theme's real palette, card style and artwork.
-private struct VIPThemePreviewCard: View {
+struct VIPThemePreviewCard: View {
     let theme: WeekTheme
     @Environment(\.colorScheme) private var colorScheme
 

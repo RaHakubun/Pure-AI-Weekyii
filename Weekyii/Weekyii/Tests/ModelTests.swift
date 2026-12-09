@@ -9366,4 +9366,76 @@ final class HealthHabitInsightsTests: XCTestCase {
         XCTAssertEqual(Set(resolved), Set(HabitArtworkTheme.allCases))
         XCTAssertEqual(HabitArtworkTheme.resolve(iconName: "unknown.icon", fallbackCategory: .learning), .book)
     }
+
+    // MARK: - Onboarding Eligibility Resolver
+
+    func testOnboardingPresentsForBrandNewInstall() {
+        let input = OnboardingEligibilityInput(
+            hasCompletedOnboarding: false,
+            hasExistingTasks: false,
+            hasExistingProjects: false,
+            hasExistingHabits: false,
+            daysStartedCount: 0,
+            isRunningUITests: false,
+            forceOnboardingForUITests: false
+        )
+        XCTAssertTrue(OnboardingEligibilityResolver.shouldPresentOnboarding(input))
+    }
+
+    func testOnboardingSkipsUpgradedUsersWithExistingData() {
+        let cases: [OnboardingEligibilityInput] = [
+            OnboardingEligibilityInput(hasCompletedOnboarding: true, hasExistingTasks: false, hasExistingProjects: false, hasExistingHabits: false, daysStartedCount: 0, isRunningUITests: false, forceOnboardingForUITests: false),
+            OnboardingEligibilityInput(hasCompletedOnboarding: false, hasExistingTasks: true, hasExistingProjects: false, hasExistingHabits: false, daysStartedCount: 0, isRunningUITests: false, forceOnboardingForUITests: false),
+            OnboardingEligibilityInput(hasCompletedOnboarding: false, hasExistingTasks: false, hasExistingProjects: true, hasExistingHabits: false, daysStartedCount: 0, isRunningUITests: false, forceOnboardingForUITests: false),
+            OnboardingEligibilityInput(hasCompletedOnboarding: false, hasExistingTasks: false, hasExistingProjects: false, hasExistingHabits: true, daysStartedCount: 0, isRunningUITests: false, forceOnboardingForUITests: false),
+            OnboardingEligibilityInput(hasCompletedOnboarding: false, hasExistingTasks: false, hasExistingProjects: false, hasExistingHabits: false, daysStartedCount: 3, isRunningUITests: false, forceOnboardingForUITests: false)
+        ]
+        for input in cases {
+            XCTAssertFalse(OnboardingEligibilityResolver.shouldPresentOnboarding(input))
+        }
+    }
+
+    func testOnboardingRespectsUITestingFlags() {
+        let skippedForUITests = OnboardingEligibilityInput(
+            hasCompletedOnboarding: false,
+            hasExistingTasks: false,
+            hasExistingProjects: false,
+            hasExistingHabits: false,
+            daysStartedCount: 0,
+            isRunningUITests: true,
+            forceOnboardingForUITests: false
+        )
+        XCTAssertFalse(OnboardingEligibilityResolver.shouldPresentOnboarding(skippedForUITests))
+
+        let forcedForUITests = OnboardingEligibilityInput(
+            hasCompletedOnboarding: true,
+            hasExistingTasks: true,
+            hasExistingProjects: true,
+            hasExistingHabits: true,
+            daysStartedCount: 12,
+            isRunningUITests: true,
+            forceOnboardingForUITests: true
+        )
+        XCTAssertTrue(OnboardingEligibilityResolver.shouldPresentOnboarding(forcedForUITests))
+    }
+
+    func testOnboardingSoftPaywallSkipsReturningVIP() {
+        XCTAssertTrue(OnboardingEligibilityResolver.shouldShowSoftPaywall(hasVIP: false))
+        XCTAssertFalse(OnboardingEligibilityResolver.shouldShowSoftPaywall(hasVIP: true))
+    }
+
+    func testOnboardingThemeResolutionFallsBackWhenUnentitledVIPThemePicked() {
+        XCTAssertEqual(
+            OnboardingEligibilityResolver.resolvedThemeAfterDismiss(pickedTheme: .astrolabe, hasVIP: false),
+            .amber
+        )
+        XCTAssertEqual(
+            OnboardingEligibilityResolver.resolvedThemeAfterDismiss(pickedTheme: .astrolabe, hasVIP: true),
+            .astrolabe
+        )
+        XCTAssertEqual(
+            OnboardingEligibilityResolver.resolvedThemeAfterDismiss(pickedTheme: .ocean, hasVIP: false),
+            .ocean
+        )
+    }
 }

@@ -13,6 +13,7 @@
 		A6E100072F9B4E5100CAFE01 /* OFL-Alcarin.txt in Resources */ = {isa = PBXBuildFile; fileRef = A6E100082F9B4E5100CAFE01 /* OFL-Alcarin.txt */; };
 		E1F000012FA0000100AAA001 /* PurchaseService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1F000022FA0000100AAA001 /* PurchaseService.swift */; };
 		E1F000032FA0000100AAA001 /* VIPServiceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1F000042FA0000100AAA001 /* VIPServiceView.swift */; };
+		F1A0000130E0000100AABB01 /* OnboardingFlowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A0000230E0000100AABB01 /* OnboardingFlowView.swift */; };
 		DA1D00012F7A100100AAA001 /* CloudSyncD1Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA1D00022F7A100100AAA001 /* CloudSyncD1Tests.swift */; };
 		C3A0000330D0000100CAFE01 /* CloudSyncEntitlementService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3A0000530D0000100CAFE01 /* CloudSyncEntitlementService.swift */; };
 		C3A0000430D0000100CAFE01 /* CloudSyncTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3A0000630D0000100CAFE01 /* CloudSyncTypes.swift */; };
@@ -212,6 +213,7 @@
 		A6E100082F9B4E5100CAFE01 /* OFL-Alcarin.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Fonts/OFL-Alcarin.txt"; sourceTree = "<group>"; };
 		E1F000022FA0000100AAA001 /* PurchaseService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PurchaseService.swift; sourceTree = "<group>"; };
 		E1F000042FA0000100AAA001 /* VIPServiceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VIPServiceView.swift; sourceTree = "<group>"; };
+		F1A0000230E0000100AABB01 /* OnboardingFlowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingFlowView.swift; sourceTree = "<group>"; };
 		E1F000052FA0000100AAA001 /* Weekyii.storekit */ = {isa = PBXFileReference; lastKnownFileType = text; path = Weekyii.storekit; sourceTree = "<group>"; };
 		DA1D00022F7A100100AAA001 /* CloudSyncD1Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudSyncD1Tests.swift; sourceTree = "<group>"; };
 		C3A0000530D0000100CAFE01 /* CloudSyncEntitlementService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudSyncEntitlementService.swift; sourceTree = "<group>"; };
@@ -508,6 +510,7 @@
 		944E58222F2B593A00DB2DEE /* Features */ = {
 			isa = PBXGroup;
 			children = (
+				F1A0000330E0000100AABB01 /* Onboarding */,
 				94C1D0EC2F3F64DC00AA8E13 /* Extensions */,
 				944E58102F2B593A00DB2DEE /* Past */,
 				944E58152F2B593A00DB2DEE /* Pending */,
@@ -515,6 +518,14 @@
 				944E58212F2B593A00DB2DEE /* Week */,
 			);
 			path = Features;
+			sourceTree = "<group>";
+		};
+		F1A0000330E0000100AABB01 /* Onboarding */ = {
+			isa = PBXGroup;
+			children = (
+				F1A0000230E0000100AABB01 /* OnboardingFlowView.swift */,
+			);
+			path = Onboarding;
 			sourceTree = "<group>";
 		};
 		944E58272F2B593A00DB2DEE /* Enums */ = {
@@ -965,6 +976,7 @@
 				944E58602F2B593A00DB2DEE /* WeekyiiError.swift in Sources */,
 				94982D732F2BB71F00CE8621 /* SettingsView.swift in Sources */,
 				E1F000032FA0000100AAA001 /* VIPServiceView.swift in Sources */,
+				F1A0000130E0000100AABB01 /* OnboardingFlowView.swift in Sources */,
 				944E58612F2B593A00DB2DEE /* AppState.swift in Sources */,
 				944E58622F2B593A00DB2DEE /* DayCardView.swift in Sources */,
 				944E58632F2B593A00DB2DEE /* WeekOverviewView.swift in Sources */,

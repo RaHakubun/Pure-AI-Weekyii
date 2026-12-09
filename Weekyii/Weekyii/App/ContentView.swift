@@ -28,6 +28,8 @@ struct ContentView: View {
     /// relaunch left sync silently waiting with no hint on the main screen.
     @State private var showingInitialSyncDecision = false
     @State private var showingSyncPaywall = false
+    @State private var showingOnboarding = false
+    @State private var hasEvaluatedOnboarding = false
 
     private var visualIdentity: String {
         "\(userSettings.selectedTheme.rawValue)-\(userSettings.appearanceModeRaw)"
@@ -126,17 +128,32 @@ struct ContentView: View {
             CloudAccountResolutionSheet(coordinator: cloudSyncCoordinator)
         }
         .onChange(of: cloudSyncCoordinator.status) { _, status in
-            if case .accountDecisionRequired = status {
+            if case .accountDecisionRequired = status, !showingOnboarding {
                 presentAccountResolution()
             }
         }
         .onChange(of: cloudSyncCoordinator.accountResolutionPresentationRequest) { _, _ in
-            presentAccountResolution()
+            if !showingOnboarding {
+                presentAccountResolution()
+            }
         }
         .task {
+            evaluateOnboardingIfNeeded()
+            if isAccountResolutionRequired && !showingOnboarding {
+                presentAccountResolution()
+            }
+        }
+        .fullScreenCover(isPresented: $showingOnboarding, onDismiss: {
             if isAccountResolutionRequired {
                 presentAccountResolution()
             }
+        }) {
+            OnboardingFlowView {
+                showingOnboarding = false
+            }
+            .environmentObject(appState)
+            .environmentObject(userSettings)
+            .environment(purchaseService)
         }
         .alert(String(localized: "alert.title"), isPresented: Binding(
             get: { appState.runtimeErrorMessage != nil },
@@ -157,6 +174,43 @@ struct ContentView: View {
                 appState: appState,
                 userSettings: userSettings
             )
+        }
+    }
+
+    private func evaluateOnboardingIfNeeded() {
+        guard !hasEvaluatedOnboarding else { return }
+        hasEvaluatedOnboarding = true
+
+        let arguments = ProcessInfo.processInfo.arguments
+        let isRunningUITests = arguments.contains("-uiTesting")
+        let forceOnboarding = arguments.contains(OnboardingEligibilityResolver.forceLaunchArgument)
+
+        var taskDescriptor = FetchDescriptor<TaskItem>()
+        taskDescriptor.fetchLimit = 1
+        var projectDescriptor = FetchDescriptor<ProjectModel>()
+        projectDescriptor.fetchLimit = 1
+        var habitDescriptor = FetchDescriptor<HabitModel>()
+        habitDescriptor.fetchLimit = 1
+
+        let hasExistingTasks = ((try? modelContext.fetchCount(taskDescriptor)) ?? 0) > 0
+        let hasExistingProjects = ((try? modelContext.fetchCount(projectDescriptor)) ?? 0) > 0
+        let hasExistingHabits = ((try? modelContext.fetchCount(habitDescriptor)) ?? 0) > 0
+
+        let input = OnboardingEligibilityInput(
+            hasCompletedOnboarding: userSettings.hasCompletedOnboarding,
+            hasExistingTasks: hasExistingTasks,
+            hasExistingProjects: hasExistingProjects,
+            hasExistingHabits: hasExistingHabits,
+            daysStartedCount: appState.daysStartedCount,
+            isRunningUITests: isRunningUITests,
+            forceOnboardingForUITests: forceOnboarding
+        )
+
+        if OnboardingEligibilityResolver.shouldPresentOnboarding(input) {
+            showingOnboarding = true
+        } else if !userSettings.hasCompletedOnboarding && !isRunningUITests {
+            // Silently mark existing upgraded users as onboarded so they are never interrupted.
+            userSettings.hasCompletedOnboarding = true
         }
     }
 

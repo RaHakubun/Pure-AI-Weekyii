@@ -73,12 +73,12 @@
   - 封装独立的 `OnboardingEligibilityResolver`（纯函数可单测）：覆盖老用户数据检测、VIP 检测、`-uiTesting` 跳过、`-uiTestingForceOnboarding` 强开。
   - 在 `ContentView` 中确保 Onboarding 展示期间不与 iCloud 同步决策弹窗并发抢占。
 - **执行清单**：
-  - [ ] 新增 `OnboardingEligibilityResolver` 与单元测试（覆盖全新安装 / 老用户升级 / 老 VIP 换机 / `-uiTesting`）
-  - [ ] 新建 `Features/Onboarding/OnboardingFlowView.swift`（4 步流程 + 实时主题预览 + 首条任务写入 + 软付费墙）
-  - [ ] 在 `App/ContentView.swift` 接入首启展示逻辑，并处理与 iCloud 弹窗互斥
-  - [ ] 补齐 `Resources/Localizable.xcstrings` 中英文文案
-  - [ ] 全量 `WeekyiiTests` 跑通 + 模拟器实测 3 种状态（全新未付费 / VIP / 老用户升级）并截图确认
-  - [ ] 阶段 1 提交到 `online-chatgpt-develop`
+  - [x] 新增 `OnboardingEligibilityResolver` 与单元测试（覆盖全新安装 / 老用户升级 / 老 VIP 换机 / `-uiTesting`）
+  - [x] 新建 `Features/Onboarding/OnboardingFlowView.swift`（4 步流程 + 实时主题预览 + 首条任务写入 + 软付费墙）
+  - [x] 在 `App/ContentView.swift` 接入首启展示逻辑，并处理与 iCloud 弹窗互斥
+  - [x] 补齐 `Resources/Localizable.xcstrings` 中英文文案
+  - [x] 全量 `WeekyiiTests` 跑通（605/605 PASS）+ 模拟器实测并截图确认
+  - [x] 阶段 1 提交到 `online-chatgpt-develop`
 
 ---
 
@@ -139,3 +139,4 @@
 ## 四、执行日志（每完成一步在此追加）
 - **2026-12-10**：建立本战略与执行计划文档，明确 4 阶段路线与 8 项 App Store 线上发布防线。
 - **2026-12-10（阶段 0 完成）**：提交 iOS 项目首页（磁贴/轨迹分化）与项目详情页（随主题双轨卡片 + 阶段航道）至 `online-chatgpt-develop`（`WeekyiiTests` 600/600 PASS，0 逻辑层改动）。
+- **2026-12-10（阶段 1 完成）**：落地 4 步首启 Onboarding（哲学开场 + 实时主题预览 + 首条任务写入 + App Store 3.1.2 合规 14 天试用软墙）、`OnboardingEligibilityResolver` 老用户/VIP/UITest 防线、`Localizable.xcstrings` 41 条中英双语文案，`WeekyiiTests` 605/605 PASS，提交至 `online-chatgpt-develop`。

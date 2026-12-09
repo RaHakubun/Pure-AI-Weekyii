@@ -37,6 +37,7 @@ final class UserSettings: ObservableObject {
     private static let autoStartWasEverEnabledKey = "weekyii.autoStart.wasEverEnabled"
     static let pendingBrowseModeKey = "weekyii.pending.browseMode"
     static let pastBrowseModeKey = "weekyii.past.browseMode"
+    static let hasCompletedOnboardingKey = "weekyii.onboarding.completed"
 
     // Default Kill Time
     @Published var defaultKillTimeHour: Int {
@@ -247,6 +248,11 @@ final class UserSettings: ObservableObject {
         didSet { save() }
     }
 
+    // Onboarding
+    @Published var hasCompletedOnboarding: Bool {
+        didSet { save() }
+    }
+
     // Demo Seed Settings
     @Published var seedPastWeeks: Int {
         didSet { save() }
@@ -371,6 +377,7 @@ final class UserSettings: ObservableObject {
         self.appearanceModeRaw = defaults.string(forKey: "appearanceMode") ?? AppearanceMode.system.rawValue
         self.premiumThemeUnlocked = defaults.object(forKey: "premiumThemeUnlocked") as? Bool ?? false
         self.developerSettingsEnabled = defaults.object(forKey: "developerSettingsEnabled") as? Bool ?? false
+        self.hasCompletedOnboarding = defaults.object(forKey: Self.hasCompletedOnboardingKey) as? Bool ?? false
         
         self.seedPastWeeks = defaults.object(forKey: "seedPastWeeks") as? Int ?? 8
         self.seedFutureWeeks = defaults.object(forKey: "seedFutureWeeks") as? Int ?? 4
@@ -559,6 +566,7 @@ final class UserSettings: ObservableObject {
         defaults.set(appearanceModeRaw, forKey: "appearanceMode")
         defaults.set(premiumThemeUnlocked, forKey: "premiumThemeUnlocked")
         defaults.set(developerSettingsEnabled, forKey: "developerSettingsEnabled")
+        defaults.set(hasCompletedOnboarding, forKey: Self.hasCompletedOnboardingKey)
         
         defaults.set(seedPastWeeks, forKey: "seedPastWeeks")
         defaults.set(seedFutureWeeks, forKey: "seedFutureWeeks")
