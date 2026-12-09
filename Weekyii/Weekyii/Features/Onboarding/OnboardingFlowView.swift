@@ -268,6 +268,7 @@ struct OnboardingFlowView: View {
                     onContinueToFinale: {
                         sandbox.cleanup()
                         self.sandbox = nil
+                        WeekThemeRuntime.sync(theme: realUserSettings.selectedTheme, appearanceMode: realUserSettings.appearanceMode)
                         if OnboardingEligibilityResolver.shouldShowSoftPaywall(hasVIP: purchases.hasVIP) {
                             advance(to: .finale)
                         } else {
@@ -944,6 +945,7 @@ struct OnboardingFlowView: View {
         sandbox?.cleanup()
         sandbox = makeSandbox()
         sandboxInstanceID = UUID()
+        WeekThemeRuntime.sync(theme: pickedTheme, appearanceMode: realUserSettings.appearanceMode)
         withAnimation(.snappy(duration: 0.28)) {
             stage = .liveSandbox
         }
@@ -980,6 +982,7 @@ struct OnboardingFlowView: View {
             fallbackTheme: .amber
         )
         realUserSettings.selectedTheme = resolvedTheme
+        WeekThemeRuntime.sync(theme: resolvedTheme, appearanceMode: realUserSettings.appearanceMode)
         realUserSettings.hasCompletedOnboarding = true
         onComplete()
     }
