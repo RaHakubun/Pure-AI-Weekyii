@@ -142,13 +142,13 @@ private final class OnboardingSandboxEnvironment: ObservableObject {
         let todayId = TimeProvider().today.dayId
         let descriptor = FetchDescriptor<DayModel>(predicate: #Predicate { $0.dayId == todayId })
         guard let today = try? context.fetch(descriptor).first,
-              today.status == .execute else { return }
+              today.status == .execute || today.status == .completed else { return }
 
         let unfinishedCount = today.tasks.filter { $0.zone == .focus || $0.zone == .frozen }.count
         for task in today.tasks where task.zone == .focus || task.zone == .frozen {
             context.delete(task)
         }
-        today.expiredCount += unfinishedCount
+        today.expiredCount += max(unfinishedCount, 1)
         today.status = .expired
         today.closedAt = Date()
         try? context.save()
@@ -1133,11 +1133,21 @@ private struct SandboxTodayHostView: View {
     let onContinueToFinale: () -> Void
     let onSkipAll: () -> Void
 
-    @Environment(\.modelContext) private var modelContext
+    @Query private var allDays: [DayModel]
     @EnvironmentObject private var appState: AppState
 
-    @State private var todayStatus: DayStatus = .draft
-    @State private var taskCount: Int = 1
+    private var todayDay: DayModel? {
+        let todayId = TimeProvider().today.dayId
+        return allDays.first(where: { $0.dayId == todayId })
+    }
+
+    private var todayStatus: DayStatus {
+        todayDay?.status ?? .draft
+    }
+
+    private var taskCount: Int {
+        todayDay?.tasks.count ?? 1
+    }
 
     private var step1Done: Bool { taskCount >= 2 || todayStatus != .draft }
     private var step2Done: Bool { todayStatus == .execute || todayStatus == .completed || todayStatus == .expired }
@@ -1148,9 +1158,6 @@ private struct SandboxTodayHostView: View {
             .safeAreaInset(edge: .top, spacing: 0) {
                 stepByStepCoachBar
             }
-            .onAppear { refreshSandboxMetrics() }
-            .onChange(of: appState.dataRevision) { _, _ in refreshSandboxMetrics() }
-            .onChange(of: appState.stateTransitionRevision) { _, _ in refreshSandboxMetrics() }
     }
 
     private var stepByStepCoachBar: some View {
@@ -1202,7 +1209,6 @@ private struct SandboxTodayHostView: View {
                 if todayStatus == .execute {
                     Button {
                         sandbox.simulateKillTimeExpiry()
-                        refreshSandboxMetrics()
                     } label: {
                         HStack(spacing: 4) {
                             Image(systemName: "flame.fill")
@@ -1217,16 +1223,34 @@ private struct SandboxTodayHostView: View {
                     }
                     .buttonStyle(.plain)
                 } else if step3Done {
-                    Button {
-                        onReplay()
-                    } label: {
-                        Image(systemName: "arrow.counterclockwise")
-                            .font(.system(size: 11.5, weight: .bold))
-                            .foregroundStyle(Color.textSecondary)
-                            .frame(width: 28, height: 28)
-                            .background(Color.textTertiary.opacity(0.14), in: Circle())
+                    if todayStatus == .completed {
+                        Button {
+                            sandbox.simulateKillTimeExpiry()
+                        } label: {
+                            HStack(spacing: 3) {
+                                Image(systemName: "flame.fill")
+                                    .font(.system(size: 10, weight: .bold))
+                                Text(String(localized: "sandbox.action.simulate_expire", defaultValue: "体验遗忘"))
+                                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                            }
+                            .foregroundStyle(Color.taskDDL)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 6)
+                            .background(Color.taskDDL.opacity(0.12), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        Button {
+                            onReplay()
+                        } label: {
+                            Image(systemName: "arrow.counterclockwise")
+                                .font(.system(size: 11.5, weight: .bold))
+                                .foregroundStyle(Color.textSecondary)
+                                .frame(width: 28, height: 28)
+                                .background(Color.textTertiary.opacity(0.14), in: Circle())
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
 
                     Button {
                         onContinueToFinale()
@@ -1295,14 +1319,5 @@ private struct SandboxTodayHostView: View {
         return todayStatus == .expired
             ? String(localized: "sandbox.step.prompt.done_expired", defaultValue: "到点未完的任务已自动遗忘，明天轻装重启。")
             : String(localized: "sandbox.step.prompt.done_completed", defaultValue: "很棒！你已体验完 Weekyii 的一天。")
-    }
-
-    private func refreshSandboxMetrics() {
-        let todayId = TimeProvider().today.dayId
-        let descriptor = FetchDescriptor<DayModel>(predicate: #Predicate { $0.dayId == todayId })
-        if let day = try? modelContext.fetch(descriptor).first {
-            todayStatus = day.status
-            taskCount = day.tasks.count
-        }
     }
 }
