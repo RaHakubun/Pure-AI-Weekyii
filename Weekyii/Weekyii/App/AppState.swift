@@ -13,9 +13,10 @@ final class AppState: ObservableObject, AppStateStore {
     @Published var lastRolloverAt: Date?
     @Published var runtimeErrorMessage: String?
 
-    private let defaults = UserDefaults.standard
+    private let defaults: UserDefaults
 
-    init() {
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         load()
     }
 

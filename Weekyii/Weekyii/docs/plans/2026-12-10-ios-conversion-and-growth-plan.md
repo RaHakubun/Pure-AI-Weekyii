@@ -136,4 +136,4 @@
 ## 四、执行日志（每完成一步在此追加）
 - **2026-12-10**：建立本战略与执行计划文档，明确 4 阶段路线与 8 项 App Store 线上发布防线。
 - **2026-12-10（阶段 0 完成）**：提交 iOS 项目首页（磁贴/轨迹分化）与项目详情页（随主题双轨卡片 + 阶段航道）至 `online-chatgpt-develop`（`WeekyiiTests` 600/600 PASS，0 逻辑层改动）。
-- **2026-12-10（阶段 1 修订完成）**：按用户反馈撤掉 PPT 弹窗，重构为纯内存「一日交互式体验沙箱」（草稿加任务 → 准备开始 + 贴呆胶布 → 专注/冻结/完成 → 全天结案或体验到点遗忘，零数据污染），`WeekyiiTests` 605/605 PASS，提交至 `online-chatgpt-develop`。
+- **2026-12-10（阶段 1 最终定稿）**：彻底移除自定义仿制 UI，改为基于独立内存 SwiftData 容器（`WeekyiiPersistence.makeModelContainer(inMemory: true)`）+ 隔离 `AppState(defaults:)` + 隔离 `UserSettings` 直接托管 **100% 真实 `TodayView`**（真实新增任务、真实截止时间条、真实呆胶布启动仪式、真实专注/冻结/完成与一键「体验遗忘」），零污染真实数据，`WeekyiiTests` 605/605 PASS。

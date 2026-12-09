@@ -9497,6 +9497,70 @@
         }
       }
     },
+    "sandbox.real.hint.completed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That's a complete Weekyii day! Your real data is untouched."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这就是完整的一天！真实数据零污染。"
+          }
+        }
+      }
+    },
+    "sandbox.real.hint.draft": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try the real UI below: tap + to add a task, adjust Kill Time, then tap Prepare to Start."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在下方真实界面试试：点「+」添任务、拖截止时间，再点「准备开始」体验呆胶布启动仪式。"
+          }
+        }
+      }
+    },
+    "sandbox.real.hint.execute": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queue locked! Tap Complete Focus to advance, or tap Try Forget above to experience cutoff."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "队列已锁定！点专注区「完成专注」逐项推进，或点右上「体验遗忘」感受截止清零。"
+          }
+        }
+      }
+    },
+    "sandbox.real.hint.expired": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unfinished tasks cleared at cutoff — count only, tomorrow starts light."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "到点未完项已清零仅留计数，明天轻装重启。"
+          }
+        }
+      }
+    },
     "sandbox.replay": {
       "localizations": {
         "en": {
