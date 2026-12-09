@@ -59,26 +59,23 @@
 
 ---
 
-### 阶段 1：首启 45 秒转化漏斗（Onboarding + 实时换肤种草 + 14 天试用软墙）
-- **目标**：打通 Day 0 转化漏斗，让新用户在打开 App 45 秒内理解 Weekyii 哲学、亲眼爱上高定主题、写下第一条任务，并零风险看到 14 天免费试用。
-- **核心设计**：
-  1. **Step 1 — 仪式感开场**：直击核心差异（承诺启动 / 单点专注 / 到点遗忘），后台同步预热 `PurchaseService.shared.loadProducts()`。
-  2. **Step 2 — 选择你的视觉世界（实时预览）**：展示精选主题卡片（含免费经典 + 星盘 / 魔戒 / 纸墨等高定主题），点选即刻实时切换整屏预览氛围。
-  3. **Step 3 — 写下今天的第一件事**：轻量输入框 + 2–3 个快捷灵感芯片（可跳过），直接写入今日草稿，让用户进入主页就有内容可启动。
-  4. **Step 4 — 14 天免费试用软墙**：
-     - 承接 Step 2 选中的主题（若为 VIP 主题，标题直接提示「开启 14 天免费试用，保留你选中的主题」）；
-     - 展示 3 步安心时间轴（仅在 `purchases.isTrialEligible` 时显示试用文案，否则自动切换标准开通文案）；
-     - 显眼可关闭按钮（×），关闭时若选了 VIP 主题则温和回退默认免费主题并无缝进入主页。
+### 阶段 1：首日交互式沙箱体验（Interactive Day Sandbox，零污染模拟真实一天）
+- **目标**：摒弃突兀的 PPT 弹窗和进门拦路付费墙，让新用户在**纯内存沙箱（100% 真实手感、0% 污染真实 SwiftData / iCloud / 启动天数）**里亲手走完 Weekyii 完整的一天，真正爱上产品后再开启自己的真实第一天。
+- **核心体验闭环**：
+  1. **模拟草稿态（Draft）**：预置 1 条轻任务，引导用户添加 1 条模拟任务（支持手动输入或推荐芯片一键添加）；
+  2. **准备开始 + 呆胶布（MindStamp）仪式**：点击「准备开始」弹出呆胶布仪式 Sheet，写一句给今天的提醒，点击「立下今日之誓」锁定队列；
+  3. **专注推进（Focus / Frozen / Complete）**：亲手点击「完成专注」感受逐项解锁，同时支持点击「体验遗忘」感受截止时间清零的另一条路径；
+  4. **模拟日结案**：展示「全部兑现」或「到点遗忘」结案卡，提供「开启我的真实第一天」主入口与克制的「看看 VIP 主题」次入口（绝不强推），退出后真实今日 100% 干净无污染。
 - **老用户 & 边界保护**：
-  - 封装独立的 `OnboardingEligibilityResolver`（纯函数可单测）：覆盖老用户数据检测、VIP 检测、`-uiTesting` 跳过、`-uiTestingForceOnboarding` 强开。
-  - 在 `ContentView` 中确保 Onboarding 展示期间不与 iCloud 同步决策弹窗并发抢占。
+  - `OnboardingEligibilityResolver`（纯函数 + 5 项单元测试）：老用户升级静默跳过、`-uiTesting` 跳过、`-uiTestingForceOnboarding` 随时调起复测。
+  - 沙箱展示期间与 `ContentView` 的 iCloud 同步决策弹窗互斥。
 - **执行清单**：
   - [x] 新增 `OnboardingEligibilityResolver` 与单元测试（覆盖全新安装 / 老用户升级 / 老 VIP 换机 / `-uiTesting`）
-  - [x] 新建 `Features/Onboarding/OnboardingFlowView.swift`（4 步流程 + 实时主题预览 + 首条任务写入 + 软付费墙）
+  - [x] 重构 `Features/Onboarding/OnboardingFlowView.swift` 为纯内存一日交互沙箱（草稿 → 呆胶布启动 → 专注/冻结/完成 → 结案/遗忘两条路径）
   - [x] 在 `App/ContentView.swift` 接入首启展示逻辑，并处理与 iCloud 弹窗互斥
-  - [x] 补齐 `Resources/Localizable.xcstrings` 中英文文案
-  - [x] 全量 `WeekyiiTests` 跑通（605/605 PASS）+ 模拟器实测并截图确认
-  - [x] 阶段 1 提交到 `online-chatgpt-develop`
+  - [x] 补齐 `Resources/Localizable.xcstrings` 中英文双语文案
+  - [x] 全量 `WeekyiiTests` 跑通（605/605 PASS）+ 模拟器实测全链路确认
+  - [x] 修订版阶段 1 提交到 `online-chatgpt-develop`
 
 ---
 
@@ -139,4 +136,4 @@
 ## 四、执行日志（每完成一步在此追加）
 - **2026-12-10**：建立本战略与执行计划文档，明确 4 阶段路线与 8 项 App Store 线上发布防线。
 - **2026-12-10（阶段 0 完成）**：提交 iOS 项目首页（磁贴/轨迹分化）与项目详情页（随主题双轨卡片 + 阶段航道）至 `online-chatgpt-develop`（`WeekyiiTests` 600/600 PASS，0 逻辑层改动）。
-- **2026-12-10（阶段 1 完成）**：落地 4 步首启 Onboarding（哲学开场 + 实时主题预览 + 首条任务写入 + App Store 3.1.2 合规 14 天试用软墙）、`OnboardingEligibilityResolver` 老用户/VIP/UITest 防线、`Localizable.xcstrings` 41 条中英双语文案，`WeekyiiTests` 605/605 PASS，提交至 `online-chatgpt-develop`。
+- **2026-12-10（阶段 1 修订完成）**：按用户反馈撤掉 PPT 弹窗，重构为纯内存「一日交互式体验沙箱」（草稿加任务 → 准备开始 + 贴呆胶布 → 专注/冻结/完成 → 全天结案或体验到点遗忘，零数据污染），`WeekyiiTests` 605/605 PASS，提交至 `online-chatgpt-develop`。
