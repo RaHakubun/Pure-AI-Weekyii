@@ -69,7 +69,8 @@ private final class OnboardingSandboxEnvironment: ObservableObject {
         theme: WeekTheme,
         appearanceModeRaw: String,
         killTimeHour: Int,
-        killTimeMinute: Int
+        killTimeMinute: Int,
+        executionMode: ExecutionMode = .strict
     ) {
         let defaults = UserDefaults(suiteName: Self.ephemeralSuiteName) ?? .standard
         defaults.removePersistentDomain(forName: Self.ephemeralSuiteName)
@@ -80,6 +81,7 @@ private final class OnboardingSandboxEnvironment: ObservableObject {
         sandboxSettings.appearanceModeRaw = appearanceModeRaw
         sandboxSettings.defaultKillTimeHour = killTimeHour
         sandboxSettings.defaultKillTimeMinute = killTimeMinute
+        sandboxSettings.defaultExecutionModeRaw = executionMode.rawValue
         // Allow experiencing the picked VIP theme & Flexible Mode inside the temporary sandbox
         sandboxSettings.premiumThemeUnlocked = true
         sandboxSettings.vipAccessResolved = true
@@ -222,6 +224,7 @@ struct OnboardingFlowView: View {
     @State private var stage: Stage = .welcome
     @State private var selectedPainPoint: PainPoint = .endlessList
     @State private var selectedCutoff: CutoffPreset = CutoffPreset(hour: 22, minute: 30, label: "22:30", caption: "标准节奏")
+    @State private var preferredExecutionMode: ExecutionMode = .strict
     @State private var pickedTheme: WeekTheme = .astrolabe
     @State private var sandbox: OnboardingSandboxEnvironment?
     @State private var sandboxInstanceID = UUID()
@@ -618,6 +621,54 @@ struct OnboardingFlowView: View {
                             }
                         }
                     }
+
+                    // Question 3: Preferred Execution Mode
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(String(localized: "onboarding.qa.mode.title", defaultValue: "开启今天后，你偏好哪种专注方式？"))
+                            .font(.system(size: 15, weight: .bold, design: .rounded))
+                            .foregroundStyle(textPrimary)
+
+                        HStack(spacing: 10) {
+                            executionModeCard(
+                                mode: .strict,
+                                icon: "lock.fill",
+                                title: String(localized: "onboarding.qa.mode.strict.title", defaultValue: "严格锁定"),
+                                detail: String(localized: "onboarding.qa.mode.strict.detail", defaultValue: "按序推进，心无旁骛"),
+                                showsVIPBadge: false
+                            )
+                            executionModeCard(
+                                mode: .flexible,
+                                icon: "sparkles",
+                                title: String(localized: "onboarding.qa.mode.flexible.title", defaultValue: "灵动微调"),
+                                detail: String(localized: "onboarding.qa.mode.flexible.detail", defaultValue: "可插队调整与倒计时"),
+                                showsVIPBadge: true
+                            )
+                        }
+                    }
+
+                    // Personalized Rhythm Summary Strip
+                    HStack(spacing: 10) {
+                        Image(systemName: "slider.horizontal.3")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(accentColor)
+                        Text(String(
+                            format: String(localized: "onboarding.qa.summary", defaultValue: "已为你配置：每日 %1$@ 截止 · %2$@"),
+                            selectedCutoff.formatted,
+                            preferredExecutionMode == .strict
+                                ? String(localized: "onboarding.qa.mode.strict.title", defaultValue: "严格锁定")
+                                : String(localized: "onboarding.qa.mode.flexible.title", defaultValue: "灵动微调")
+                        ))
+                        .font(.system(size: 12.5, weight: .semibold, design: .rounded))
+                        .foregroundStyle(textSecondary)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 11)
+                    .background(accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 13, style: .continuous)
+                            .strokeBorder(accentColor.opacity(0.18), lineWidth: 0.75)
+                    )
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 10)
@@ -932,12 +983,69 @@ struct OnboardingFlowView: View {
 
     // MARK: - Helpers & Actions
 
+    private func executionModeCard(
+        mode: ExecutionMode,
+        icon: String,
+        title: String,
+        detail: String,
+        showsVIPBadge: Bool
+    ) -> some View {
+        let isSelected = preferredExecutionMode == mode
+        return Button {
+            withAnimation(.snappy(duration: 0.22)) {
+                preferredExecutionMode = mode
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Image(systemName: icon)
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(isSelected ? .white : accentColor)
+                        .frame(width: 26, height: 26)
+                        .background(isSelected ? accentColor : accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+
+                    Spacer(minLength: 4)
+
+                    if showsVIPBadge {
+                        Text("VIP")
+                            .font(.system(size: 9, weight: .heavy, design: .rounded))
+                            .foregroundStyle(accentColor)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(accentColor.opacity(0.14), in: Capsule())
+                    }
+                }
+
+                Text(title)
+                    .font(.system(size: 14.5, weight: .bold, design: .rounded))
+                    .foregroundStyle(textPrimary)
+
+                Text(detail)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(textSecondary)
+                    .lineLimit(2)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                isSelected ? accentColor.opacity(0.08) : bgSecondary,
+                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(isSelected ? accentColor : textPrimary.opacity(0.08), lineWidth: isSelected ? 1.5 : 0.75)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
     private func makeSandbox() -> OnboardingSandboxEnvironment {
         OnboardingSandboxEnvironment(
             theme: pickedTheme,
             appearanceModeRaw: realUserSettings.appearanceModeRaw,
             killTimeHour: selectedCutoff.hour,
-            killTimeMinute: selectedCutoff.minute
+            killTimeMinute: selectedCutoff.minute,
+            executionMode: preferredExecutionMode
         )
     }
 

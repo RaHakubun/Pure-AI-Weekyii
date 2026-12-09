@@ -5473,6 +5473,86 @@
         }
       }
     },
+    "onboarding.qa.mode.flexible.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reorder on the fly & countdown"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可插队调整与倒计时"
+          }
+        }
+      }
+    },
+    "onboarding.qa.mode.flexible.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flexible Flow"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "灵动微调"
+          }
+        }
+      }
+    },
+    "onboarding.qa.mode.strict.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Locked order, zero distraction"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按序推进，心无旁骛"
+          }
+        }
+      }
+    },
+    "onboarding.qa.mode.strict.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strict Lock"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "严格锁定"
+          }
+        }
+      }
+    },
+    "onboarding.qa.mode.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Once today begins, how do you prefer to focus?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开启今天后，你偏好哪种专注方式？"
+          }
+        }
+      }
+    },
     "onboarding.qa.pain.1.reply": {
       "localizations": {
         "en": {
@@ -5581,6 +5661,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "用待办工具时，你最想解决哪个问题？"
+          }
+        }
+      }
+    },
+    "onboarding.qa.summary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configured for you: %1$@ cutoff · %2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已为你配置：每日 %1$@ 截止 · %2$@"
           }
         }
       }
