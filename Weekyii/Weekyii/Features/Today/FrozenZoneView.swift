@@ -18,6 +18,20 @@ struct FrozenZoneView: View {
         QueueSortStrategy(rawValue: sortStrategyRaw) ?? .quadrant
     }
 
+    private var queueSyncToken: String {
+        let items = tasks.map {
+            "\($0.id.uuidString):\($0.order):\($0.taskType.rawValue):\($0.project?.id.uuidString ?? ""):\($0.habit?.id.uuidString ?? "")"
+        }.joined(separator: "|")
+        return "\(isGroupedCompactMode)|\(sortStrategyRaw)|\(items)"
+    }
+
+    private func syncOrderIfGroupedCompact() {
+        guard isGroupedCompactMode,
+              let viewModel,
+              QueueSortStrategy.needsReorder(tasks, for: currentSortStrategy) else { return }
+        try? viewModel.reshuffleQueue(using: currentSortStrategy)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: WeekSpacing.sm) {
             if day != nil, let viewModel {
@@ -43,6 +57,11 @@ struct FrozenZoneView: View {
                                     try? viewModel.reshuffleQueue(using: strategy)
                                 }
                                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            },
+                            onLayoutChange: { isGrouped in
+                                if isGrouped {
+                                    try? viewModel.reshuffleQueue(using: currentSortStrategy)
+                                }
                             }
                         )
                     }
@@ -87,6 +106,12 @@ struct FrozenZoneView: View {
                     }
                 }
             }
+        }
+        .onAppear {
+            syncOrderIfGroupedCompact()
+        }
+        .onChange(of: queueSyncToken) { _, _ in
+            syncOrderIfGroupedCompact()
         }
     }
 }

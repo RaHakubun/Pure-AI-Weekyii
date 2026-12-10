@@ -59,6 +59,12 @@ enum QueueSortStrategy: String, CaseIterable, Identifiable, Sendable {
         return ordered.map(\.element)
     }
 
+    static func needsReorder(_ tasks: [TaskItem], for strategy: QueueSortStrategy) -> Bool {
+        guard tasks.count > 1 else { return false }
+        let expected = sorted(tasks, by: strategy)
+        return zip(tasks, expected).contains { $0.id != $1.id }
+    }
+
     /// Maps any task into Q1..Q4 (0..3) without requiring manual importance/urgency toggles.
     static func quadrantIndex(for task: TaskItem) -> Int {
         if task.taskType == .ddl { return 0 } // Q1 紧急攻坚
@@ -67,6 +73,8 @@ enum QueueSortStrategy: String, CaseIterable, Identifiable, Sendable {
         return 2 // Q3 日常事务
     }
 
+    /// Strict 1-to-1 rank matching `QueueGroupedSectionList.subZones` so visual top-to-bottom
+    /// order ALWAYS equals persisted `task.order` (and therefore the exact next Focus task).
     private static func sortRank(for task: TaskItem, strategy: QueueSortStrategy) -> Int {
         switch strategy {
         case .quadrant:
@@ -77,14 +85,14 @@ enum QueueSortStrategy: String, CaseIterable, Identifiable, Sendable {
             case .regular: return 1
             case .leisure: return 2
             }
-        case .bySource:
+        case .bySource, .projectFirst:
             if task.project != nil { return 0 }
             if task.habit != nil { return 1 }
             return 2
-        case .projectFirst:
-            return task.project != nil ? 0 : 1
         case .habitFirst:
-            return task.habit != nil ? 0 : 1
+            if task.habit != nil && task.project == nil { return 0 }
+            if task.project != nil { return 1 }
+            return 2
         }
     }
 }

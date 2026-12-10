@@ -52,6 +52,20 @@ struct DraftEditorView: View {
         }
     }
 
+    private var queueSyncToken: String {
+        let items = tasks.map {
+            "\($0.id.uuidString):\($0.order):\($0.taskType.rawValue):\($0.project?.id.uuidString ?? ""):\($0.habit?.id.uuidString ?? "")"
+        }.joined(separator: "|")
+        return "\(isGroupedCompactMode)|\(sortStrategyRaw)|\(items)"
+    }
+
+    private func syncOrderIfGroupedCompact() {
+        guard isGroupedCompactMode,
+              !isEditing,
+              QueueSortStrategy.needsReorder(tasks, for: currentSortStrategy) else { return }
+        try? viewModel.reshuffleQueue(using: currentSortStrategy)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: WeekSpacing.md) {
             header
@@ -66,6 +80,12 @@ struct DraftEditorView: View {
             Button(String(localized: "action.ok"), role: .cancel) { }
         } message: {
             Text(errorMessage ?? "")
+        }
+        .onAppear {
+            syncOrderIfGroupedCompact()
+        }
+        .onChange(of: queueSyncToken) { _, _ in
+            syncOrderIfGroupedCompact()
         }
         .onChange(of: canEdit) { _, editable in
             if !editable {
@@ -89,7 +109,12 @@ struct DraftEditorView: View {
                     strategy: currentSortStrategy,
                     isGroupedCompact: $isGroupedCompactMode,
                     isEnabled: !isEditing,
-                    onSelect: applyReshuffle
+                    onSelect: applyReshuffle,
+                    onLayoutChange: { isGrouped in
+                        if isGrouped {
+                            try? viewModel.reshuffleQueue(using: currentSortStrategy)
+                        }
+                    }
                 )
             }
 
@@ -443,6 +468,7 @@ struct QueueReshuffleButton: View {
     @Binding var isGroupedCompact: Bool
     let isEnabled: Bool
     let onSelect: (QueueSortStrategy) -> Void
+    var onLayoutChange: ((Bool) -> Void)? = nil
     @Environment(\.themeSkin) private var skin
 
     private var isAngularSkin: Bool { (skin.card?.cornerRadius ?? 12) <= 6 }
@@ -500,7 +526,10 @@ struct QueueReshuffleButton: View {
             }
             Section(String(localized: "queue.menu.layout_section", defaultValue: "显示方式")) {
                 Button {
-                    withAnimation(.snappy(duration: 0.24)) { isGroupedCompact = true }
+                    withAnimation(.snappy(duration: 0.24)) {
+                        isGroupedCompact = true
+                        onLayoutChange?(true)
+                    }
                 } label: {
                     Label(
                         String(localized: "queue.layout.grouped", defaultValue: "分区紧凑视图"),
@@ -508,7 +537,10 @@ struct QueueReshuffleButton: View {
                     )
                 }
                 Button {
-                    withAnimation(.snappy(duration: 0.24)) { isGroupedCompact = false }
+                    withAnimation(.snappy(duration: 0.24)) {
+                        isGroupedCompact = false
+                        onLayoutChange?(false)
+                    }
                 } label: {
                     Label(
                         String(localized: "queue.layout.standard", defaultValue: "标准列表"),

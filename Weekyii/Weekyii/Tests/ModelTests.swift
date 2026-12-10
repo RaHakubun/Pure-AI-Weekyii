@@ -9545,8 +9545,10 @@ final class HealthHabitInsightsTests: XCTestCase {
         XCTAssertEqual(QueueSortStrategy.sorted(input, by: .quadrant).map(\.title), ["Urgent", "Habit", "Project", "Regular"])
         XCTAssertEqual(QueueSortStrategy.sorted(input, by: .byType).map(\.title), ["Urgent", "Regular", "Project", "Habit"])
         XCTAssertEqual(QueueSortStrategy.sorted(input, by: .bySource).map(\.title), ["Project", "Habit", "Regular", "Urgent"])
-        XCTAssertEqual(QueueSortStrategy.sorted(input, by: .projectFirst).map(\.title), ["Project", "Regular", "Urgent", "Habit"])
-        XCTAssertEqual(QueueSortStrategy.sorted(input, by: .habitFirst).map(\.title), ["Habit", "Regular", "Urgent", "Project"])
+        XCTAssertEqual(QueueSortStrategy.sorted(input, by: .projectFirst).map(\.title), ["Project", "Habit", "Regular", "Urgent"])
+        XCTAssertEqual(QueueSortStrategy.sorted(input, by: .habitFirst).map(\.title), ["Habit", "Project", "Regular", "Urgent"])
+        XCTAssertTrue(QueueSortStrategy.needsReorder(input, for: .quadrant))
+        XCTAssertFalse(QueueSortStrategy.needsReorder(QueueSortStrategy.sorted(input, by: .quadrant), for: .quadrant))
         XCTAssertEqual(QueueSortStrategy.quadrant.next, .bySource)
         XCTAssertEqual(QueueSortStrategy.habitFirst.next, .quadrant)
     }
