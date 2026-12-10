@@ -2423,6 +2423,7 @@ private struct ProjectsFullView: View {
     @State private var selectedFilter: ProjectFilter = .current
     @State private var displayMode: ProjectDisplayMode = .tiles
     @State private var schedulingProject: ProjectModel?
+    @State private var showingQuotaPaywall = false
 
     init(viewModel: ExtensionsViewModel) {
         _viewModel = State(initialValue: viewModel)
@@ -2439,6 +2440,12 @@ private struct ProjectsFullView: View {
                 viewModel.refresh()
             }) {
                 CreateProjectSheet(viewModel: viewModel)
+            }
+            .sheet(isPresented: $showingQuotaPaywall) {
+                NavigationStack {
+                    VIPServiceView(highlightedFeature: .unlimitedExtensions, showsCloseButton: true)
+                }
+                .environment(PurchaseService.shared)
             }
             .sheet(item: $schedulingProject, onDismiss: {
                 viewModel.refresh()
@@ -2903,12 +2910,21 @@ private struct ProjectsFullView: View {
         )
     }
 
+    private func requestCreateProject() {
+        let activeCount = viewModel.projects.filter { $0.status == .planning || $0.status == .active }.count
+        if VIPQuotaPolicy.canCreateProject(activeProjectCount: activeCount, hasVIP: settings.hasVIPAccess) {
+            showingCreateSheet = true
+        } else {
+            showingQuotaPaywall = true
+        }
+    }
+
     @ToolbarContentBuilder
     private var editToolbar: some ToolbarContent {
         if !viewModel.projects.isEmpty, !isEditingTiles {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
-                    showingCreateSheet = true
+                    requestCreateProject()
                 } label: {
                     Image(systemName: "plus")
                 }

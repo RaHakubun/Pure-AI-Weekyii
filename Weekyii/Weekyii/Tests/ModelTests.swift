@@ -9438,4 +9438,62 @@ final class HealthHabitInsightsTests: XCTestCase {
             .ocean
         )
     }
+
+    // MARK: - Stage 2: VIP Quota Soft Cap & Unlimited 10-Min Theme Try-On
+
+    func testVIPQuotaPolicyEnforces3ProjectsAnd3HabitsSoftCapForFreeUsers() {
+        XCTAssertEqual(VIPQuotaPolicy.freeActiveProjectLimit, 3)
+        XCTAssertEqual(VIPQuotaPolicy.freeActiveHabitLimit, 3)
+
+        // Free user: 0, 1, 2 allowed; 3 or more triggers VIP upgrade
+        XCTAssertTrue(VIPQuotaPolicy.canCreateProject(activeProjectCount: 0, hasVIP: false))
+        XCTAssertTrue(VIPQuotaPolicy.canCreateProject(activeProjectCount: 2, hasVIP: false))
+        XCTAssertFalse(VIPQuotaPolicy.canCreateProject(activeProjectCount: 3, hasVIP: false))
+        XCTAssertFalse(VIPQuotaPolicy.canCreateProject(activeProjectCount: 7, hasVIP: false))
+
+        XCTAssertTrue(VIPQuotaPolicy.canCreateHabit(activeHabitCount: 2, hasVIP: false))
+        XCTAssertFalse(VIPQuotaPolicy.canCreateHabit(activeHabitCount: 3, hasVIP: false))
+
+        // VIP user: unlimited
+        XCTAssertTrue(VIPQuotaPolicy.canCreateProject(activeProjectCount: 25, hasVIP: true))
+        XCTAssertTrue(VIPQuotaPolicy.canCreateHabit(activeHabitCount: 25, hasVIP: true))
+    }
+
+    private static var retainedTryOnSettings: [UserSettings] = []
+
+    @MainActor
+    func testUnlimited10MinThemeTryOnDoesNotMutatePersistedThemeAndRevertsOnExpiry() {
+        let suiteName = "weekyii.tests.tryOn.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let settings = UserSettings(defaults: defaults, restoresBrowseModes: false)
+        Self.retainedTryOnSettings.append(settings)
+        settings.selectedTheme = .amber
+        settings.premiumThemeUnlocked = false
+        settings.vipAccessResolved = true
+
+        let t0 = Date()
+        settings.startThemeTryOn(.astrolabe, now: t0)
+
+        // Active during the 10-minute window, without polluting selectedThemeRaw
+        XCTAssertEqual(settings.selectedThemeRaw, WeekTheme.amber.rawValue)
+        XCTAssertEqual(settings.activeThemeTryOn(now: t0.addingTimeInterval(300)), .astrolabe)
+        XCTAssertEqual(settings.selectedTheme, .astrolabe)
+        XCTAssertEqual(settings.themeTryOnRemainingSeconds(now: t0.addingTimeInterval(300)), 300)
+
+        // Expires cleanly after 10 minutes
+        let afterExpiry = t0.addingTimeInterval(UserSettings.themeTryOnDuration + 1)
+        settings.expireThemeTryOnIfNeeded(now: afterExpiry)
+        XCTAssertNil(settings.activeThemeTryOn(now: afterExpiry))
+        XCTAssertEqual(settings.selectedTheme, .amber)
+
+        // Unlimited retries: can immediately start another 10-minute try-on
+        settings.startThemeTryOn(.quenya, now: afterExpiry)
+        XCTAssertEqual(settings.activeThemeTryOn(now: afterExpiry.addingTimeInterval(10)), .quenya)
+        XCTAssertEqual(settings.selectedThemeRaw, WeekTheme.amber.rawValue)
+
+        settings.endThemeTryOn()
+        XCTAssertEqual(settings.selectedTheme, .amber)
+    }
 }

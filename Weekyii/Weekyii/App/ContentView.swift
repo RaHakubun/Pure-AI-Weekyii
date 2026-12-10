@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import Combine
 
 private enum MainTab: Hashable {
     case past
@@ -28,8 +29,12 @@ struct ContentView: View {
     /// relaunch left sync silently waiting with no hint on the main screen.
     @State private var showingInitialSyncDecision = false
     @State private var showingSyncPaywall = false
+    @State private var showingTryOnPaywall = false
+    @State private var tryOnTick = Date()
     @State private var showingOnboarding = false
     @State private var hasEvaluatedOnboarding = false
+
+    private let tryOnTimer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     private var visualIdentity: String {
         "\(userSettings.selectedTheme.rawValue)-\(userSettings.appearanceModeRaw)"
@@ -91,7 +96,15 @@ struct ContentView: View {
         )
         .tint(.weekyiiPrimary)
         .safeAreaInset(edge: .top, spacing: 0) {
-            cloudSyncStatusBanner
+            VStack(spacing: 0) {
+                themeTryOnBanner
+                cloudSyncStatusBanner
+            }
+        }
+        .onReceive(tryOnTimer) { now in
+            guard userSettings.themeTryOnExpiresAt != nil else { return }
+            tryOnTick = now
+            userSettings.expireThemeTryOnIfNeeded(now: now)
         }
         .confirmationDialog(
             initialSyncDecisionTitle,
@@ -119,6 +132,12 @@ struct ContentView: View {
         .sheet(isPresented: $showingSyncPaywall) {
             NavigationStack {
                 VIPServiceView(highlightedFeature: .cloudSync, showsCloseButton: true)
+            }
+            .environment(purchaseService)
+        }
+        .sheet(isPresented: $showingTryOnPaywall) {
+            NavigationStack {
+                VIPServiceView(highlightedFeature: .themes, showsCloseButton: true)
             }
             .environment(purchaseService)
         }
@@ -174,6 +193,66 @@ struct ContentView: View {
                 appState: appState,
                 userSettings: userSettings
             )
+        }
+    }
+
+    @ViewBuilder
+    private var themeTryOnBanner: some View {
+        if let tryOnTheme = userSettings.activeThemeTryOn(now: tryOnTick) {
+            let remaining = userSettings.themeTryOnRemainingSeconds(now: tryOnTick)
+            let mins = remaining / 60
+            let secs = remaining % 60
+            let countdown = String(format: "%d:%02d", mins, secs)
+
+            HStack(spacing: 8) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(Color.weekyiiPrimary)
+
+                Text(String(
+                    format: String(localized: "vip.tryon.banner", defaultValue: "正在试穿「%1$@」· %2$@"),
+                    tryOnTheme.displayName,
+                    countdown
+                ))
+                .font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
+                .foregroundStyle(Color.textPrimary)
+                .lineLimit(1)
+
+                Spacer(minLength: 4)
+
+                Button {
+                    showingTryOnPaywall = true
+                } label: {
+                    Text(
+                        purchaseService.isTrialEligible
+                            ? String(localized: "vip.tryon.keep_trial", defaultValue: "14 天免费保留")
+                            : String(localized: "vip.tryon.keep_unlock", defaultValue: "解锁主题")
+                    )
+                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Color.weekyiiPrimary, in: Capsule())
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    userSettings.endThemeTryOn()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10.5, weight: .bold))
+                        .foregroundStyle(Color.textSecondary)
+                        .frame(width: 24, height: 24)
+                        .background(Color.textTertiary.opacity(0.14), in: Circle())
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(.ultraThinMaterial)
+            .overlay(alignment: .bottom) {
+                Divider().overlay(Color.weekyiiPrimary.opacity(0.18))
+            }
         }
     }
 

@@ -56,8 +56,16 @@ struct VIPServiceView: View {
                             .padding(.top, 22)
                             .padding(.horizontal, 16)
                     }
+                    if purchases.isTrialEligible {
+                        trialTimelineCard
+                            .padding(.top, 18)
+                            .padding(.horizontal, 16)
+                    }
                     plans
-                        .padding(.top, 22)
+                        .padding(.top, 20)
+                        .padding(.horizontal, 16)
+                    freeVsVIPComparison
+                        .padding(.top, 18)
                         .padding(.horizontal, 16)
                 }
                 faq
@@ -194,13 +202,13 @@ struct VIPServiceView: View {
     // MARK: Benefits
 
     private var orderedFeatures: [VIPFeature] {
-        let base: [VIPFeature] = [.themes, .flexibleMode, .cloudSync]
+        let base: [VIPFeature] = [.themes, .flexibleMode, .unlimitedExtensions, .cloudSync]
         guard let highlightedFeature else { return base }
         return [highlightedFeature] + base.filter { $0 != highlightedFeature }
     }
 
     private var benefits: some View {
-        HStack(alignment: .top, spacing: 10) {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
             ForEach(orderedFeatures) { feature in
                 VIPBenefitCard(
                     feature: feature,
@@ -210,7 +218,139 @@ struct VIPServiceView: View {
                 )
             }
         }
-        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var trialTimelineCard: some View {
+        let trialDays = purchases.trialDays ?? WeekyiiProduct.trialDays
+        let yearlyPrice = purchases.products[.yearly]?.displayPrice
+        return VStack(alignment: .leading, spacing: 12) {
+            Text(String(format: String(localized: "vip.timeline.header", defaultValue: "前 %lld 天 0 元体验，随时可取消"), Int64(trialDays)))
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(palette.textPrimary)
+
+            trialStepRow(
+                icon: "lock.open.fill",
+                title: String(localized: "onboarding.timeline.today.title", defaultValue: "今天"),
+                detail: String(localized: "vip.timeline.today.detail", defaultValue: "0 元立即解锁全部主题、灵动模式、无限项目习惯与同步"),
+                active: true
+            )
+            trialStepRow(
+                icon: "bell.badge.fill",
+                title: String(format: String(localized: "onboarding.timeline.remind.title", defaultValue: "第 %lld 天前"), Int64(max(trialDays - 2, 1))),
+                detail: String(localized: "onboarding.timeline.remind.detail", defaultValue: "不满意可随时在系统设置中一键取消，不产生费用"),
+                active: false
+            )
+            trialStepRow(
+                icon: "crown.fill",
+                title: String(format: String(localized: "onboarding.timeline.after.title", defaultValue: "%lld 天后"), Int64(trialDays)),
+                detail: yearlyPrice.map {
+                    String(format: String(localized: "onboarding.timeline.after.price", defaultValue: "按 %@/年 自动续费，陪伴你的每一周"), $0)
+                } ?? String(localized: "onboarding.timeline.after.fallback", defaultValue: "自动续费年度会员，随时可管理"),
+                active: false
+            )
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(palette.surface, in: RoundedRectangle(cornerRadius: palette.cardRadius, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: palette.cardRadius, style: .continuous)
+                .strokeBorder(palette.border, lineWidth: palette.cardBorderWidth)
+        )
+    }
+
+    private func trialStepRow(icon: String, title: String, detail: String, active: Bool) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(active ? .white : palette.primary)
+                .frame(width: 26, height: 26)
+                .background(active ? palette.primary : palette.primary.opacity(0.14), in: Circle())
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(palette.textPrimary)
+                Text(detail)
+                    .font(.caption2)
+                    .foregroundStyle(palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var freeVsVIPComparison: some View {
+        let rows: [(String, String, String)] = [
+            (
+                String(localized: "vip.compare.core", defaultValue: "今天 · 本周 · 过去 · 未来"),
+                String(localized: "vip.compare.free_forever", defaultValue: "永久免费"),
+                String(localized: "vip.compare.included", defaultValue: "包含")
+            ),
+            (
+                String(localized: "vip.compare.extensions", defaultValue: "同时进行项目与习惯"),
+                String(localized: "vip.compare.quota_free", defaultValue: "各 3 个"),
+                String(localized: "vip.compare.unlimited", defaultValue: "无限制")
+            ),
+            (
+                String(localized: "vip.compare.themes", defaultValue: "全套高定动态主题"),
+                String(localized: "vip.compare.tryon", defaultValue: "10 分钟试穿"),
+                String(localized: "vip.compare.full_unlock", defaultValue: "永久解锁")
+            ),
+            (
+                String(localized: "vip.compare.flexible", defaultValue: "灵动模式与专注倒计时"),
+                "—",
+                String(localized: "vip.compare.full_unlock", defaultValue: "永久解锁")
+            ),
+            (
+                String(localized: "vip.compare.sync", defaultValue: "iCloud 多端同步"),
+                "—",
+                String(localized: "vip.compare.full_unlock", defaultValue: "永久解锁")
+            )
+        ]
+
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(String(localized: "vip.compare.title", defaultValue: "权益对比"))
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(palette.textPrimary)
+                Spacer()
+                Text(String(localized: "vip.compare.col.free", defaultValue: "免费版"))
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(palette.textTertiary)
+                    .frame(width: 68, alignment: .center)
+                Text("VIP")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(palette.primary)
+                    .frame(width: 64, alignment: .center)
+            }
+
+            Divider().overlay(palette.border)
+
+            ForEach(Array(rows.enumerated()), id: \.offset) { idx, row in
+                HStack(spacing: 8) {
+                    Text(row.0)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(palette.textPrimary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Text(row.1)
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(palette.textSecondary)
+                        .frame(width: 68, alignment: .center)
+                    Text(row.2)
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(palette.primary)
+                        .frame(width: 64, alignment: .center)
+                }
+                if idx + 1 < rows.count {
+                    Divider().overlay(palette.border.opacity(0.6))
+                }
+            }
+        }
+        .padding(16)
+        .background(palette.surface, in: RoundedRectangle(cornerRadius: palette.cardRadius, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: palette.cardRadius, style: .continuous)
+                .strokeBorder(palette.border, lineWidth: palette.cardBorderWidth)
+        )
     }
 
     // MARK: Plans
@@ -927,6 +1067,7 @@ private struct VIPBenefitCard: View {
         case .themes: return String(localized: "vip.feature.themes.title", defaultValue: "VIP 主题")
         case .flexibleMode: return String(localized: "vip.feature.flexible.title", defaultValue: "灵动模式")
         case .cloudSync: return String(localized: "vip.feature.cloud.title", defaultValue: "iCloud 同步")
+        case .unlimitedExtensions: return String(localized: "vip.feature.unlimited.title", defaultValue: "无限项目与习惯")
         }
     }
 
@@ -938,6 +1079,8 @@ private struct VIPBenefitCard: View {
             return String(localized: "vip.benefit.flexible", defaultValue: "专注之余，也能随时调整")
         case .cloudSync:
             return String(localized: "vip.benefit.cloud", defaultValue: "iPhone 与 iPad 无缝同步")
+        case .unlimitedExtensions:
+            return String(localized: "vip.benefit.unlimited", defaultValue: "突破各 3 个上限，承载长期目标")
         }
     }
 
@@ -972,6 +1115,10 @@ private struct VIPBenefitCard: View {
                         .foregroundStyle(palette.primary)
                         .offset(x: 8, y: -6)
                 }
+        case .unlimitedExtensions:
+            Image(systemName: "infinity.circle.fill")
+                .font(.system(size: 30, weight: .semibold))
+                .foregroundStyle(palette.primary)
         }
     }
 

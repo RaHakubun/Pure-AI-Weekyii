@@ -5,6 +5,7 @@ import SwiftUI
 struct HabitsFullView: View {
     @State private var viewModel: HabitViewModel
     @State private var showingEditor = false
+    @State private var showingQuotaPaywall = false
     @State private var errorMessage: String?
     @EnvironmentObject private var appState: AppState
     @EnvironmentObject private var settings: UserSettings
@@ -51,7 +52,11 @@ struct HabitsFullView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
-                    showingEditor = true
+                    if VIPQuotaPolicy.canCreateHabit(activeHabitCount: viewModel.activeHabits.count, hasVIP: settings.hasVIPAccess) {
+                        showingEditor = true
+                    } else {
+                        showingQuotaPaywall = true
+                    }
                 } label: {
                     Image(systemName: "plus.circle.fill")
                         .font(.system(size: 20, weight: .semibold))
@@ -66,6 +71,12 @@ struct HabitsFullView: View {
             viewModel.refresh()
         }) {
             HabitEditorSheet(viewModel: viewModel)
+        }
+        .sheet(isPresented: $showingQuotaPaywall) {
+            NavigationStack {
+                VIPServiceView(highlightedFeature: .unlimitedExtensions, showsCloseButton: true)
+            }
+            .environment(PurchaseService.shared)
         }
         .onAppear {
             viewModel.refresh()

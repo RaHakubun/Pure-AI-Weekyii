@@ -2067,34 +2067,70 @@ struct SettingsView: View {
 
     private func themeRow(_ theme: WeekTheme) -> some View {
         let isLocked = !canSelect(theme)
-        return Button {
-            guard canSelect(theme) else {
-                paywallFeature = .themes
-                return
-            }
-            settings.selectedThemeRaw = theme.rawValue
-        } label: {
-            HStack(spacing: 12) {
-                ThemePaletteMark(theme: theme)
-
-                Text(theme.displayName)
-                    .foregroundStyle(isLocked ? .secondary : .primary)
-
-                Spacer()
-
-                if isLocked {
-                    Image(systemName: "lock.fill")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else if settings.selectedTheme == theme {
-                    Image(systemName: "checkmark")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(Color.accentColor)
+        let isTryingOn = settings.activeThemeTryOn() == theme
+        return HStack(spacing: 12) {
+            Button {
+                if !isLocked {
+                    settings.selectedTheme = theme
+                } else if isTryingOn {
+                    settings.endThemeTryOn()
+                } else {
+                    settings.startThemeTryOn(theme)
                 }
+            } label: {
+                HStack(spacing: 12) {
+                    ThemePaletteMark(theme: theme)
+
+                    Text(theme.displayName)
+                        .foregroundStyle(isLocked && !isTryingOn ? .secondary : .primary)
+
+                    Spacer(minLength: 4)
+                }
+                .contentShape(Rectangle())
             }
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+
+            if isLocked {
+                if isTryingOn {
+                    Button {
+                        paywallFeature = .themes
+                    } label: {
+                        Text(String(localized: "vip.tryon.active_pill", defaultValue: "试穿中 · 解锁"))
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(Color.weekyiiPrimary, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    Button {
+                        settings.startThemeTryOn(theme)
+                    } label: {
+                        Text(String(localized: "vip.tryon.action", defaultValue: "试穿 10 分钟"))
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(Color.weekyiiPrimary)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(Color.weekyiiPrimary.opacity(0.12), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        paywallFeature = .themes
+                    } label: {
+                        Image(systemName: "lock.fill")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            } else if settings.selectedTheme == theme {
+                Image(systemName: "checkmark")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(Color.accentColor)
+            }
         }
-        .buttonStyle(.plain)
     }
 
     private var vipStatusSummary: String {

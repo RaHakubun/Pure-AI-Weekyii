@@ -38,6 +38,8 @@ final class UserSettings: ObservableObject {
     static let pendingBrowseModeKey = "weekyii.pending.browseMode"
     static let pastBrowseModeKey = "weekyii.past.browseMode"
     static let hasCompletedOnboardingKey = "weekyii.onboarding.completed"
+    static let hasDismissedFirstCompletionVIPNudgeKey = "weekyii.vip.firstCompletionNudgeDismissed"
+    static let themeTryOnDuration: TimeInterval = 10 * 60
 
     // Default Kill Time
     @Published var defaultKillTimeHour: Int {
@@ -248,10 +250,18 @@ final class UserSettings: ObservableObject {
         didSet { save() }
     }
 
-    // Onboarding
+    // Onboarding & Growth Nudges
     @Published var hasCompletedOnboarding: Bool {
         didSet { save() }
     }
+    @Published var hasDismissedFirstCompletionVIPNudge: Bool {
+        didSet { save() }
+    }
+
+    // In-memory only: Unlimited 10-minute VIP theme try-on.
+    // Never written to UserDefaults, App Group, or iCloud Sync.
+    @Published private(set) var themeTryOnTheme: WeekTheme?
+    @Published private(set) var themeTryOnExpiresAt: Date?
 
     // Demo Seed Settings
     @Published var seedPastWeeks: Int {
@@ -378,6 +388,7 @@ final class UserSettings: ObservableObject {
         self.premiumThemeUnlocked = defaults.object(forKey: "premiumThemeUnlocked") as? Bool ?? false
         self.developerSettingsEnabled = defaults.object(forKey: "developerSettingsEnabled") as? Bool ?? false
         self.hasCompletedOnboarding = defaults.object(forKey: Self.hasCompletedOnboardingKey) as? Bool ?? false
+        self.hasDismissedFirstCompletionVIPNudge = defaults.object(forKey: Self.hasDismissedFirstCompletionVIPNudgeKey) as? Bool ?? false
         
         self.seedPastWeeks = defaults.object(forKey: "seedPastWeeks") as? Int ?? 8
         self.seedFutureWeeks = defaults.object(forKey: "seedFutureWeeks") as? Int ?? 4
@@ -567,6 +578,7 @@ final class UserSettings: ObservableObject {
         defaults.set(premiumThemeUnlocked, forKey: "premiumThemeUnlocked")
         defaults.set(developerSettingsEnabled, forKey: "developerSettingsEnabled")
         defaults.set(hasCompletedOnboarding, forKey: Self.hasCompletedOnboardingKey)
+        defaults.set(hasDismissedFirstCompletionVIPNudge, forKey: Self.hasDismissedFirstCompletionVIPNudgeKey)
         
         defaults.set(seedPastWeeks, forKey: "seedPastWeeks")
         defaults.set(seedFutureWeeks, forKey: "seedFutureWeeks")
@@ -610,8 +622,62 @@ final class UserSettings: ObservableObject {
     }
 
     var selectedTheme: WeekTheme {
-        get { WeekTheme.resolvedTheme(rawValue: selectedThemeRaw, premiumThemeUnlocked: premiumThemeUnlocked) }
-        set { selectedThemeRaw = newValue.rawValue }
+        get {
+            if let tryOn = activeThemeTryOn() {
+                return tryOn
+            }
+            return WeekTheme.resolvedTheme(rawValue: selectedThemeRaw, premiumThemeUnlocked: premiumThemeUnlocked)
+        }
+        set {
+            themeTryOnTheme = nil
+            themeTryOnExpiresAt = nil
+            selectedThemeRaw = newValue.rawValue
+        }
+    }
+
+    func activeThemeTryOn(now: Date = Date()) -> WeekTheme? {
+        guard !hasVIPAccess,
+              let theme = themeTryOnTheme,
+              let expiresAt = themeTryOnExpiresAt,
+              expiresAt > now else {
+            return nil
+        }
+        return theme
+    }
+
+    func themeTryOnRemainingSeconds(now: Date = Date()) -> Int {
+        guard activeThemeTryOn(now: now) != nil,
+              let expiresAt = themeTryOnExpiresAt else { return 0 }
+        return max(Int(ceil(expiresAt.timeIntervalSince(now))), 0)
+    }
+
+    /// Starts (or restarts) a 10-minute in-memory VIP theme try-on. Unlimited retries.
+    func startThemeTryOn(_ theme: WeekTheme, now: Date = Date()) {
+        guard theme.requiresVIP, !hasVIPAccess else {
+            selectedTheme = theme
+            return
+        }
+        themeTryOnTheme = theme
+        themeTryOnExpiresAt = now.addingTimeInterval(Self.themeTryOnDuration)
+        if syncsGlobalThemeRuntime {
+            WeekThemeRuntime.sync(theme: theme, appearanceMode: appearanceMode)
+        }
+    }
+
+    func endThemeTryOn() {
+        guard themeTryOnTheme != nil || themeTryOnExpiresAt != nil else { return }
+        themeTryOnTheme = nil
+        themeTryOnExpiresAt = nil
+        if syncsGlobalThemeRuntime {
+            WeekThemeRuntime.sync(theme: selectedTheme, appearanceMode: appearanceMode)
+        }
+    }
+
+    func expireThemeTryOnIfNeeded(now: Date = Date()) {
+        guard themeTryOnTheme != nil else { return }
+        if activeThemeTryOn(now: now) == nil {
+            endThemeTryOn()
+        }
     }
 
     var appearanceMode: AppearanceMode {

@@ -1750,10 +1750,64 @@ struct TodayView: View {
     
     @ViewBuilder
     private func completedStateContent(day: DayModel) -> some View {
-        TodayCompletedCelebrationSection(
-            completedTasks: day.completedTasks,
-            theme: userSettings.selectedTheme,
-            reduceMotion: reduceMotion
+        VStack(spacing: WeekSpacing.md) {
+            TodayCompletedCelebrationSection(
+                completedTasks: day.completedTasks,
+                theme: userSettings.selectedTheme,
+                reduceMotion: reduceMotion
+            )
+
+            if !userSettings.hasVIPAccess,
+               !userSettings.hasDismissedFirstCompletionVIPNudge,
+               !day.completedTasks.isEmpty {
+                firstCompletionVIPNudgeCard
+            }
+        }
+    }
+
+    private var firstCompletionVIPNudgeCard: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(Color.weekyiiPrimary)
+                .frame(width: 30, height: 30)
+                .background(Color.weekyiiPrimary.opacity(0.12), in: Circle())
+
+            Button {
+                userSettings.hasDismissedFirstCompletionVIPNudge = true
+                paywallFeature = .themes
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(String(localized: "vip.nudge.completed.title", defaultValue: "今日全部兑现"))
+                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .foregroundStyle(Color.textPrimary)
+                    Text(String(localized: "vip.nudge.completed.subtitle", defaultValue: "免费体验 14 天 VIP，解锁高定主题与灵动模式"))
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(Color.textSecondary)
+                        .lineLimit(2)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                withAnimation(.snappy(duration: 0.2)) {
+                    userSettings.hasDismissedFirstCompletionVIPNudge = true
+                }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(Color.textTertiary)
+                    .frame(width: 26, height: 26)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .background(Color.backgroundSecondary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Color.weekyiiPrimary.opacity(0.18), lineWidth: 0.75)
         )
     }
     

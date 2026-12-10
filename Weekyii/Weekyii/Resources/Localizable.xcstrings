@@ -15582,6 +15582,22 @@
         }
       }
     },
+    "vip.benefit.unlimited": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beyond the 3-each free cap for long-term goals"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "突破各 3 个上限，承载长期目标"
+          }
+        }
+      }
+    },
     "vip.close": {
       "localizations": {
         "en": {
@@ -15594,6 +15610,214 @@
           "stringUnit": {
             "state": "translated",
             "value": "关闭"
+          }
+        }
+      }
+    },
+    "vip.compare.col.free": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免费版"
+          }
+        }
+      }
+    },
+    "vip.compare.core": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today · Week · Past · Pending"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天 · 本周 · 过去 · 未来"
+          }
+        }
+      }
+    },
+    "vip.compare.extensions": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Active Projects & Habits"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同时进行项目与习惯"
+          }
+        }
+      }
+    },
+    "vip.compare.flexible": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flexible Mode & Focus Countdown"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "灵动模式与专注倒计时"
+          }
+        }
+      }
+    },
+    "vip.compare.free_forever": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free Forever"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "永久免费"
+          }
+        }
+      }
+    },
+    "vip.compare.full_unlock": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full Access"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "永久解锁"
+          }
+        }
+      }
+    },
+    "vip.compare.included": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Included"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包含"
+          }
+        }
+      }
+    },
+    "vip.compare.quota_free": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3 Each"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "各 3 个"
+          }
+        }
+      }
+    },
+    "vip.compare.sync": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud Multi-Device Sync"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud 多端同步"
+          }
+        }
+      }
+    },
+    "vip.compare.themes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All Bespoke Dynamic Themes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全套高定动态主题"
+          }
+        }
+      }
+    },
+    "vip.compare.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free vs VIP"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "权益对比"
+          }
+        }
+      }
+    },
+    "vip.compare.tryon": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "10-Min Try-On"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "10 分钟试穿"
+          }
+        }
+      }
+    },
+    "vip.compare.unlimited": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlimited"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无限制"
           }
         }
       }
@@ -15982,6 +16206,22 @@
         }
       }
     },
+    "vip.feature.unlimited.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlimited Projects & Habits"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无限项目与习惯"
+          }
+        }
+      }
+    },
     "vip.gallery.sample": {
       "extractionState": "manual",
       "localizations": {
@@ -16059,6 +16299,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "管理订阅"
+          }
+        }
+      }
+    },
+    "vip.nudge.completed.subtitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try VIP free for 14 days to unlock bespoke themes & Flexible Mode"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免费体验 14 天 VIP，解锁高定主题与灵动模式"
+          }
+        }
+      }
+    },
+    "vip.nudge.completed.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every Promise Kept Today"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日全部兑现"
           }
         }
       }
@@ -16703,6 +16975,38 @@
         }
       }
     },
+    "vip.timeline.header": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try Free for %lld Days — Cancel Anytime"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前 %lld 天 0 元体验，随时可取消"
+          }
+        }
+      }
+    },
+    "vip.timeline.today.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "$0 today — unlock all themes, Flexible Mode, unlimited projects & habits, and iCloud Sync."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "0 元立即解锁全部主题、灵动模式、无限项目习惯与同步"
+          }
+        }
+      }
+    },
     "vip.title": {
       "localizations": {
         "en": {
@@ -16731,6 +17035,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "免费试用 %d 天"
+          }
+        }
+      }
+    },
+    "vip.tryon.action": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try 10 min"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "试穿 10 分钟"
+          }
+        }
+      }
+    },
+    "vip.tryon.active_pill": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trying · Unlock"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "试穿中 · 解锁"
+          }
+        }
+      }
+    },
+    "vip.tryon.banner": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trying \"%1$@\" · %2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在试穿「%1$@」· %2$@"
+          }
+        }
+      }
+    },
+    "vip.tryon.keep_trial": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Free 14d"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "14 天免费保留"
+          }
+        }
+      }
+    },
+    "vip.tryon.keep_unlock": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock Theme"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解锁主题"
           }
         }
       }

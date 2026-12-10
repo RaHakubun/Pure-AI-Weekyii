@@ -41,8 +41,24 @@ enum VIPFeature: String, Identifiable, Sendable {
     case cloudSync
     case flexibleMode
     case themes
+    case unlimitedExtensions
 
     var id: String { rawValue }
+}
+
+/// Soft-cap quota policy for free users. Existing records created before
+/// limits apply always remain readable, editable, and completable.
+enum VIPQuotaPolicy {
+    static let freeActiveProjectLimit = 3
+    static let freeActiveHabitLimit = 3
+
+    static func canCreateProject(activeProjectCount: Int, hasVIP: Bool) -> Bool {
+        hasVIP || activeProjectCount < freeActiveProjectLimit
+    }
+
+    static func canCreateHabit(activeHabitCount: Int, hasVIP: Bool) -> Bool {
+        hasVIP || activeHabitCount < freeActiveHabitLimit
+    }
 }
 
 extension WeekTheme {
