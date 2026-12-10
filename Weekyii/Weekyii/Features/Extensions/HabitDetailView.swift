@@ -651,7 +651,12 @@ private struct HabitHistorySection: View {
             case .completed:
                 Circle().fill(tint)
             case .missed:
-                Circle().fill(Color.taskDDL.opacity(0.4))
+                ZStack {
+                    Circle().fill(Color.taskDDL.opacity(isMini ? 0.22 : 0.14))
+                    Image(systemName: "xmark")
+                        .font(.system(size: isMini ? 5.5 : 8.5, weight: .bold))
+                        .foregroundStyle(Color.taskDDL)
+                }
             case .pending:
                 if isMini {
                     Circle().fill(Color.weekyiiPrimary)

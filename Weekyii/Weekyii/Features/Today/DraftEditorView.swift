@@ -19,9 +19,15 @@ struct DraftEditorView: View {
     @Environment(\.themeSkin) private var skin
     @State private var errorMessage: String?
     @State private var localEditMode: EditMode = .inactive
+    @AppStorage("weekyii.today.queueCompactGrouped") private var isGroupedCompactMode = true
+    @AppStorage("weekyii.today.queueSortStrategy") private var sortStrategyRaw = QueueSortStrategy.bySource.rawValue
     /// 每行实测高度。`List` 没有固有高度，只能用测量值给它一个恰好的框，
     /// 否则固定的估算高度会在最后一行下面留一条露出底色的空带。
     @State private var rowHeights: [Int: CGFloat] = [:]
+
+    private var currentSortStrategy: QueueSortStrategy {
+        QueueSortStrategy(rawValue: sortStrategyRaw) ?? .bySource
+    }
 
     /// 首帧还没量到行高时的估值，只为让 `List` 先把行摆出来。
     private static let estimatedRowHeight: CGFloat = 48
@@ -47,9 +53,15 @@ struct DraftEditorView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: WeekSpacing.md) {
+        VStack(alignment: .leading, spacing: WeekSpacing.sm) {
             header
-            guidance
+            if !tasks.isEmpty {
+                QueueIntensityTelemetryBar(
+                    day: day,
+                    queuedTasks: tasks,
+                    activeStrategy: currentSortStrategy
+                )
+            }
             taskList
         }
         .environment(\.editMode, $localEditMode)
@@ -79,6 +91,16 @@ struct DraftEditorView: View {
                 temperatureToggle
             }
 
+            if !tasks.isEmpty {
+                QueueLayoutToggleButton(isGroupedCompact: $isGroupedCompactMode)
+
+                QueueReshuffleButton(
+                    strategy: currentSortStrategy,
+                    isEnabled: tasks.count > 1 && !isEditing,
+                    onSelect: applyReshuffle
+                )
+            }
+
             actionButton(
                 systemName: "plus",
                 accessibilityLabel: "新增任务",
@@ -97,6 +119,16 @@ struct DraftEditorView: View {
                     localEditMode = isEditing ? .inactive : .active
                 }
             }
+        }
+    }
+
+    private func applyReshuffle(_ strategy: QueueSortStrategy) {
+        sortStrategyRaw = strategy.rawValue
+        do {
+            withAnimation(.snappy(duration: 0.26)) {
+                try? viewModel.reshuffleQueue(using: strategy)
+            }
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
         }
     }
 
@@ -191,6 +223,18 @@ struct DraftEditorView: View {
                 .font(.bodyMedium)
                 .foregroundColor(.textSecondary)
                 .padding(.vertical, WeekSpacing.lg)
+        } else if !isEditing && isGroupedCompactMode {
+            QueueGroupedSectionList(
+                tasks: tasks,
+                sortStrategy: currentSortStrategy,
+                canEdit: canEdit,
+                onTapTask: { task in
+                    if canEdit { onEditTask(task) }
+                },
+                onPromoteToFocus: presentationMode == .flexibleExecution ? onPromoteToFocus : nil,
+                onPostponeTask: onPostponeTask,
+                onMoveToSuspendedBox: onMoveToSuspendedBox
+            )
         } else {
             List {
                 ForEach(Array(tasks.enumerated()), id: \.element.id) { index, task in
@@ -395,5 +439,419 @@ private struct DraftRowHeightKey: PreferenceKey {
 
     static func reduce(value: inout [Int: CGFloat], nextValue: () -> [Int: CGFloat]) {
         value.merge(nextValue()) { _, new in new }
+    }
+}
+
+// MARK: - Queue Layout Toggle (Standard List vs Grouped Compact Sub-Zones)
+
+struct QueueLayoutToggleButton: View {
+    @Binding var isGroupedCompact: Bool
+
+    var body: some View {
+        Button {
+            withAnimation(.snappy(duration: 0.24)) {
+                isGroupedCompact.toggle()
+            }
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        } label: {
+            Image(systemName: isGroupedCompact ? "rectangle.grid.1x2" : "list.bullet")
+                .font(.system(size: 13.5, weight: .semibold))
+                .foregroundStyle(isGroupedCompact ? Color.weekyiiPrimary : Color.textSecondary)
+                .frame(width: 32, height: 32)
+                .background(
+                    isGroupedCompact ? Color.weekyiiPrimary.opacity(0.12) : Color.textTertiary.opacity(0.10),
+                    in: Circle()
+                )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isGroupedCompact ? "切换为标准列表" : "切换为分区紧凑视图")
+        .accessibilityIdentifier("queueLayoutToggleButton")
+    }
+}
+
+// MARK: - Queue Reshuffle Button (Tap Cycles Strategy, Long-Press Opens Menu)
+
+struct QueueReshuffleButton: View {
+    let strategy: QueueSortStrategy
+    let isEnabled: Bool
+    let onSelect: (QueueSortStrategy) -> Void
+
+    var body: some View {
+        Button {
+            onSelect(strategy.next)
+        } label: {
+            Image(systemName: "arrow.up.arrow.down")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(isEnabled ? Color.weekyiiPrimary : Color.textTertiary.opacity(0.45))
+                .frame(width: 32, height: 32)
+                .background(
+                    isEnabled ? Color.weekyiiPrimary.opacity(0.12) : Color.textTertiary.opacity(0.08),
+                    in: Circle()
+                )
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .contextMenu {
+            ForEach(QueueSortStrategy.allCases) { item in
+                Button {
+                    onSelect(item)
+                } label: {
+                    Label(
+                        item.title,
+                        systemImage: item == strategy ? "checkmark" : item.systemImage
+                    )
+                }
+            }
+        }
+        .accessibilityLabel("智能重排队列")
+        .accessibilityHint("轻按轮流切换排序方式，长按选择具体排序策略")
+        .accessibilityIdentifier("queueReshuffleButton")
+    }
+}
+
+// MARK: - Today Task Intensity & Pace Telemetry Strip
+
+struct QueueIntensityTelemetryBar: View {
+    let day: DayModel
+    let queuedTasks: [TaskItem]
+    let activeStrategy: QueueSortStrategy
+
+    private var totalRemainingCount: Int {
+        let focusCount = (day.status == .execute && day.focusTask != nil) ? 1 : 0
+        return queuedTasks.count + focusCount
+    }
+
+    private var remainingMinutesToCutoff: Int {
+        let now = Date()
+        let cal = WeekyiiTimeZone.calendar
+        var comps = cal.dateComponents([.year, .month, .day], from: now)
+        comps.hour = day.killTimeHour
+        comps.minute = day.killTimeMinute
+        guard let cutoff = cal.date(from: comps) else { return 0 }
+        return max(Int(cutoff.timeIntervalSince(now) / 60), 0)
+    }
+
+    private var formattedTimeLeft: String {
+        let mins = remainingMinutesToCutoff
+        if mins <= 0 { return "0m" }
+        let h = mins / 60
+        let m = mins % 60
+        if h > 0 && m > 0 { return "\(h)h \(m)m" }
+        if h > 0 { return "\(h)h" }
+        return "\(m)m"
+    }
+
+    private var avgMinutesPerTask: Int? {
+        guard totalRemainingCount > 0, remainingMinutesToCutoff > 0 else { return nil }
+        return max(remainingMinutesToCutoff / totalRemainingCount, 1)
+    }
+
+    var body: some View {
+        let projectCount = queuedTasks.filter { $0.project != nil }.count
+        let habitCount = queuedTasks.filter { $0.project == nil && $0.habit != nil }.count
+        let regularCount = max(queuedTasks.count - projectCount - habitCount, 0)
+        let total = max(queuedTasks.count, 1)
+
+        VStack(alignment: .leading, spacing: 7) {
+            // Thin segmented composition bar
+            GeometryReader { geo in
+                HStack(spacing: 2) {
+                    if projectCount > 0 {
+                        Capsule()
+                            .fill(Color.weekyiiPrimary)
+                            .frame(width: max(geo.size.width * CGFloat(projectCount) / CGFloat(total) - 2, 6))
+                    }
+                    if habitCount > 0 {
+                        Capsule()
+                            .fill(Color.accentGreen)
+                            .frame(width: max(geo.size.width * CGFloat(habitCount) / CGFloat(total) - 2, 6))
+                    }
+                    if regularCount > 0 {
+                        Capsule()
+                            .fill(Color.textTertiary.opacity(0.35))
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+            }
+            .frame(height: 5)
+
+            // Crisp single-line telemetry metrics
+            HStack(spacing: 6) {
+                Text(String(format: String(localized: "queue.telemetry.remaining", defaultValue: "剩余 %lld 项"), Int64(totalRemainingCount)))
+                    .fontWeight(.semibold)
+                    .foregroundStyle(Color.textPrimary)
+
+                Text("·")
+                    .foregroundStyle(Color.textTertiary)
+
+                Text(String(format: String(localized: "queue.telemetry.cutoff", defaultValue: "距截止 %@"), formattedTimeLeft))
+                    .foregroundStyle(Color.textSecondary)
+
+                if let avg = avgMinutesPerTask {
+                    Text("·")
+                        .foregroundStyle(Color.textTertiary)
+                    Text(String(format: String(localized: "queue.telemetry.pace", defaultValue: "约 %lld 分钟/项"), Int64(avg)))
+                        .foregroundStyle(Color.weekyiiPrimary)
+                }
+
+                Spacer(minLength: 4)
+
+                Text(activeStrategy.shortLabel)
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .foregroundStyle(Color.weekyiiPrimary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color.weekyiiPrimary.opacity(0.11), in: Capsule())
+            }
+            .font(.system(size: 11, weight: .medium, design: .rounded).monospacedDigit())
+            .lineLimit(1)
+            .minimumScaleFactor(0.85)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(Color.weekyiiPrimary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Color.weekyiiPrimary.opacity(0.14), lineWidth: 0.75)
+        )
+    }
+}
+
+// MARK: - Grouped Compact Sub-Zones (分小区紧凑队列视图)
+
+struct QueueGroupedSectionList: View {
+    let tasks: [TaskItem]
+    let sortStrategy: QueueSortStrategy
+    let canEdit: Bool
+    let onTapTask: (TaskItem) -> Void
+    let onPromoteToFocus: ((TaskItem) -> Void)?
+    let onPostponeTask: ((TaskItem) -> Void)?
+    let onMoveToSuspendedBox: ((TaskItem) -> Void)?
+
+    @Environment(\.taskTypePresentationCatalog) private var taskTypeCatalog
+    @State private var collapsedZoneIDs: Set<String> = []
+
+    private struct IndexedTask: Identifiable {
+        let queuePosition: Int // 1-based real execution order
+        let task: TaskItem
+        var id: UUID { task.id }
+    }
+
+    private struct SubZone: Identifiable {
+        let id: String
+        let title: String
+        let tint: Color
+        let icon: String
+        let items: [IndexedTask]
+    }
+
+    private var subZones: [SubZone] {
+        let indexed = tasks.enumerated().map { IndexedTask(queuePosition: $0.offset + 1, task: $0.element) }
+
+        if sortStrategy == .byType {
+            let order: [(TaskType, String, String, Color)] = [
+                (.ddl, String(localized: "task.type.ddl", defaultValue: "截止 / 紧急"), "flame.fill", .taskDDL),
+                (.regular, String(localized: "task.type.regular", defaultValue: "常规任务"), "circle.fill", .weekyiiPrimary),
+                (.leisure, String(localized: "task.type.leisure", defaultValue: "轻松 / 休闲"), "leaf.fill", .accentGreen)
+            ]
+            return order.compactMap { type, title, icon, tint in
+                let matched = indexed.filter { $0.task.taskType == type }
+                guard !matched.isEmpty else { return nil }
+                return SubZone(id: "type-\(type.rawValue)", title: title, tint: tint, icon: icon, items: matched)
+            }
+        }
+
+        // Source-based sub-zones: Project / Habit / Regular (respecting strategy priority order)
+        let projectItems = indexed.filter { $0.task.project != nil }
+        let habitItems = indexed.filter { $0.task.project == nil && $0.task.habit != nil }
+        let regularItems = indexed.filter { $0.task.project == nil && $0.task.habit == nil }
+
+        let projectZone = projectItems.isEmpty ? nil : SubZone(
+            id: "source-project",
+            title: String(localized: "queue.zone.project", defaultValue: "项目推进"),
+            tint: .weekyiiPrimary,
+            icon: "folder.fill",
+            items: projectItems
+        )
+        let habitZone = habitItems.isEmpty ? nil : SubZone(
+            id: "source-habit",
+            title: String(localized: "queue.zone.habit", defaultValue: "日常习惯"),
+            tint: .accentGreen,
+            icon: "leaf.fill",
+            items: habitItems
+        )
+        let regularZone = regularItems.isEmpty ? nil : SubZone(
+            id: "source-regular",
+            title: String(localized: "queue.zone.regular", defaultValue: "常规待办"),
+            tint: .textSecondary,
+            icon: "checklist",
+            items: regularItems
+        )
+
+        let ordered: [SubZone?] = sortStrategy == .habitFirst
+            ? [habitZone, projectZone, regularZone]
+            : [projectZone, habitZone, regularZone]
+        return ordered.compactMap { $0 }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(subZones) { zone in
+                let isCollapsed = collapsedZoneIDs.contains(zone.id)
+                VStack(alignment: .leading, spacing: 0) {
+                    // Collapsible sub-zone header
+                    Button {
+                        withAnimation(.snappy(duration: 0.22)) {
+                            if isCollapsed {
+                                collapsedZoneIDs.remove(zone.id)
+                            } else {
+                                collapsedZoneIDs.insert(zone.id)
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: zone.icon)
+                                .font(.system(size: 10.5, weight: .bold))
+                                .foregroundStyle(zone.tint)
+                            Text(zone.title)
+                                .font(.system(size: 12, weight: .bold, design: .rounded))
+                                .foregroundStyle(Color.textSecondary)
+                            Text("\(zone.items.count)")
+                                .font(.system(size: 10.5, weight: .bold, design: .rounded).monospacedDigit())
+                                .foregroundStyle(zone.tint)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 1.5)
+                                .background(zone.tint.opacity(0.12), in: Capsule())
+                            Spacer()
+                            Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(Color.textTertiary)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                    }
+                    .buttonStyle(.plain)
+
+                    if !isCollapsed {
+                        Divider().overlay(Color.textTertiary.opacity(0.12))
+
+                        VStack(spacing: 0) {
+                            ForEach(Array(zone.items.enumerated()), id: \.element.id) { idx, entry in
+                                compactQueueRow(entry: entry, zoneTint: zone.tint)
+                                if idx + 1 < zone.items.count {
+                                    Divider()
+                                        .overlay(Color.textTertiary.opacity(0.10))
+                                        .padding(.leading, 32)
+                                }
+                            }
+                        }
+                    }
+                }
+                .background(Color.backgroundSecondary.opacity(0.75), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(Color.textTertiary.opacity(0.13), lineWidth: 0.75)
+                )
+            }
+        }
+    }
+
+    private func compactQueueRow(entry: IndexedTask, zoneTint: Color) -> some View {
+        let task = entry.task
+        let taskType = taskTypeCatalog.resolve(idRaw: task.taskTypeIdRaw, fallback: task.taskType)
+        let barColor: Color = {
+            if let project = task.project {
+                return Color.weekyiiEmphasis(hex: project.color)
+            }
+            if task.habit != nil {
+                return Color.accentGreen
+            }
+            return taskType.color
+        }()
+
+        return Button {
+            onTapTask(task)
+        } label: {
+            HStack(spacing: 9) {
+                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                    .fill(barColor)
+                    .frame(width: 3, height: 26)
+
+                Text("\(entry.queuePosition)")
+                    .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                    .foregroundStyle(Color.textTertiary)
+                    .frame(width: 16, alignment: .center)
+
+                VStack(alignment: .leading, spacing: 2.5) {
+                    Text(task.title)
+                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Color.textPrimary)
+                        .lineLimit(1)
+
+                    HStack(spacing: 5) {
+                        if let project = task.project {
+                            Text(project.name)
+                                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                                .foregroundStyle(barColor)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1.5)
+                                .background(barColor.opacity(0.12), in: Capsule())
+                                .lineLimit(1)
+                        } else if task.habit != nil {
+                            Text(String(localized: "queue.tag.habit", defaultValue: "习惯"))
+                                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                                .foregroundStyle(Color.accentGreen)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1.5)
+                                .background(Color.accentGreen.opacity(0.12), in: Capsule())
+                        } else {
+                            Text(taskType.name)
+                                .font(.system(size: 10, weight: .medium, design: .rounded))
+                                .foregroundStyle(Color.textTertiary)
+                        }
+
+                        if !task.taskDescription.isEmpty {
+                            Text(task.taskDescription)
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(Color.textTertiary)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+
+                Spacer(minLength: 4)
+
+                if !task.steps.isEmpty {
+                    let done = task.steps.filter(\.isCompleted).count
+                    Text("\(done)/\(task.steps.count)")
+                        .font(.system(size: 10.5, weight: .semibold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(done == task.steps.count ? Color.accentGreen : Color.textSecondary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2.5)
+                        .background(Color.textTertiary.opacity(0.10), in: Capsule())
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            if let onPromoteToFocus {
+                Button("移到专注", systemImage: "scope") {
+                    onPromoteToFocus(task)
+                }
+            }
+            if let onPostponeTask {
+                Button("后移任务", systemImage: "calendar.badge.clock") {
+                    onPostponeTask(task)
+                }
+            }
+            if let onMoveToSuspendedBox {
+                Button("移入悬置箱", systemImage: "hourglass") {
+                    onMoveToSuspendedBox(task)
+                }
+            }
+        }
     }
 }

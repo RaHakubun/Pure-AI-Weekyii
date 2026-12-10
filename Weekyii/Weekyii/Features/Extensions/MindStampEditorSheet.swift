@@ -37,9 +37,18 @@ struct MindStampEditorSheet: View {
                     // Text input
                     WeekCard(accentColor: .accentPink) {
                         VStack(alignment: .leading, spacing: WeekSpacing.sm) {
-                            Text(String(localized: "mindstamp.editor.text"))
-                                .font(.bodyMedium)
-                                .foregroundColor(.textSecondary)
+                            HStack {
+                                Text(String(localized: "mindstamp.editor.text"))
+                                    .font(.bodyMedium)
+                                    .foregroundColor(.textSecondary)
+                                Spacer()
+                                Text(String(localized: "mindstamp.badge.life_patch", defaultValue: "人生补丁"))
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(Color.accentPink)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(Color.accentPink.opacity(0.12), in: Capsule())
+                            }
 
                             TextField(
                                 String(localized: "mindstamp.editor.text.placeholder"),
@@ -52,6 +61,31 @@ struct MindStampEditorSheet: View {
                             .background(Color.backgroundTertiary)
                             .cornerRadius(WeekRadius.small)
                             .accessibilityIdentifier("mindstampEditorTextField")
+
+                            if text.isEmpty {
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: 6) {
+                                        ForEach([
+                                            String(localized: "mindstamp.prompt.strength", defaultValue: "我的优点："),
+                                            String(localized: "mindstamp.prompt.weakness", defaultValue: "需要修补的习惯："),
+                                            String(localized: "mindstamp.prompt.thought", defaultValue: "今日碎碎念："),
+                                            String(localized: "mindstamp.prompt.reflection", defaultValue: "一段短感想：")
+                                        ], id: \.self) { starter in
+                                            Button {
+                                                text = starter
+                                            } label: {
+                                                Text(starter.replacingOccurrences(of: "：", with: ""))
+                                                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                                                    .foregroundStyle(Color.accentPink)
+                                                    .padding(.horizontal, 9)
+                                                    .padding(.vertical, 5)
+                                                    .background(Color.accentPink.opacity(0.10), in: Capsule())
+                                            }
+                                            .buttonStyle(.plain)
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
 

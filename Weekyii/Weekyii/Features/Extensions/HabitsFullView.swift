@@ -410,9 +410,14 @@ struct HabitsFullView: View {
             }
             .frame(width: 16, height: 16)
         case .missed:
-            Circle()
-                .fill(Color.taskDDL.opacity(colorScheme == .dark ? 0.62 : 0.48))
-                .frame(width: 9, height: 9)
+            ZStack {
+                Circle()
+                    .fill(Color.taskDDL.opacity(colorScheme == .dark ? 0.24 : 0.14))
+                Image(systemName: "xmark")
+                    .font(.system(size: 8.5, weight: .bold))
+                    .foregroundStyle(Color.taskDDL)
+            }
+            .frame(width: 16, height: 16)
         case .pendingToday:
             Circle()
                 .stroke(accent, style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [3, 3]))

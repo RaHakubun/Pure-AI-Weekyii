@@ -9525,4 +9525,39 @@ final class HealthHabitInsightsTests: XCTestCase {
         XCTAssertEqual(Int(img9x16?.size.width ?? 0), 360)
         XCTAssertEqual(Int(img9x16?.size.height ?? 0), 640)
     }
+
+    // MARK: - Queue Reshuffle & Guided Project Wizard
+
+    @MainActor
+    func testQueueSortStrategyOrdersByTypeSourceProjectAndHabit() {
+        let project = ProjectModel(name: "Ship 1.3", startDate: Date(), endDate: Date().addingDays(7))
+        let habit = HabitModel(name: "Read 20m", iconName: "book.fill", colorHex: "#43B07F", category: .learning, startDayId: Date().dayId)
+
+        let regularTask = TaskItem(title: "Regular", taskType: .regular, order: 1, zone: .draft)
+        let ddlTask = TaskItem(title: "Urgent", taskType: .ddl, order: 2, zone: .draft)
+        let habitTask = TaskItem(title: "Habit", taskType: .leisure, order: 3, zone: .draft)
+        habitTask.habit = habit
+        let projectTask = TaskItem(title: "Project", taskType: .regular, order: 4, zone: .draft)
+        projectTask.project = project
+
+        let input = [regularTask, ddlTask, habitTask, projectTask]
+
+        XCTAssertEqual(QueueSortStrategy.sorted(input, by: .byType).map(\.title), ["Urgent", "Regular", "Project", "Habit"])
+        XCTAssertEqual(QueueSortStrategy.sorted(input, by: .bySource).map(\.title), ["Project", "Habit", "Regular", "Urgent"])
+        XCTAssertEqual(QueueSortStrategy.sorted(input, by: .projectFirst).map(\.title), ["Project", "Regular", "Urgent", "Habit"])
+        XCTAssertEqual(QueueSortStrategy.sorted(input, by: .habitFirst).map(\.title), ["Habit", "Regular", "Urgent", "Project"])
+        XCTAssertEqual(QueueSortStrategy.byType.next, .bySource)
+        XCTAssertEqual(QueueSortStrategy.habitFirst.next, .byType)
+    }
+
+    @MainActor
+    func testCreateProjectWizardComposesStructuredDescription() {
+        XCTAssertEqual(CreateProjectSheet.composeDescription(outcome: "", notes: ""), "")
+        XCTAssertEqual(CreateProjectSheet.composeDescription(outcome: "Ship 1.3", notes: ""), "Ship 1.3")
+        XCTAssertEqual(CreateProjectSheet.composeDescription(outcome: "", notes: "No regressions"), "No regressions")
+        XCTAssertEqual(
+            CreateProjectSheet.composeDescription(outcome: "Ship 1.3", notes: "Milestone 1: QA"),
+            "目标：Ship 1.3\nMilestone 1: QA"
+        )
+    }
 }

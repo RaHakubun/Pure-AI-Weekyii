@@ -3,6 +3,78 @@ import Observation
 import SwiftData
 
 @MainActor
+enum QueueSortStrategy: String, CaseIterable, Identifiable, Sendable {
+    case byType
+    case bySource
+    case projectFirst
+    case habitFirst
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .byType: return String(localized: "queue.sort.by_type", defaultValue: "按任务类型归类")
+        case .bySource: return String(localized: "queue.sort.by_source", defaultValue: "按来源归类（项目 · 习惯 · 常规）")
+        case .projectFirst: return String(localized: "queue.sort.project_first", defaultValue: "项目优先")
+        case .habitFirst: return String(localized: "queue.sort.habit_first", defaultValue: "习惯优先")
+        }
+    }
+
+    var shortLabel: String {
+        switch self {
+        case .byType: return String(localized: "queue.sort.short.type", defaultValue: "按类型")
+        case .bySource: return String(localized: "queue.sort.short.source", defaultValue: "按来源")
+        case .projectFirst: return String(localized: "queue.sort.short.project", defaultValue: "项目优先")
+        case .habitFirst: return String(localized: "queue.sort.short.habit", defaultValue: "习惯优先")
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .byType: return "square.grid.2x2"
+        case .bySource: return "square.stack.3d.up"
+        case .projectFirst: return "folder.fill"
+        case .habitFirst: return "leaf.fill"
+        }
+    }
+
+    var next: QueueSortStrategy {
+        let all = Self.allCases
+        guard let idx = all.firstIndex(of: self) else { return .bySource }
+        return all[(idx + 1) % all.count]
+    }
+
+    static func sorted(_ tasks: [TaskItem], by strategy: QueueSortStrategy) -> [TaskItem] {
+        let indexed = Array(tasks.enumerated())
+        let ordered = indexed.sorted { lhs, rhs in
+            let lKey = sortRank(for: lhs.element, strategy: strategy)
+            let rKey = sortRank(for: rhs.element, strategy: strategy)
+            if lKey != rKey { return lKey < rKey }
+            return lhs.offset < rhs.offset
+        }
+        return ordered.map(\.element)
+    }
+
+    private static func sortRank(for task: TaskItem, strategy: QueueSortStrategy) -> Int {
+        switch strategy {
+        case .byType:
+            switch task.taskType {
+            case .ddl: return 0
+            case .regular: return 1
+            case .leisure: return 2
+            }
+        case .bySource:
+            if task.project != nil { return 0 }
+            if task.habit != nil { return 1 }
+            return 2
+        case .projectFirst:
+            return task.project != nil ? 0 : 1
+        case .habitFirst:
+            return task.habit != nil ? 0 : 1
+        }
+    }
+}
+
 @Observable
 final class TodayViewModel {
     enum KillTimeChangeImpact: Equatable {
@@ -325,6 +397,31 @@ final class TodayViewModel {
     func moveExecutionTasks(from source: IndexSet, to destination: Int) throws {
         let day = try resolveUnlockedFlexibleExecutionDay()
         try taskMutationService.moveTasks(in: day, zone: .frozen, from: source, to: destination)
+        try modelContext.save()
+        syncToday()
+    }
+
+    /// Reshuffles the pending queue in BOTH draft and execution states — including
+    /// strict mode — so the next task entering Focus always follows the current queue order.
+    func reshuffleQueue(using strategy: QueueSortStrategy) throws {
+        guard let day = resolveToday() else { throw WeekyiiError.dayNotFound(timeProvider.today.dayId) }
+
+        switch day.status {
+        case .draft, .empty:
+            let reordered = QueueSortStrategy.sorted(day.sortedDraftTasks, by: strategy)
+            for (index, task) in reordered.enumerated() {
+                task.order = index + 1
+            }
+        case .execute:
+            let reordered = QueueSortStrategy.sorted(day.frozenTasks, by: strategy)
+            let baseOrder = (day.focusTask?.order ?? 1) + 1
+            for (index, task) in reordered.enumerated() {
+                task.order = baseOrder + index
+            }
+        case .completed, .expired:
+            return
+        }
+
         try modelContext.save()
         syncToday()
     }

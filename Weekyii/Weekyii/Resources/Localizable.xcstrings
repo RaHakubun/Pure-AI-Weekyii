@@ -4553,6 +4553,22 @@
         }
       }
     },
+    "mindstamp.badge.life_patch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Life Patch"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "人生补丁"
+          }
+        }
+      }
+    },
     "mindstamp.deck.next": {
       "extractionState": "manual",
       "localizations": {
@@ -4803,13 +4819,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your mind stamp..."
+            "value": "Write a strength, flaw, stray thought, or short reflection…"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "写下这张呆胶布..."
+            "value": "记下自己的优缺点、碎碎念、短感想，或一句提醒自己的话…"
           }
         }
       }
@@ -4819,13 +4835,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Seal your thoughts, revisit when you start focus."
+            "value": "Record your strengths, flaws, stray thoughts, or short reflections — one appears at random when you start each day."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "贴下想记住的文字与图像，开始一天时再看一眼。"
+            "value": "呆胶布是你的人生补丁：记下自己的优缺点、碎碎念或短感想，每次开启今天时随机贴在心头。"
           }
         }
       }
@@ -4835,13 +4851,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No Mind Stamps Yet"
+            "value": "No Life Patches Yet"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "暂无呆胶布"
+            "value": "还没有贴过人生补丁"
           }
         }
       }
@@ -4909,6 +4925,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "无文字内容"
+          }
+        }
+      }
+    },
+    "mindstamp.prompt.reflection": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Short reflection: "
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一段短感想："
+          }
+        }
+      }
+    },
+    "mindstamp.prompt.strength": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My strength: "
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我的优点："
+          }
+        }
+      }
+    },
+    "mindstamp.prompt.thought": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stray thought: "
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日碎碎念："
+          }
+        }
+      }
+    },
+    "mindstamp.prompt.weakness": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Habit to patch: "
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要修补的习惯："
           }
         }
       }
@@ -9653,6 +9733,614 @@
           "stringUnit": {
             "state": "translated",
             "value": "拖拽磁贴可重排，右上角删除，右下角改尺寸"
+          }
+        }
+      }
+    },
+    "project.wizard.back": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上一步"
+          }
+        }
+      }
+    },
+    "project.wizard.dur.1m": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Month"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 个月"
+          }
+        }
+      }
+    },
+    "project.wizard.dur.1q": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quarter"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 季度"
+          }
+        }
+      }
+    },
+    "project.wizard.dur.1w": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Week"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 周"
+          }
+        }
+      }
+    },
+    "project.wizard.dur.2w": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2 Weeks"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2 周"
+          }
+        }
+      }
+    },
+    "project.wizard.next": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下一步"
+          }
+        }
+      }
+    },
+    "project.wizard.notes.placeholder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "e.g. acceptance criteria, risks, first-week milestone…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "例如：验收标准、关键风险、第一周里程碑…"
+          }
+        }
+      }
+    },
+    "project.wizard.outcome.label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expected Outcome (Optional)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "期望成果（选填）"
+          }
+        }
+      }
+    },
+    "project.wizard.outcome.placeholder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "e.g. Ship v1.3 with complete App Store review materials"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "例如：顺利发布 1.3 版本并完成审核材料"
+          }
+        }
+      }
+    },
+    "project.wizard.prompt.criteria": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Criteria: "
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "验收标准："
+          }
+        }
+      }
+    },
+    "project.wizard.prompt.milestone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First milestone: "
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "首个里程碑："
+          }
+        }
+      }
+    },
+    "project.wizard.prompt.risk": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Watch out for: "
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "注意事项："
+          }
+        }
+      }
+    },
+    "project.wizard.skip_notes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skip to Look"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跳过，去选外观"
+          }
+        }
+      }
+    },
+    "project.wizard.span_summary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld days · ~%2$lld weekly stages"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共 %1$lld 天 · 约 %2$lld 个推进周"
+          }
+        }
+      }
+    },
+    "project.wizard.step1.sub": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name it clearly and picture the finished outcome."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先给它起个明确的名字，再写一句完成时的画面。"
+          }
+        }
+      }
+    },
+    "project.wizard.step1.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What does this project achieve?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个项目想达成什么？"
+          }
+        }
+      }
+    },
+    "project.wizard.step2.sub": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your dates automatically shape weekly project stages and pacing."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "起止周期会直接生成项目的推进阶段与周期流逝标尺。"
+          }
+        }
+      }
+    },
+    "project.wizard.step2.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How long will it take?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打算用多久完成它？"
+          }
+        }
+      }
+    },
+    "project.wizard.step3.sub": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved cleanly into the project description — editable anytime."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这些灵活补充会和你的目标一起整理存入项目说明，随时可修改。"
+          }
+        }
+      }
+    },
+    "project.wizard.step3.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Any key constraints or notes?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还有哪些关键约束或备忘？"
+          }
+        }
+      }
+    },
+    "project.wizard.step4.sub": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Color, icon, and tile size appear immediately on your board."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "颜色、图标与磁贴尺寸都会立刻体现在你的项目看板中。"
+          }
+        }
+      }
+    },
+    "project.wizard.step4.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick its visual identity"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "为它挑一套专属外观"
+          }
+        }
+      }
+    },
+    "project.wizard.tile_size": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Default Tile Size"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "默认磁贴尺寸"
+          }
+        }
+      }
+    },
+    "queue.sort.by_source": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Group by Source (Project · Habit · Regular)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按来源归类（项目 · 习惯 · 常规）"
+          }
+        }
+      }
+    },
+    "queue.sort.by_type": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Group by Task Type"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按任务类型归类"
+          }
+        }
+      }
+    },
+    "queue.sort.habit_first": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Habits First"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "习惯优先"
+          }
+        }
+      }
+    },
+    "queue.sort.project_first": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projects First"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "项目优先"
+          }
+        }
+      }
+    },
+    "queue.sort.short.habit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Habits"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "习惯优先"
+          }
+        }
+      }
+    },
+    "queue.sort.short.project": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projects"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "项目优先"
+          }
+        }
+      }
+    },
+    "queue.sort.short.source": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By Source"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按来源"
+          }
+        }
+      }
+    },
+    "queue.sort.short.type": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By Type"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按类型"
+          }
+        }
+      }
+    },
+    "queue.tag.habit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Habit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "习惯"
+          }
+        }
+      }
+    },
+    "queue.telemetry.cutoff": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ to cutoff"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "距截止 %@"
+          }
+        }
+      }
+    },
+    "queue.telemetry.pace": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "~%lld min/task"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "约 %lld 分钟/项"
+          }
+        }
+      }
+    },
+    "queue.telemetry.remaining": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld left"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "剩余 %lld 项"
+          }
+        }
+      }
+    },
+    "queue.zone.habit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Habits"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日常习惯"
+          }
+        }
+      }
+    },
+    "queue.zone.project": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projects"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "项目推进"
+          }
+        }
+      }
+    },
+    "queue.zone.regular": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regular"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "常规待办"
           }
         }
       }

@@ -1381,26 +1381,19 @@ struct TodayView: View {
                             )
                         )
                     } else {
-                        VStack(alignment: .leading, spacing: WeekSpacing.md) {
-                            WeekSectionHeader(
-                                systemImage: "snowflake",
-                                title: String(localized: "frozen.title"),
-                                count: day.frozenTasks.count,
-                                tint: .weekyiiPrimary
-                            )
-
-                            FrozenZoneView(
-                                tasks: day.frozenTasks,
-                                showsProjectOrigin: true,
-                                showsHabitOrigin: true,
-                                onTapTask: { task in
-                                    selectedTaskForDetail = task
-                                },
-                                onPostponeTask: { task in
-                                    taskForPostpone = task
-                                }
-                            )
-                        }
+                        FrozenZoneView(
+                            day: day,
+                            viewModel: viewModel,
+                            tasks: day.frozenTasks,
+                            showsProjectOrigin: true,
+                            showsHabitOrigin: true,
+                            onTapTask: { task in
+                                selectedTaskForDetail = task
+                            },
+                            onPostponeTask: { task in
+                                taskForPostpone = task
+                            }
+                        )
                         .transition(
                             .asymmetric(
                                 insertion: .opacity.combined(with: .offset(y: -6)),
