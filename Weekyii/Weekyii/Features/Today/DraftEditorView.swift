@@ -737,26 +737,26 @@ struct QueueGroupedSectionList: View {
                             }
                         }
                     } label: {
-                        HStack(spacing: 6) {
+                        HStack(spacing: 7) {
                             Image(systemName: zone.icon)
-                                .font(.system(size: 10.5, weight: .bold))
+                                .font(.system(size: 12.5, weight: .bold))
                                 .foregroundStyle(zone.tint)
                             Text(zone.title)
-                                .font(.system(size: 12, weight: .bold, design: .rounded))
+                                .font(.system(size: 13.5, weight: .bold, design: .rounded))
                                 .foregroundStyle(Color.textSecondary)
                             Text("\(zone.items.count)")
-                                .font(.system(size: 10.5, weight: .bold, design: .rounded).monospacedDigit())
+                                .font(.system(size: 12, weight: .bold, design: .rounded).monospacedDigit())
                                 .foregroundStyle(zone.tint)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 1.5)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
                                 .background(zone.tint.opacity(0.12), in: Capsule())
                             Spacer()
                             Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
-                                .font(.system(size: 10, weight: .semibold))
+                                .font(.system(size: 11.5, weight: .semibold))
                                 .foregroundStyle(Color.textTertiary)
                         }
                         .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
+                        .padding(.vertical, 9.5)
                     }
                     .buttonStyle(.plain)
 
@@ -769,7 +769,7 @@ struct QueueGroupedSectionList: View {
                                 if idx + 1 < zone.items.count {
                                     Divider()
                                         .overlay(Color.textTertiary.opacity(0.10))
-                                        .padding(.leading, 32)
+                                        .padding(.leading, 36)
                                 }
                             }
                         }
@@ -800,47 +800,47 @@ struct QueueGroupedSectionList: View {
         return Button {
             onTapTask(task)
         } label: {
-            HStack(spacing: 9) {
+            HStack(spacing: 10) {
                 RoundedRectangle(cornerRadius: 1.5, style: .continuous)
                     .fill(barColor)
-                    .frame(width: 3, height: 26)
+                    .frame(width: 3, height: 30)
 
                 Text("\(entry.queuePosition)")
-                    .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                    .font(.system(size: 12, weight: .bold, design: .monospaced))
                     .foregroundStyle(Color.textTertiary)
-                    .frame(width: 16, alignment: .center)
+                    .frame(width: 18, alignment: .center)
 
-                VStack(alignment: .leading, spacing: 2.5) {
+                VStack(alignment: .leading, spacing: 3.5) {
                     Text(task.title)
-                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        .font(.system(size: 15.5, weight: .semibold, design: .rounded))
                         .foregroundStyle(Color.textPrimary)
                         .lineLimit(1)
 
-                    HStack(spacing: 5) {
+                    HStack(spacing: 6) {
                         if let project = task.project {
                             Text(project.name)
-                                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                                .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                                 .foregroundStyle(barColor)
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 1.5)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
                                 .background(barColor.opacity(0.12), in: Capsule())
                                 .lineLimit(1)
                         } else if task.habit != nil {
                             Text(String(localized: "queue.tag.habit", defaultValue: "习惯"))
-                                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                                .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                                 .foregroundStyle(Color.accentGreen)
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 1.5)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
                                 .background(Color.accentGreen.opacity(0.12), in: Capsule())
                         } else {
                             Text(taskType.name)
-                                .font(.system(size: 10, weight: .medium, design: .rounded))
+                                .font(.system(size: 11.5, weight: .medium, design: .rounded))
                                 .foregroundStyle(Color.textTertiary)
                         }
 
                         if !task.taskDescription.isEmpty {
                             Text(task.taskDescription)
-                                .font(.system(size: 10.5))
+                                .font(.system(size: 12))
                                 .foregroundStyle(Color.textTertiary)
                                 .lineLimit(1)
                         }
@@ -852,15 +852,15 @@ struct QueueGroupedSectionList: View {
                 if !task.steps.isEmpty {
                     let done = task.steps.filter(\.isCompleted).count
                     Text("\(done)/\(task.steps.count)")
-                        .font(.system(size: 10.5, weight: .semibold, design: .rounded).monospacedDigit())
+                        .font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
                         .foregroundStyle(done == task.steps.count ? Color.accentGreen : Color.textSecondary)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2.5)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
                         .background(Color.textTertiary.opacity(0.10), in: Capsule())
                 }
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 9)
+            .padding(.vertical, 10)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
