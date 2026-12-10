@@ -59,6 +59,10 @@ enum OnboardingEligibilityResolver {
 @MainActor
 private final class OnboardingSandboxEnvironment: ObservableObject {
     private static let ephemeralSuiteName = "com.fluentdesign.Weekyii.onboardingSandbox"
+    /// Retains ephemeral `UserSettings` / `AppState` instances across sandbox dismissal
+    /// to avoid the iOS 26 / Swift 6 `swift_task_deinitOnExecutorMainActorBackDeploy`
+    /// `SIGABRT` crash when deallocating `@MainActor` `ObservableObject` instances.
+    private static var retainedEphemeralHolders: [AnyObject] = []
 
     let container: ModelContainer
     let appState: AppState
@@ -90,6 +94,8 @@ private final class OnboardingSandboxEnvironment: ObservableObject {
 
         let sandboxAppState = AppState(defaults: defaults)
         self.appState = sandboxAppState
+        Self.retainedEphemeralHolders.append(sandboxSettings)
+        Self.retainedEphemeralHolders.append(sandboxAppState)
 
         let memContainer = (try? WeekyiiPersistence.makeModelContainer(inMemory: true))
             ?? (try! ModelContainer(for: WeekyiiPersistence.currentSchema, configurations: [ModelConfiguration(isStoredInMemoryOnly: true)]))
