@@ -2042,7 +2042,7 @@ private struct AstrolabeStatusIllustration: View {
     }
 }
 
-// MARK: - Celadon Status Illustration (Song Ru-Ware Lotus Bowl, Craggy Shanshui, Ice-Crackle & Kintsugi Gold)
+// MARK: - Celadon Status Illustration (Museum-Grade Song Shanshui & Ru-Ware Glaze Minimalism)
 
 private struct CeladonStatusIllustration: View {
     let renderingMode: ThemeStatusArtworkRenderingMode
@@ -2062,19 +2062,18 @@ private struct CeladonStatusIllustration: View {
 
     private func canvas(time: TimeInterval) -> some View {
         let isDark = colorScheme == .dark
-        let breathe = sin(time * 0.75) * 0.5 + 0.5
-        let drift = sin(time * 0.5)
-        let glintT = CGFloat((time * 0.18).truncatingRemainder(dividingBy: 1.0))
+        let breathe = sin(time * 0.65) * 0.5 + 0.5
+        let drift = sin(time * 0.4)
 
         return Canvas { context, size in
             let w = size.width
             let h = size.height
-            let waterY = h * 0.68
+            let waterY = h * 0.66
 
-            // 1. Rich Song Ru-ware sky-celadon glaze gradient
+            // 1. Generous Song celadon sky glaze (留白)
             let skyColors: [Color] = isDark
-                ? [Color(hex: "#081417"), Color(hex: "#10272B"), Color(hex: "#1B3D42")]
-                : [Color(hex: "#BBD9D0"), Color(hex: "#D4E8E1"), Color(hex: "#EBF4F0")]
+                ? [Color(hex: "#081417"), Color(hex: "#10272C"), Color(hex: "#1A3C41")]
+                : [Color(hex: "#C5DFD7"), Color(hex: "#DCECE6"), Color(hex: "#EFF6F3")]
             context.fill(
                 Path(CGRect(origin: .zero, size: size)),
                 with: .linearGradient(
@@ -2084,233 +2083,118 @@ private struct CeladonStatusIllustration: View {
                 )
             )
 
-            // 2. Authentic ceramic ice-crackle (蝉翼冰裂纹) etched across the glaze sky
-            let crackleStroke = isDark ? Color(hex: "#4B8285").opacity(0.24) : Color(hex: "#6E9A94").opacity(0.26)
-            var iceMesh = Path()
-            let meshLines: [(CGPoint, CGPoint)] = [
-                (CGPoint(x: w * 0.05, y: 0), CGPoint(x: w * 0.14, y: h * 0.24)),
-                (CGPoint(x: w * 0.14, y: h * 0.24), CGPoint(x: w * 0.02, y: h * 0.45)),
-                (CGPoint(x: w * 0.14, y: h * 0.24), CGPoint(x: w * 0.29, y: h * 0.18)),
-                (CGPoint(x: w * 0.29, y: h * 0.18), CGPoint(x: w * 0.36, y: 0)),
-                (CGPoint(x: w * 0.29, y: h * 0.18), CGPoint(x: w * 0.39, y: h * 0.38)),
-                (CGPoint(x: w * 0.80, y: 0), CGPoint(x: w * 0.88, y: h * 0.22)),
-                (CGPoint(x: w * 0.88, y: h * 0.22), CGPoint(x: w, y: h * 0.36)),
-                (CGPoint(x: w * 0.88, y: h * 0.22), CGPoint(x: w * 0.74, y: h * 0.38))
-            ]
-            for (a, b) in meshLines {
-                iceMesh.move(to: a)
-                iceMesh.addLine(to: b)
-            }
-            context.stroke(iceMesh, with: .color(crackleStroke), lineWidth: 0.65)
-
-            // 3. Moon (Luminous porcelain disc / Kintsugi golden crescent)
-            let moonCenter = CGPoint(x: w * 0.76, y: h * 0.28)
-            let moonR = min(w, h) * 0.13
-            let haloColor = isDark ? Color(hex: "#DFB36B") : Color(hex: "#FFFDF7")
+            // 2. Luminous porcelain moon (with soft atmospheric halo)
+            let moonCenter = CGPoint(x: w * 0.74, y: h * 0.30)
+            let moonR = min(w, h) * 0.135
+            let haloColor = isDark ? Color(hex: "#DFB36B") : Color(hex: "#FFFDF8")
             context.fill(
                 Path(ellipseIn: CGRect(
-                    x: moonCenter.x - moonR * 2.6,
-                    y: moonCenter.y - moonR * 2.6,
-                    width: moonR * 5.2,
-                    height: moonR * 5.2
+                    x: moonCenter.x - moonR * 2.8,
+                    y: moonCenter.y - moonR * 2.8,
+                    width: moonR * 5.6,
+                    height: moonR * 5.6
                 )),
                 with: .radialGradient(
-                    Gradient(colors: [haloColor.opacity(isDark ? 0.28 + breathe * 0.10 : 0.72), .clear]),
+                    Gradient(colors: [haloColor.opacity(isDark ? 0.26 + breathe * 0.08 : 0.78), .clear]),
                     center: moonCenter,
-                    startRadius: moonR * 0.35,
-                    endRadius: moonR * 2.6
+                    startRadius: moonR * 0.3,
+                    endRadius: moonR * 2.8
                 )
             )
             if isDark {
                 context.fill(
                     Path(ellipseIn: CGRect(x: moonCenter.x - moonR, y: moonCenter.y - moonR, width: moonR * 2, height: moonR * 2)),
-                    with: .color(Color(hex: "#F4D99E"))
+                    with: .color(Color(hex: "#F3D79B"))
                 )
-                let cutC = CGPoint(x: moonCenter.x - moonR * 0.42, y: moonCenter.y - moonR * 0.16)
+                let cutC = CGPoint(x: moonCenter.x - moonR * 0.42, y: moonCenter.y - moonR * 0.14)
                 let cutR = moonR * 0.90
                 context.fill(
                     Path(ellipseIn: CGRect(x: cutC.x - cutR, y: cutC.y - cutR, width: cutR * 2, height: cutR * 2)),
-                    with: .color(Color(hex: "#0E2327"))
+                    with: .color(Color(hex: "#0D2227"))
                 )
             } else {
                 context.fill(
                     Path(ellipseIn: CGRect(x: moonCenter.x - moonR, y: moonCenter.y - moonR, width: moonR * 2, height: moonR * 2)),
-                    with: .color(Color(hex: "#FFFDF8"))
+                    with: .color(Color(hex: "#FFFDF9"))
                 )
             }
 
-            // 4. Craggy Song Dynasty ink-wash mountains (angular brushwork peaks, NOT round sine hills!)
-            drawCraggyRange(
+            // 3. Painterly Song ink-wash mountains (two restrained, atmospheric layers)
+            drawSilkyRange(
                 in: &context,
                 w: w,
                 h: h,
                 baseY: waterY,
-                points: [
-                    (0.00, 0.56), (0.08, 0.40), (0.14, 0.46), (0.23, 0.22), (0.30, 0.38),
-                    (0.38, 0.30), (0.47, 0.50), (0.58, 0.42), (0.68, 0.52), (0.82, 0.34),
-                    (0.90, 0.24), (0.96, 0.42), (1.00, 0.48)
-                ],
-                topColor: isDark ? Color(hex: "#21494E") : Color(hex: "#73A19B"),
-                bottomColor: isDark ? Color(hex: "#10282C").opacity(0.6) : Color(hex: "#CFE3DC").opacity(0.4)
+                peaks: [(0.00, 0.56), (0.18, 0.30), (0.36, 0.48), (0.56, 0.42), (0.82, 0.34), (1.00, 0.52)],
+                topColor: isDark ? Color(hex: "#214B50").opacity(0.85) : Color(hex: "#7DA7A0").opacity(0.62),
+                bottomColor: isDark ? Color(hex: "#0E2529").opacity(0.35) : Color(hex: "#DCECE6").opacity(0.20)
             )
 
-            drawCraggyRange(
+            drawSilkyRange(
                 in: &context,
                 w: w,
                 h: h,
                 baseY: waterY,
-                points: [
-                    (0.00, 0.60), (0.07, 0.48), (0.15, 0.31), (0.21, 0.45), (0.29, 0.56),
-                    (0.42, 0.64), (0.64, 0.62), (0.79, 0.44), (0.87, 0.36), (0.94, 0.48), (1.00, 0.55)
-                ],
-                topColor: isDark ? Color(hex: "#153438") : Color(hex: "#3E7072"),
-                bottomColor: isDark ? Color(hex: "#0B1D20") : Color(hex: "#7EA8A3").opacity(0.65)
+                peaks: [(0.00, 0.62), (0.14, 0.44), (0.28, 0.58), (0.62, 0.65), (0.86, 0.46), (1.00, 0.58)],
+                topColor: isDark ? Color(hex: "#133236") : Color(hex: "#386A6C").opacity(0.82),
+                bottomColor: isDark ? Color(hex: "#0A1B1E") : Color(hex: "#78A49E").opacity(0.55)
             )
 
-            // Soft valley mist curling between peaks and water
-            let mistRect = CGRect(x: 0, y: waterY - h * 0.14, width: w, height: h * 0.24)
+            // Soft horizontal cloud mist drifting gently across mountain feet
+            let mistBand = CGRect(x: 0, y: waterY - h * 0.14, width: w, height: h * 0.24)
             context.fill(
-                Path(mistRect),
+                Path(mistBand),
                 with: .linearGradient(
-                    Gradient(colors: [.clear, (isDark ? Color(hex: "#264F54") : Color.white).opacity(isDark ? 0.26 : 0.46), .clear]),
-                    startPoint: CGPoint(x: 0, y: mistRect.minY),
-                    endPoint: CGPoint(x: 0, y: mistRect.maxY)
+                    Gradient(colors: [.clear, (isDark ? Color(hex: "#234C51") : Color.white).opacity(isDark ? 0.24 : 0.48), .clear]),
+                    startPoint: CGPoint(x: 0, y: mistBand.minY),
+                    endPoint: CGPoint(x: 0, y: mistBand.maxY)
                 )
             )
 
-            // 5. Calm celadon mirror water
+            // 4. Serene mirror water + moon reflection
             let waterRect = CGRect(x: 0, y: waterY, width: w, height: h - waterY)
             context.fill(
                 Path(waterRect),
                 with: .linearGradient(
                     Gradient(colors: isDark
-                        ? [Color(hex: "#10282C"), Color(hex: "#071316")]
-                        : [Color(hex: "#9EC2B9").opacity(0.68), Color(hex: "#D5E8E1")]),
+                        ? [Color(hex: "#0F262A"), Color(hex: "#071316")]
+                        : [Color(hex: "#A8C9C1").opacity(0.58), Color(hex: "#DCECE6")]),
                     startPoint: CGPoint(x: 0, y: waterY),
                     endPoint: CGPoint(x: 0, y: h)
                 )
             )
 
-            // 6. Signature Song Ru-Ware Celadon Lotus Bowl silhouette floating serenely on left-center water
-            let bowlCX = w * 0.27
-            let bowlBaseY = waterY + (h - waterY) * 0.42
-            let bowlW = min(w * 0.20, 56.0)
-            let bowlH = bowlW * 0.44
-            // Concentric water ripples around the lotus bowl
-            for rIdx in 0..<2 {
-                let rw = bowlW * (1.28 + CGFloat(rIdx) * 0.36 + CGFloat(breathe * 0.06))
-                let rh = bowlH * (0.28 + CGFloat(rIdx) * 0.14)
-                let rippleRect = CGRect(x: bowlCX - rw * 0.5, y: bowlBaseY - rh * 0.4, width: rw, height: rh)
-                context.stroke(
-                    Path(ellipseIn: rippleRect),
-                    with: .color((isDark ? Color(hex: "#DFB36B") : Color.white).opacity(isDark ? 0.32 - Double(rIdx) * 0.12 : 0.58 - Double(rIdx) * 0.20)),
-                    lineWidth: 0.9
-                )
-            }
-            var bowl = Path()
-            bowl.move(to: CGPoint(x: bowlCX - bowlW * 0.48, y: bowlBaseY - bowlH * 0.72))
-            bowl.addQuadCurve(
-                to: CGPoint(x: bowlCX - bowlW * 0.16, y: bowlBaseY - bowlH * 0.88),
-                control: CGPoint(x: bowlCX - bowlW * 0.32, y: bowlBaseY - bowlH * 1.02)
-            )
-            bowl.addQuadCurve(
-                to: CGPoint(x: bowlCX + bowlW * 0.16, y: bowlBaseY - bowlH * 0.88),
-                control: CGPoint(x: bowlCX, y: bowlBaseY - bowlH * 1.12)
-            )
-            bowl.addQuadCurve(
-                to: CGPoint(x: bowlCX + bowlW * 0.48, y: bowlBaseY - bowlH * 0.72),
-                control: CGPoint(x: bowlCX + bowlW * 0.32, y: bowlBaseY - bowlH * 1.02)
-            )
-            bowl.addCurve(
-                to: CGPoint(x: bowlCX + bowlW * 0.24, y: bowlBaseY - bowlH * 0.16),
-                control1: CGPoint(x: bowlCX + bowlW * 0.46, y: bowlBaseY - bowlH * 0.32),
-                control2: CGPoint(x: bowlCX + bowlW * 0.36, y: bowlBaseY - bowlH * 0.18)
-            )
-            bowl.addLine(to: CGPoint(x: bowlCX + bowlW * 0.30, y: bowlBaseY))
-            bowl.addLine(to: CGPoint(x: bowlCX - bowlW * 0.30, y: bowlBaseY))
-            bowl.addLine(to: CGPoint(x: bowlCX - bowlW * 0.24, y: bowlBaseY - bowlH * 0.16))
-            bowl.addCurve(
-                to: CGPoint(x: bowlCX - bowlW * 0.48, y: bowlBaseY - bowlH * 0.72),
-                control1: CGPoint(x: bowlCX - bowlW * 0.36, y: bowlBaseY - bowlH * 0.18),
-                control2: CGPoint(x: bowlCX - bowlW * 0.46, y: bowlBaseY - bowlH * 0.32)
-            )
-            bowl.closeSubpath()
-            context.fill(
-                bowl,
-                with: .linearGradient(
-                    Gradient(colors: isDark
-                        ? [Color(hex: "#468385"), Color(hex: "#1B4246")]
-                        : [Color(hex: "#7FB0AA"), Color(hex: "#295C60")]),
-                    startPoint: CGPoint(x: bowlCX, y: bowlBaseY - bowlH),
-                    endPoint: CGPoint(x: bowlCX, y: bowlBaseY)
-                )
-            )
-            context.stroke(
-                bowl,
-                with: .color((isDark ? Color(hex: "#DFB36B") : Color(hex: "#F6FAF8")).opacity(isDark ? 0.65 : 0.75)),
-                lineWidth: 0.9
-            )
-
-            // 7. Moon reflection shimmer on right water
-            let shimmerColor = isDark ? Color(hex: "#DFB36B") : Color.white
+            let shimmerColor = isDark ? Color(hex: "#E6BC72") : Color.white
             for idx in 0..<4 {
-                let rowY = waterY + (h - waterY) * (0.18 + CGFloat(idx) * 0.22)
-                let halfW = (moonR * (1.45 - CGFloat(idx) * 0.24)) + CGFloat(drift * 2.6)
-                let seg = Path(roundedRect: CGRect(x: moonCenter.x - halfW, y: rowY, width: halfW * 2, height: 1.7), cornerRadius: 0.85)
-                context.fill(seg, with: .color(shimmerColor.opacity(isDark ? (0.55 - Double(idx) * 0.10) : (0.64 - Double(idx) * 0.12))))
+                let rowY = waterY + (h - waterY) * (0.20 + CGFloat(idx) * 0.22)
+                let halfW = (moonR * (1.4 - CGFloat(idx) * 0.24)) + CGFloat(drift * 2.4)
+                let seg = Path(roundedRect: CGRect(x: moonCenter.x - halfW, y: rowY, width: halfW * 2, height: 1.5), cornerRadius: 0.75)
+                context.fill(seg, with: .color(shimmerColor.opacity(isDark ? (0.52 - Double(idx) * 0.10) : (0.68 - Double(idx) * 0.13))))
             }
 
-            // 8. Luminous Kintsugi gold repaired crackle vein + travelling specular glint
-            let goldBase = isDark ? Color(hex: "#E8BF73") : Color(hex: "#C59342")
-            let kPts: [CGPoint] = [
-                CGPoint(x: w * 0.44, y: 0),
-                CGPoint(x: w * 0.51, y: h * 0.24),
-                CGPoint(x: w * 0.58, y: h * 0.38),
-                CGPoint(x: w * 0.52, y: h * 0.64),
-                CGPoint(x: w * 0.61, y: h * 0.92)
-            ]
-            var kintsugi = Path()
-            kintsugi.move(to: kPts[0])
-            for pt in kPts.dropFirst() { kintsugi.addLine(to: pt) }
-            kintsugi.move(to: kPts[2])
-            kintsugi.addLine(to: CGPoint(x: w * 0.67, y: h * 0.50))
-
+            // 5. One whisper-fine Kintsugi gold horizon ripple catching light
+            var goldHorizon = Path()
+            goldHorizon.move(to: CGPoint(x: w * 0.12, y: waterY + 0.5))
+            goldHorizon.addLine(to: CGPoint(x: w * 0.88, y: waterY + 0.5))
             context.stroke(
-                kintsugi,
-                with: .color(goldBase.opacity(isDark ? 0.28 : 0.25)),
-                style: StrokeStyle(lineWidth: 3.4, lineCap: .round, lineJoin: .round)
-            )
-            context.stroke(
-                kintsugi,
-                with: .color(goldBase.opacity(isDark ? 0.72 + breathe * 0.18 : 0.76 + breathe * 0.16)),
-                style: StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round)
-            )
-
-            // Travelling golden glint bead along the main Kintsugi seam
-            let segIdx = min(Int(glintT * CGFloat(kPts.count - 1)), kPts.count - 2)
-            let localT = glintT * CGFloat(kPts.count - 1) - CGFloat(segIdx)
-            let gx = kPts[segIdx].x + (kPts[segIdx + 1].x - kPts[segIdx].x) * localT
-            let gy = kPts[segIdx].y + (kPts[segIdx + 1].y - kPts[segIdx].y) * localT
-            context.fill(
-                Path(ellipseIn: CGRect(x: gx - 5, y: gy - 5, width: 10, height: 10)),
-                with: .radialGradient(
-                    Gradient(colors: [Color(hex: "#FFF4D1").opacity(0.95), goldBase.opacity(0.0)]),
-                    center: CGPoint(x: gx, y: gy),
-                    startRadius: 0.5,
-                    endRadius: 5
-                )
-            )
-
-            // 9. Traditional Song vermilion potter's kiln seal (朱红窑印) in lower-left corner
-            let sealSize: CGFloat = 15
-            let sealRect = CGRect(x: 10, y: h - sealSize - 8, width: sealSize, height: sealSize)
-            let sealColor = isDark ? Color(hex: "#D66558") : Color(hex: "#B54336")
-            context.fill(Path(roundedRect: sealRect, cornerRadius: 2.5), with: .color(sealColor.opacity(0.90)))
-            context.stroke(
-                Path(roundedRect: sealRect.insetBy(dx: 2.2, dy: 2.2), cornerRadius: 1.2),
-                with: .color(Color(hex: "#FBF4E9").opacity(0.85)),
+                goldHorizon,
+                with: .linearGradient(
+                    Gradient(colors: [
+                        .clear,
+                        Color(hex: isDark ? "#DFB36B" : "#C59342").opacity(0.32 + breathe * 0.18),
+                        .clear
+                    ]),
+                    startPoint: CGPoint(x: w * 0.12, y: waterY),
+                    endPoint: CGPoint(x: w * 0.88, y: waterY)
+                ),
                 lineWidth: 0.9
             )
+
+            // 6. Quiet Song vermilion kiln seal (汝) tucked cleanly in lower-left
+            let sealSize: CGFloat = 14
+            let sealRect = CGRect(x: 10, y: h - sealSize - 8, width: sealSize, height: sealSize)
+            let sealColor = isDark ? Color(hex: "#C95E52") : Color(hex: "#B54336")
+            context.fill(Path(roundedRect: sealRect, cornerRadius: 2.5), with: .color(sealColor.opacity(0.86)))
             let sealText = Text("汝")
                 .font(.system(size: 8.5, weight: .bold, design: .serif))
                 .foregroundColor(Color(hex: "#FBF4E9"))
@@ -2318,20 +2202,31 @@ private struct CeladonStatusIllustration: View {
         }
     }
 
-    private func drawCraggyRange(
+    private func drawSilkyRange(
         in context: inout GraphicsContext,
         w: CGFloat,
         h: CGFloat,
         baseY: CGFloat,
-        points: [(CGFloat, CGFloat)],
+        peaks: [(CGFloat, CGFloat)],
         topColor: Color,
         bottomColor: Color
     ) {
-        guard let first = points.first else { return }
+        guard let first = peaks.first else { return }
         var path = Path()
         path.move(to: CGPoint(x: first.0 * w, y: baseY))
-        for pt in points {
-            path.addLine(to: CGPoint(x: pt.0 * w, y: pt.1 * h))
+        path.addLine(to: CGPoint(x: first.0 * w, y: first.1 * h))
+        for i in 1..<peaks.count {
+            let prev = peaks[i - 1]
+            let curr = peaks[i]
+            let midX = ((prev.0 + curr.0) * 0.5) * w
+            let midY = ((prev.1 + curr.1) * 0.5) * h
+            path.addQuadCurve(
+                to: CGPoint(x: midX, y: midY),
+                control: CGPoint(x: prev.0 * w, y: prev.1 * h)
+            )
+            if i == peaks.count - 1 {
+                path.addLine(to: CGPoint(x: curr.0 * w, y: curr.1 * h))
+            }
         }
         path.addLine(to: CGPoint(x: w, y: baseY))
         path.closeSubpath()
@@ -2339,7 +2234,7 @@ private struct CeladonStatusIllustration: View {
             path,
             with: .linearGradient(
                 Gradient(colors: [topColor, bottomColor]),
-                startPoint: CGPoint(x: 0, y: h * 0.20),
+                startPoint: CGPoint(x: 0, y: h * 0.24),
                 endPoint: CGPoint(x: 0, y: baseY)
             )
         )

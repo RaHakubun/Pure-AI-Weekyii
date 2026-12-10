@@ -1422,31 +1422,29 @@ extension ThemeSkin {
         )
     }()
 
-    /// 青瓷 · 宋代汝窑天青 × 金缮：浅色「雨过天青」温润青釉，深色「窑变夜青」沉静墨青，
-    /// 以宋瓷开片冰裂纹、金缮描金断纹与汝窑莲花碗/玉壶春瓶专属器物字形贯通全界面。
+    /// 青瓷 · 宋代汝窑天青 × 金缮：遵循 Apple Design 视觉克制与层级分化——
+    /// 仅专注主卡独享「深窑影青 + 金缮断纹」主器待遇；状态卡与队列卡保持素面温润白青瓷，
+    /// 以衬线标题配利落无衬线正文与 12 枚手绘宋瓷器物字形呈现静谧高级感。
     static let celadon: ThemeSkin = {
-        let glazeBorder = ThemeHexPair("#A9C6BE", "#2B4A4E")
+        let glazeBorder = ThemeHexPair("#B8D0C8", "#274448")
         let kintsugi = ThemeHexPair("#B8893A", "#DFB36B")
         let primaryInk = ThemeHexPair("#1E5054", "#74C0B9")
         return ThemeSkin(
-            typography: ThemeTypography(titleDesign: .serif, titleWeight: .semibold, bodyDesign: .serif),
+            typography: ThemeTypography(titleDesign: .serif, titleWeight: .semibold, bodyDesign: .default),
             radii: ThemeRadii(small: 8, medium: 12, large: 16, xlarge: 20),
             card: ThemeSurfaceSkin(
                 cornerRadius: 16,
-                borderWidth: 1,
+                borderWidth: 0.65,
                 border: glazeBorder,
-                fill: ThemeHexPair("#F7FBF9", "#132427"),
-                shadow: ThemeShadowSkin(color: ThemeHexPair("#1A173B3E", "#52000000"), radius: 13, x: 0, y: 5),
-                ornament: ThemeHexPair("#B8893A", "#DFB36B"),
-                innerGlow: ThemeHexPair("#CFE6DF", "#224A4E"),
-                kintsugiCrackle: ThemeHexPair("#C59A52", "#DFB36B")
+                fill: ThemeHexPair("#F9FCFA", "#132427"),
+                shadow: ThemeShadowSkin(color: ThemeHexPair("#12173B3E", "#4D000000"), radius: 14, x: 0, y: 5)
             ),
             row: ThemeRowSkin(
                 surface: ThemeSurfaceSkin(
                     cornerRadius: 12,
-                    borderWidth: 0.85,
-                    border: ThemeHexPair("#CEE0DA", "#233E42"),
-                    fill: ThemeHexPair("#FCFDFC", "#172B2E")
+                    borderWidth: 0.65,
+                    border: ThemeHexPair("#D6E5E0", "#223C40"),
+                    fill: ThemeHexPair("#FFFFFF", "#172B2E")
                 ),
                 barWidth: 0,
                 barCornerRadius: 0,
@@ -1454,20 +1452,20 @@ extension ThemeSkin {
                 typeChip: true,
                 chipSize: 30,
                 chipCornerRadius: 9,
-                chipFillOpacity: 0.14,
-                chipBorderOpacity: 0.28,
+                chipFillOpacity: 0.12,
+                chipBorderOpacity: 0.22,
                 rowWashOpacity: 0
             ),
             feature: ThemeFeatureSkin(
                 surface: ThemeSurfaceSkin(
                     cornerRadius: 18,
-                    borderWidth: 1.25,
+                    borderWidth: 1.15,
                     border: ThemeHexPair("#C89B54", "#DFB36B"),
-                    shadow: ThemeShadowSkin(color: ThemeHexPair("#34123134", "#66000000"), radius: 18, x: 0, y: 8),
-                    innerGlow: ThemeHexPair("#3B787B", "#2F666A"),
+                    shadow: ThemeShadowSkin(color: ThemeHexPair("#30123134", "#66000000"), radius: 18, x: 0, y: 8),
+                    innerGlow: ThemeHexPair("#346E72", "#2C6266"),
                     material: .gradient(
-                        top: ThemeHexPair("#1C464A", "#183B3F"),
-                        bottom: ThemeHexPair("#0F282B", "#0B1D20")
+                        top: ThemeHexPair("#1D474B", "#183B3F"),
+                        bottom: ThemeHexPair("#0E2629", "#0A1C1F")
                     ),
                     tooling: ThemeHexPair("#DFB36B", "#DFB36B"),
                     kintsugiCrackle: ThemeHexPair("#EBC77F", "#F2D28E")
@@ -1499,8 +1497,8 @@ extension ThemeSkin {
                 showsIcon: true,
                 iconInk: primaryInk,
                 countInk: primaryInk,
-                titleTracking: 0.9,
-                ruleWidth: 1,
+                titleTracking: 0.6,
+                ruleWidth: 0.75,
                 ruleEndMark: kintsugi
             ),
             onPrimary: ThemeHexPair("#FFFFFF", "#0D181A"),
@@ -1510,16 +1508,16 @@ extension ThemeSkin {
             glyphs: .celadon,
             icon: ThemeIconSkin(
                 cornerRadius: 10,
-                borderWidth: 0.9,
+                borderWidth: 0.75,
                 border: glazeBorder,
-                fill: ThemeHexPair("#E2EFEA", "#192F33"),
+                fill: ThemeHexPair("#E5F1ED", "#192F33"),
                 usesPrimaryInk: true
             ),
             gildedFill: ThemeGildedFill(
                 top: ThemeHexPair("#255B5F", "#DFB36B"),
                 bottom: ThemeHexPair("#184246", "#C49548"),
                 ink: ThemeHexPair("#FFFFFF", "#0D181A"),
-                hairline: ThemeHexPair("#80DFB36B", "#80FFF9EE")
+                hairline: ThemeHexPair("#70DFB36B", "#70FFF9EE")
             ),
             sceneBackdrop: .celadon
         )
@@ -2262,9 +2260,9 @@ private struct WeekThemePalettePair {
                     accentGreen: "#2C6D5B",
                     accentGreenLight: "#5B9E8A",
                     accentPink: "#B24B42",
-                    backgroundPrimary: "#D7E8E2",
-                    backgroundSecondary: "#F7FBF9",
-                    backgroundTertiary: "#E2EFEA",
+                    backgroundPrimary: "#DDECE6",
+                    backgroundSecondary: "#F9FCFA",
+                    backgroundTertiary: "#E5F1ED",
                     textPrimary: "#15282A",
                     textSecondary: "#455E60",
                     textTertiary: "#5C7375",

@@ -1991,133 +1991,82 @@ struct CeladonSceneBackground: View {
 
     var body: some View {
         let isDark = colorScheme == .dark
-        let crackleColor = isDark ? Color(hex: "#4A8185") : Color(hex: "#6F9C95")
-        let kintsugiGold = isDark ? Color(hex: "#E6BC72") : Color(hex: "#C59342")
-        let glazeTop = isDark ? Color(hex: "#0A1719") : Color(hex: "#C8DFD7")
-        let glazeMid = isDark ? Color(hex: "#102428") : Color(hex: "#DFECE7")
-        let glazeBottom = isDark ? Color(hex: "#0B191C") : Color(hex: "#C5DDD5")
+        let glazeTop = isDark ? Color(hex: "#091517") : Color(hex: "#D4E7E0")
+        let glazeMid = isDark ? Color(hex: "#0F2226") : Color(hex: "#E6F1ED")
+        let glazeBottom = isDark ? Color(hex: "#091619") : Color(hex: "#D0E4DC")
+        let ambientTint = isDark ? Color(hex: "#25575C") : Color.white
 
         ZStack {
             LinearGradient(
                 colors: [glazeTop, glazeMid, glazeBottom],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
+                startPoint: .top,
+                endPoint: .bottom
             )
 
-            // Porcelain glaze luster blooming from top-right
+            // Quiet porcelain glaze light bloom — distinct focal position per realm,
+            // zero stray scratch lines competing with navigation bars or segmented controls.
             RadialGradient(
-                colors: [
-                    (isDark ? Color(hex: "#275A5F") : Color.white).opacity(isDark ? 0.30 : 0.62),
-                    Color.clear
-                ],
-                center: .topTrailing,
-                startRadius: 8,
-                endRadius: 360
+                colors: [ambientTint.opacity(isDark ? 0.24 : 0.56), Color.clear],
+                center: glowAnchor,
+                startRadius: 12,
+                endRadius: 340
             )
 
             Canvas(opaque: false, rendersAsynchronously: true) { context, size in
                 let w = size.width
                 let h = size.height
 
-                // Faint Song celadon lotus-petal medallion behind upper-left header
-                let medalCenter = CGPoint(x: w * 0.14, y: h * 0.11)
-                let medalR = w * 0.19
-                context.stroke(
-                    Path(ellipseIn: CGRect(x: medalCenter.x - medalR, y: medalCenter.y - medalR, width: medalR * 2, height: medalR * 2)),
-                    with: .color(crackleColor.opacity(isDark ? 0.16 : 0.22)),
-                    lineWidth: 0.9
-                )
-                context.stroke(
-                    Path(ellipseIn: CGRect(x: medalCenter.x - medalR * 0.72, y: medalCenter.y - medalR * 0.72, width: medalR * 1.44, height: medalR * 1.44)),
-                    with: .color(kintsugiGold.opacity(isDark ? 0.18 : 0.22)),
-                    lineWidth: 0.7
-                )
-
-                // Visible porcelain ice-crackle (开片冰裂纹) + Kintsugi gold seams at upper-right & lower-left
-                drawCrackleNetwork(
-                    in: &context,
-                    origin: CGPoint(x: w * 0.98, y: h * 0.03),
-                    scale: min(w, h) * 0.44,
-                    mirrorX: true,
-                    crackleColor: crackleColor.opacity(isDark ? 0.36 : 0.42),
-                    kintsugiColor: kintsugiGold.opacity(isDark ? 0.50 : 0.56)
-                )
-
-                drawCrackleNetwork(
-                    in: &context,
-                    origin: CGPoint(x: w * 0.02, y: h * 0.93),
-                    scale: min(w, h) * 0.38,
-                    mirrorX: false,
-                    crackleColor: crackleColor.opacity(isDark ? 0.28 : 0.34),
-                    kintsugiColor: kintsugiGold.opacity(isDark ? 0.36 : 0.40)
-                )
-
-                // Craggy misty Song mountain horizon at bottom of screen
-                var mountain = Path()
-                mountain.move(to: CGPoint(x: 0, y: h))
-                mountain.addLine(to: CGPoint(x: 0, y: h * 0.91))
-                mountain.addLine(to: CGPoint(x: w * 0.14, y: h * 0.865))
-                mountain.addLine(to: CGPoint(x: w * 0.28, y: h * 0.90))
-                mountain.addLine(to: CGPoint(x: w * 0.46, y: h * 0.875))
-                mountain.addLine(to: CGPoint(x: w * 0.68, y: h * 0.915))
-                mountain.addLine(to: CGPoint(x: w * 0.86, y: h * 0.86))
-                mountain.addLine(to: CGPoint(x: w, y: h * 0.895))
-                mountain.addLine(to: CGPoint(x: w, y: h))
-                mountain.closeSubpath()
-
-                context.fill(
-                    mountain,
-                    with: .color((isDark ? Color(hex: "#1C4247") : Color(hex: "#8BB3AA")).opacity(isDark ? 0.34 : 0.26))
-                )
+                switch variant {
+                case .meridianDome:
+                    // Today: quiet misty horizon wash near bottom edge only
+                    var horizon = Path()
+                    horizon.move(to: CGPoint(x: 0, y: h))
+                    horizon.addLine(to: CGPoint(x: 0, y: h * 0.92))
+                    horizon.addQuadCurve(to: CGPoint(x: w * 0.48, y: h * 0.90), control: CGPoint(x: w * 0.24, y: h * 0.875))
+                    horizon.addQuadCurve(to: CGPoint(x: w, y: h * 0.91), control: CGPoint(x: w * 0.76, y: h * 0.935))
+                    horizon.addLine(to: CGPoint(x: w, y: h))
+                    horizon.closeSubpath()
+                    context.fill(
+                        horizon,
+                        with: .color((isDark ? Color(hex: "#193D42") : Color(hex: "#9EC0B8")).opacity(isDark ? 0.28 : 0.22))
+                    )
+                case .armillaryArchive:
+                    // Past: whisper-soft concentric jade-bi arc in lower-right corner
+                    let center = CGPoint(x: w * 0.92, y: h * 0.88)
+                    let outerR = w * 0.34
+                    context.stroke(
+                        Path(ellipseIn: CGRect(x: center.x - outerR, y: center.y - outerR, width: outerR * 2, height: outerR * 2)),
+                        with: .color((isDark ? Color(hex: "#3D7074") : Color(hex: "#86AEA7")).opacity(0.20)),
+                        lineWidth: 0.9
+                    )
+                    context.stroke(
+                        Path(ellipseIn: CGRect(x: center.x - outerR * 0.62, y: center.y - outerR * 0.62, width: outerR * 1.24, height: outerR * 1.24)),
+                        with: .color((isDark ? Color(hex: "#DFB36B") : Color(hex: "#B8893A")).opacity(0.18)),
+                        lineWidth: 0.75
+                    )
+                case .navigationChart, .nebulaConstellations, .horologyVault:
+                    // Subtle lower-left celadon glaze arc
+                    let center = CGPoint(x: w * 0.08, y: h * 0.92)
+                    let radius = w * 0.36
+                    context.stroke(
+                        Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)),
+                        with: .color((isDark ? Color(hex: "#3D7074") : Color(hex: "#86AEA7")).opacity(0.16)),
+                        lineWidth: 0.85
+                    )
+                }
             }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 
-    private func drawCrackleNetwork(
-        in context: inout GraphicsContext,
-        origin: CGPoint,
-        scale: CGFloat,
-        mirrorX: Bool,
-        crackleColor: Color,
-        kintsugiColor: Color
-    ) {
-        let sx: CGFloat = mirrorX ? -scale : scale
-        let sy: CGFloat = mirrorX ? scale : -scale
-
-        func pt(_ nx: CGFloat, _ ny: CGFloat) -> CGPoint {
-            CGPoint(x: origin.x + nx * sx, y: origin.y + ny * sy)
+    private var glowAnchor: UnitPoint {
+        switch variant {
+        case .meridianDome: return .top
+        case .armillaryArchive: return .topLeading
+        case .navigationChart: return .topTrailing
+        case .nebulaConstellations: return .center
+        case .horologyVault: return .top
         }
-
-        // Primary porcelain crackle polygon facets
-        let segments: [(CGPoint, CGPoint)] = [
-            (pt(0.00, 0.05), pt(0.28, 0.22)),
-            (pt(0.28, 0.22), pt(0.56, 0.16)),
-            (pt(0.28, 0.22), pt(0.36, 0.52)),
-            (pt(0.36, 0.52), pt(0.70, 0.46)),
-            (pt(0.36, 0.52), pt(0.14, 0.78)),
-            (pt(0.56, 0.16), pt(0.84, 0.30)),
-            (pt(0.70, 0.46), pt(0.95, 0.62)),
-            (pt(0.14, 0.78), pt(0.48, 0.88))
-        ]
-        var crackle = Path()
-        for (a, b) in segments {
-            crackle.move(to: a)
-            crackle.addLine(to: b)
-        }
-        context.stroke(crackle, with: .color(crackleColor), lineWidth: 0.75)
-
-        // Single delicate Kintsugi gold repaired seam along the main diagonal
-        var seam = Path()
-        seam.move(to: pt(0.00, 0.05))
-        seam.addLine(to: pt(0.28, 0.22))
-        seam.addLine(to: pt(0.36, 0.52))
-        seam.addLine(to: pt(0.70, 0.46))
-        context.stroke(
-            seam,
-            with: .color(kintsugiColor),
-            style: StrokeStyle(lineWidth: 1.05, lineCap: .round, lineJoin: .round)
-        )
     }
 }
