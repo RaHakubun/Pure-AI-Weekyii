@@ -2904,6 +2904,8 @@ private struct ThemePaletteMark: View {
             terminalMark
         case .cat:
             catMark
+        case .celadon:
+            celadonMark
         case .blueprint:
             blueprintMark
         default:
@@ -2919,6 +2921,21 @@ private struct ThemePaletteMark: View {
         HStack(spacing: 0) {
             Rectangle().fill(leading)
             Rectangle().fill(trailing)
+        }
+    }
+
+    /// 青瓷：汝窑天青釉面 + 一道金缮流金丝线。
+    private var celadonMark: some View {
+        ZStack {
+            splitBase(Color(hex: "#DCEBE6"), Color(hex: "#1E4448"))
+            Path { path in
+                path.move(to: CGPoint(x: 8, y: 24))
+                path.addLine(to: CGPoint(x: 14, y: 15))
+                path.addLine(to: CGPoint(x: 22, y: 6))
+                path.move(to: CGPoint(x: 14, y: 15))
+                path.addLine(to: CGPoint(x: 20, y: 19))
+            }
+            .stroke(Color(hex: "#DFB36B"), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
         }
     }
 

@@ -22,6 +22,7 @@ enum WeekTheme: String, CaseIterable, Codable, Identifiable {
     case terminal
     case cat
     case quenya
+    case celadon
     /// Retired identifier, kept only to decode and migrate existing selections.
     case ring
     /// Retired from 外观与主题. The case stays so a stored `"blueprint"` still
@@ -52,6 +53,7 @@ enum WeekTheme: String, CaseIterable, Codable, Identifiable {
         case .terminal: return String(localized: "theme.terminal.name", defaultValue: "终端")
         case .cat: return String(localized: "theme.cat.name", defaultValue: "猫猫")
         case .quenya: return String(localized: "theme.quenya.name", defaultValue: "昆雅")
+        case .celadon: return String(localized: "theme.celadon.name", defaultValue: "青瓷")
         case .ring: return String(localized: "theme.ring.name", defaultValue: "指环王")
         case .blueprint: return String(localized: "theme.blueprint.name", defaultValue: "蓝图")
         }
@@ -79,7 +81,7 @@ enum WeekTheme: String, CaseIterable, Codable, Identifiable {
             return .terminal
         case .blueprint:
             return .drafting
-        case .amber, .ocean, .forest, .rose, .lavender, .graphite, .sunset, .mint, .midnight, .lotr, .cat, .ring:
+        case .amber, .ocean, .forest, .rose, .lavender, .graphite, .sunset, .mint, .midnight, .lotr, .cat, .ring, .celadon:
             return .classic
         }
     }
@@ -777,6 +779,7 @@ enum ThemeSceneBackdrop: Equatable {
     case neon
     case paper
     case terminal
+    case celadon
 }
 
 struct ThemeSkin: Equatable {
@@ -835,6 +838,7 @@ extension WeekTheme {
         case .lotr: return .lotr
         case .cat: return .cat
         case .quenya: return .quenya
+        case .celadon: return .celadon
         case .ring: return .lotr
         case .amber, .ocean, .forest, .rose, .lavender, .graphite, .sunset, .mint, .midnight:
             return .classic
@@ -1411,6 +1415,96 @@ extension ThemeSkin {
                 hairline: ThemeHexPair("#66E5B968", "#66FFFDF6")
             ),
             sceneBackdrop: .astrolabe
+        )
+    }()
+
+    /// 青瓷 · 宋代汝窑天青 × 金缮：浅色「雨过天青」温润青釉，深色「窑变夜青」沉静墨青，
+    /// 以极细金缮描边与开片冰裂纹贯通全界面，专注卡片如窑火影青，温润克制。
+    static let celadon: ThemeSkin = {
+        let glazeBorder = ThemeHexPair("#BDD2CC", "#2A474B")
+        let kintsugi = ThemeHexPair("#B8893A", "#DFB36B")
+        let primaryInk = ThemeHexPair("#24585C", "#74C0B9")
+        return ThemeSkin(
+            typography: ThemeTypography(titleDesign: .serif, titleWeight: .semibold, bodyDesign: .default),
+            radii: ThemeRadii(small: 8, medium: 12, large: 16, xlarge: 20),
+            card: ThemeSurfaceSkin(
+                cornerRadius: 16,
+                borderWidth: 1,
+                border: glazeBorder,
+                fill: ThemeHexPair("#F8FBF9", "#142427"),
+                shadow: ThemeShadowSkin(color: ThemeHexPair("#14183A3D", "#4D000000"), radius: 12, x: 0, y: 5)
+            ),
+            row: ThemeRowSkin(
+                surface: ThemeSurfaceSkin(
+                    cornerRadius: 12,
+                    borderWidth: 0.85,
+                    border: ThemeHexPair("#D5E4DF", "#243D41"),
+                    fill: ThemeHexPair("#FFFFFF", "#182B2E")
+                ),
+                barWidth: 3,
+                barCornerRadius: 1.5
+            ),
+            feature: ThemeFeatureSkin(
+                surface: ThemeSurfaceSkin(
+                    cornerRadius: 18,
+                    borderWidth: 1.2,
+                    border: ThemeHexPair("#C89B54", "#DFB36B"),
+                    shadow: ThemeShadowSkin(color: ThemeHexPair("#2E143235", "#66000000"), radius: 16, x: 0, y: 7),
+                    material: .gradient(
+                        top: ThemeHexPair("#1E4448", "#1A3B3F"),
+                        bottom: ThemeHexPair("#122B2E", "#0D1F22")
+                    ),
+                    tooling: ThemeHexPair("#DFB36B", "#DFB36B")
+                ),
+                ink: ThemeHexPair("#F4F8F7"),
+                secondaryInk: ThemeHexPair("#B8D0CC"),
+                label: ThemeLabelSkin(kind: .spaced, ink: ThemeHexPair("#E5C07B")),
+                action: ThemeActionLook(
+                    kind: .capsule,
+                    ink: ThemeHexPair("#E6F2F0"),
+                    fill: ThemeHexPair("#254F54", "#204448"),
+                    border: ThemeHexPair("#5B8A87", "#4D7B78"),
+                    borderWidth: 1,
+                    glows: false
+                ),
+                primaryAction: ThemeActionLook(
+                    kind: .capsule,
+                    ink: ThemeHexPair("#162B2D"),
+                    fill: ThemeHexPair("#E8C784", "#DFB36B"),
+                    border: ThemeHexPair("#F4DCAA"),
+                    borderWidth: 1,
+                    glows: false
+                )
+            ),
+            badge: ThemeBadgeSkin(kind: .celestialDial, border: kintsugi),
+            section: ThemeSectionSkin(
+                count: .capsule,
+                rule: glazeBorder,
+                showsIcon: true,
+                iconInk: primaryInk,
+                countInk: primaryInk,
+                titleTracking: 0.6,
+                ruleWidth: 1,
+                ruleEndMark: kintsugi
+            ),
+            onPrimary: ThemeHexPair("#FFFFFF", "#0D181A"),
+            onSuccess: ThemeHexPair("#FFFFFF", "#0A1B17"),
+            backdrop: .none,
+            softShadows: true,
+            icon: ThemeIconSkin(
+                cornerRadius: 10,
+                borderWidth: 0.85,
+                border: glazeBorder,
+                fill: ThemeHexPair("#E5F0EC", "#1A2F33"),
+                usesPrimaryInk: true
+            ),
+            gildedFill: ThemeGildedFill(
+                top: ThemeHexPair("#2C666A", "#DFB36B"),
+                bottom: ThemeHexPair("#1D4B4F", "#C49548"),
+                ink: ThemeHexPair("#FFFFFF", "#0D181A"),
+                hairline: ThemeHexPair("#66DFB36B", "#66FFF9EE")
+            ),
+            sceneBackdrop: .celadon
         )
     }()
 }
@@ -2139,6 +2233,53 @@ private struct WeekThemePalettePair {
                     textPrimary: "#F0E5D4", textSecondary: "#C5B29A", textTertiary: "#998672",
                     taskRegular: "#A6B797", taskRegularBg: "#283023", taskDDL: "#D5A28D", taskDDLBg: "#392720",
                     taskLeisure: "#C0AC83", taskLeisureBg: "#302A21")
+            )
+        case .celadon:
+            return WeekThemePalettePair(
+                light: WeekThemePalette(
+                    primary: "#24585C",
+                    primaryLight: "#4B8688",
+                    primaryDark: "#173D40",
+                    accentOrange: "#B07D32",
+                    accentOrangeLight: "#D6AE68",
+                    accentGreen: "#2F705E",
+                    accentGreenLight: "#5B9E8A",
+                    accentPink: "#AD646B",
+                    backgroundPrimary: "#EDF4F1",
+                    backgroundSecondary: "#F8FBF9",
+                    backgroundTertiary: "#DFECE7",
+                    textPrimary: "#182A2C",
+                    textSecondary: "#4B6365",
+                    textTertiary: "#607779",
+                    taskRegular: "#24585C",
+                    taskRegularBg: "#DFF0EC",
+                    taskDDL: "#A6463B",
+                    taskDDLBg: "#F5E2DF",
+                    taskLeisure: "#6B5E94",
+                    taskLeisureBg: "#EAE6F4"
+                ),
+                dark: WeekThemePalette(
+                    primary: "#74C0B9",
+                    primaryLight: "#A3DCD6",
+                    primaryDark: "#4B9690",
+                    accentOrange: "#DFB36B",
+                    accentOrangeLight: "#F0CFA0",
+                    accentGreen: "#6AC2A5",
+                    accentGreenLight: "#98DEC6",
+                    accentPink: "#DC8F98",
+                    backgroundPrimary: "#0D181A",
+                    backgroundSecondary: "#142427",
+                    backgroundTertiary: "#1D3236",
+                    textPrimary: "#EAF3F1",
+                    textSecondary: "#9FB8B6",
+                    textTertiary: "#769492",
+                    taskRegular: "#74C0B9",
+                    taskRegularBg: "#183335",
+                    taskDDL: "#E27D70",
+                    taskDDLBg: "#361E1C",
+                    taskLeisure: "#B2A1E0",
+                    taskLeisureBg: "#252038"
+                )
             )
         case .astrolabe:
             return WeekThemePalettePair(

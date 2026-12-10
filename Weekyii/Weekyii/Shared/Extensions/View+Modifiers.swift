@@ -580,6 +580,8 @@ struct ThemeSceneBackdropCanvas: View {
             PaperSceneBackground(variant: variant, animationsActive: animationsActive)
         case .terminal:
             TerminalSceneBackground(variant: variant, animationsActive: animationsActive)
+        case .celadon:
+            CeladonSceneBackground(variant: variant, animationsActive: animationsActive)
         case nil:
             EmptyView()
         }

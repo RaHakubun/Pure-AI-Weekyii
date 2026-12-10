@@ -2752,6 +2752,7 @@ private struct StartFlowWarningStepView: View {
             case .brutal: return "NEXT"
             case .neon: return "INITIALIZE"
             case .paper: return "启封继续"
+            case .celadon: return "温瓷启程"
             case .terminal: return "[ NEXT -> ]"
             default: return "继续"
             }
@@ -3205,6 +3206,7 @@ private struct HoldToStartButton: View {
         case .brutal: return "PRESS & HOLD TO COMMIT"
         case .neon: return "按住完成神经同步启动"
         case .paper: return "长按落印，启封今日书页"
+        case .celadon: return "长按温瓷落定，开启今日青瓷一页"
         case .terminal: return "// hold 0.75s to commit today's queue"
         default: return "按住不放，完成今日启动仪式"
         }
@@ -6376,6 +6378,8 @@ private struct FocusExecutionModeSwitch: View {
                 neonLaserSwitch
             case .paper:
                 paperStampSwitch
+            case .celadon:
+                celadonKilnSwitch
             case .terminal:
                 terminalConsoleSwitch
             default:
@@ -6905,7 +6909,103 @@ private struct FocusExecutionModeSwitch: View {
         )
     }
 
-    // MARK: 8. Terminal (Retro CRT ASCII Bracket Selector)
+    // MARK: 8. Celadon (Song Ru-Ware Porcelain & Kintsugi Gold Seal Switch)
+
+    private var celadonKilnSwitch: some View {
+        let glazeDark = Color(hex: "#0D1E21")
+        let celadonMist = Color(hex: "#D9EAE6")
+        let kintsugiTop = Color(hex: "#F2D79A")
+        let kintsugiMid = Color(hex: "#D5A75C")
+        let kintsugiDeep = Color(hex: "#946D2E")
+
+        return HStack(spacing: 2) {
+            celadonSegment(
+                title: strictTitle,
+                icon: "lock.fill",
+                isActive: !isFlexible,
+                kintsugiTop: kintsugiTop,
+                kintsugiMid: kintsugiMid,
+                glazeDark: glazeDark,
+                celadonMist: celadonMist,
+                showsVIPBadge: false
+            )
+            Circle()
+                .fill(kintsugiMid.opacity(0.60))
+                .frame(width: 3, height: 3)
+            celadonSegment(
+                title: flexibleTitle,
+                icon: "sparkles",
+                isActive: isFlexible,
+                kintsugiTop: kintsugiTop,
+                kintsugiMid: kintsugiMid,
+                glazeDark: glazeDark,
+                celadonMist: celadonMist,
+                showsVIPBadge: !hasVIPAccess
+            )
+        }
+        .padding(2.5)
+        .background(
+            Capsule(style: .continuous)
+                .fill(glazeDark.opacity(0.84))
+        )
+        .overlay(
+            Capsule(style: .continuous)
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [kintsugiTop.opacity(0.88), kintsugiMid.opacity(0.60), kintsugiDeep.opacity(0.88)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1.05
+                )
+        )
+    }
+
+    private func celadonSegment(
+        title: String,
+        icon: String,
+        isActive: Bool,
+        kintsugiTop: Color,
+        kintsugiMid: Color,
+        glazeDark: Color,
+        celadonMist: Color,
+        showsVIPBadge: Bool
+    ) -> some View {
+        HStack(spacing: showsVIPBadge ? 2.5 : 3.5) {
+            Image(systemName: icon)
+                .font(.system(size: 9.5, weight: .bold))
+            Text(title)
+                .font(.system(size: 10.5, weight: isActive ? .bold : .medium, design: .serif))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+            if showsVIPBadge {
+                Image(systemName: "crown.fill")
+                    .font(.system(size: 7.5, weight: .bold))
+            }
+        }
+        .foregroundColor(isActive ? glazeDark : celadonMist.opacity(0.90))
+        .padding(.horizontal, showsVIPBadge ? 6.5 : 8)
+        .padding(.vertical, 3.5)
+        .background {
+            if isActive {
+                Capsule(style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [kintsugiTop, kintsugiMid],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .overlay(
+                        Capsule(style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.42), lineWidth: 0.5)
+                    )
+                    .matchedGeometryEffect(id: "modeThumb", in: sliderNamespace)
+            }
+        }
+    }
+
+    // MARK: 9. Terminal (Retro CRT ASCII Bracket Selector)
 
     private var terminalConsoleSwitch: some View {
         let phosphor = Color(hex: "#33FF66")

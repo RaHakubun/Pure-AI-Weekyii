@@ -2,6 +2,17 @@
   "sourceLanguage": "en",
   "strings": {
     "": {},
+    " ": {},
+    "%@ %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@ %2$lld"
+          }
+        }
+      }
+    },
     "%@ · %@": {
       "localizations": {
         "en": {
@@ -71,16 +82,6 @@
         }
       }
     },
-    "%@, %@, %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "%1$@, %2$@, %3$@"
-          }
-        }
-      }
-    },
     "%@/%@": {
       "localizations": {
         "en": {
@@ -137,7 +138,9 @@
     },
     "%lld 个数据库文件": {},
     "%lld 天": {},
+    "%lld 遗忘": {},
     "%lld 项": {},
+    "%lld 项遗忘": {},
     "%lld%%": {},
     "%lld/%lld": {
       "localizations": {
@@ -171,7 +174,28 @@
         }
       }
     },
+    "%lld/%lld 完成": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$lld/%2$lld 完成"
+          }
+        }
+      }
+    },
     "%lld/7": {},
+    "%lldd": {},
+    "%lld×%lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$lld×%2$lld"
+          }
+        }
+      }
+    },
     "+%lld": {},
     "+%lld天": {},
     "/ %lld": {},
@@ -5858,6 +5882,7 @@
       }
     },
     "onboarding.step2.subtitle": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -5890,6 +5915,7 @@
       }
     },
     "onboarding.step3.cta_add": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -5906,6 +5932,7 @@
       }
     },
     "onboarding.step3.cta_later": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -5938,6 +5965,7 @@
       }
     },
     "onboarding.step3.placeholder": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -5954,6 +5982,7 @@
       }
     },
     "onboarding.step3.subtitle": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -5970,6 +5999,7 @@
       }
     },
     "onboarding.step3.suggestions": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -5986,6 +6016,7 @@
       }
     },
     "onboarding.step3.title": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6002,6 +6033,7 @@
       }
     },
     "onboarding.task.suggestion.1": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6018,6 +6050,7 @@
       }
     },
     "onboarding.task.suggestion.2": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6034,6 +6067,7 @@
       }
     },
     "onboarding.task.suggestion.3": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8431,6 +8465,7 @@
       }
     },
     "project.create.title": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8545,6 +8580,7 @@
       }
     },
     "project.detail.add_task": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8577,6 +8613,7 @@
       }
     },
     "project.detail.items_completed": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8609,6 +8646,7 @@
       }
     },
     "project.detail.monday_sunday": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8625,6 +8663,7 @@
       }
     },
     "project.detail.next": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8641,6 +8680,7 @@
       }
     },
     "project.detail.no_next": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8689,6 +8729,7 @@
       }
     },
     "project.detail.overdue_in_remaining": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8705,6 +8746,7 @@
       }
     },
     "project.detail.period": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8721,6 +8763,7 @@
       }
     },
     "project.detail.progress": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8737,6 +8780,7 @@
       }
     },
     "project.detail.select_day": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8753,6 +8797,7 @@
       }
     },
     "project.detail.week_completed": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8769,6 +8814,7 @@
       }
     },
     "project.detail.week_expired": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8817,6 +8863,7 @@
       }
     },
     "project.detail.weekly_tasks": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8833,6 +8880,7 @@
       }
     },
     "project.display.label": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8881,6 +8929,7 @@
       }
     },
     "project.display.track.heading": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8897,6 +8946,7 @@
       }
     },
     "project.display.track.summary": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -9107,6 +9157,7 @@
       }
     },
     "project.filter.label": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -9174,6 +9225,7 @@
       }
     },
     "project.stat.completed": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -9190,6 +9242,7 @@
       }
     },
     "project.stat.expired": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -9658,6 +9711,7 @@
       }
     },
     "project.tile.overdue": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -9674,6 +9728,7 @@
       }
     },
     "project.tile.overdue.compact": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -9754,6 +9809,7 @@
       }
     },
     "project.wizard.back": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10490,6 +10546,7 @@
       }
     },
     "queue.telemetry.cutoff": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10506,6 +10563,7 @@
       }
     },
     "queue.telemetry.pace": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10522,6 +10580,7 @@
       }
     },
     "queue.telemetry.remaining": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10586,6 +10645,7 @@
       }
     },
     "sandbox.action.done_focus": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10602,6 +10662,7 @@
       }
     },
     "sandbox.action.enter_real": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10634,6 +10695,7 @@
       }
     },
     "sandbox.action.prepare_start": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10666,6 +10728,7 @@
       }
     },
     "sandbox.add.placeholder": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10698,6 +10761,7 @@
       }
     },
     "sandbox.chip.1": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10714,6 +10778,7 @@
       }
     },
     "sandbox.chip.2": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10730,6 +10795,7 @@
       }
     },
     "sandbox.chip.3": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10746,6 +10812,7 @@
       }
     },
     "sandbox.closed.done.detail": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10762,6 +10829,7 @@
       }
     },
     "sandbox.closed.done.title": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10778,6 +10846,7 @@
       }
     },
     "sandbox.closed.expired.detail": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10794,6 +10863,7 @@
       }
     },
     "sandbox.closed.expired.title": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10810,6 +10880,7 @@
       }
     },
     "sandbox.cutoff.label": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10826,6 +10897,7 @@
       }
     },
     "sandbox.day.subtitle": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10842,6 +10914,7 @@
       }
     },
     "sandbox.day.title": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10858,6 +10931,7 @@
       }
     },
     "sandbox.draft.header": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10890,6 +10964,7 @@
       }
     },
     "sandbox.explore_vip": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10906,6 +10981,7 @@
       }
     },
     "sandbox.hint.step1": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10922,6 +10998,7 @@
       }
     },
     "sandbox.hint.step2": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10938,6 +11015,7 @@
       }
     },
     "sandbox.hint.step3": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10954,6 +11032,7 @@
       }
     },
     "sandbox.hint.step4.done": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10970,6 +11049,7 @@
       }
     },
     "sandbox.hint.step4.expired": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11050,6 +11130,7 @@
       }
     },
     "sandbox.real.hint.completed": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11066,6 +11147,7 @@
       }
     },
     "sandbox.real.hint.draft": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11082,6 +11164,7 @@
       }
     },
     "sandbox.real.hint.execute": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11098,6 +11181,7 @@
       }
     },
     "sandbox.real.hint.expired": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11114,6 +11198,7 @@
       }
     },
     "sandbox.replay": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11130,6 +11215,7 @@
       }
     },
     "sandbox.ritual.confirm": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11146,6 +11232,7 @@
       }
     },
     "sandbox.ritual.placeholder": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11162,6 +11249,7 @@
       }
     },
     "sandbox.ritual.subtitle": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11178,6 +11266,7 @@
       }
     },
     "sandbox.ritual.title": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11226,6 +11315,7 @@
       }
     },
     "sandbox.status.completed": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11242,6 +11332,7 @@
       }
     },
     "sandbox.status.draft": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11258,6 +11349,7 @@
       }
     },
     "sandbox.status.executing": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11274,6 +11366,7 @@
       }
     },
     "sandbox.status.expired": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11370,6 +11463,7 @@
       }
     },
     "sandbox.zone.complete": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11386,6 +11480,7 @@
       }
     },
     "sandbox.zone.focus": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11402,6 +11497,7 @@
       }
     },
     "sandbox.zone.frozen": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -12612,6 +12708,7 @@
       }
     },
     "settings.developer.simulate_vip": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -12628,6 +12725,7 @@
       }
     },
     "settings.developer.simulate_vip.subtitle": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -15388,6 +15486,7 @@
       }
     },
     "settings.theme.vip.footer.locked": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -16329,6 +16428,22 @@
         }
       }
     },
+    "theme.celadon.name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Celadon"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "青瓷"
+          }
+        }
+      }
+    },
     "theme.lotr.name": {
       "localizations": {
         "en": {
@@ -16750,6 +16865,50 @@
         }
       }
     },
+    "vip.benefit.flexible.detail": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "解冻队列、灵活插队与专注倒计时提醒"
+          }
+        }
+      }
+    },
+    "vip.benefit.flexible.title": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "灵动执行模式"
+          }
+        }
+      }
+    },
+    "vip.benefit.sync.detail": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "私有云同步，换机数据不丢失"
+          }
+        }
+      }
+    },
+    "vip.benefit.sync.title": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "iCloud 多端同步"
+          }
+        }
+      }
+    },
     "vip.benefit.themes": {
       "localizations": {
         "en": {
@@ -16762,6 +16921,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "%d 套主题，小组件同步"
+          }
+        }
+      }
+    },
+    "vip.benefit.themes.detail": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "星盘、魔戒、纸墨、猫等专属视觉与插画"
+          }
+        }
+      }
+    },
+    "vip.benefit.themes.title": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "全套高定动态主题"
           }
         }
       }
@@ -17515,6 +17696,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "今日全部兑现"
+          }
+        }
+      }
+    },
+    "vip.per_year": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": " / 年"
           }
         }
       }
@@ -18351,6 +18543,28 @@
         }
       }
     },
+    "vip.unit.month": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "月"
+          }
+        }
+      }
+    },
+    "vip.unit.year": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "年"
+          }
+        }
+      }
+    },
     "week.completed_days": {
       "localizations": {
         "en": {
@@ -18751,8 +18965,17 @@
         }
       }
     },
-    "~": {},
     "·": {},
+    "· %@ %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "· %1$@ %2$@"
+          }
+        }
+      }
+    },
     "· %lld%%": {},
     "· lúmë": {},
     "· sí": {},
@@ -18946,7 +19169,6 @@
         }
       }
     },
-    "仅重播庆祝": {},
     "今天不再自动启动；启动托管从明日起生效。": {
       "extractionState": "stale",
       "localizations": {
@@ -19069,7 +19291,6 @@
     },
     "今日待打卡": {},
     "今日手账启封": {},
-    "今日结算动画预览（%@）": {},
     "今日节奏": {
       "localizations": {
         "en": {
@@ -19246,6 +19467,7 @@
       }
     },
     "全局视图": {},
+    "共 %lld 周": {},
     "关闭全屏": {},
     "决定截止日：%@ 23:59": {},
     "决定该类型在截止提醒、未来标记和统计中的归类；名称、图标和颜色仍保持自定义。": {
@@ -19322,6 +19544,7 @@
         }
       }
     },
+    "剩 %lld 天": {},
     "单文件包含任务、项目、标签、图片与设置": {
       "localizations": {
         "en": {
@@ -19484,6 +19707,7 @@
       }
     },
     "周列表": {},
+    "周期流逝": {},
     "回滚到最新备份": {
       "localizations": {
         "en": {
@@ -19584,7 +19808,7 @@
         }
       }
     },
-    "完成今日最后一项专注任务": {},
+    "完成 %lld": {},
     "完成任务保留详情；过期任务仅保留数量。": {},
     "完成率 %@": {},
     "完成编辑": {},
@@ -19721,6 +19945,8 @@
         }
       }
     },
+    "已全部完成": {},
+    "已到期": {},
     "已圆满": {},
     "已完成": {
       "extractionState": "stale",
@@ -19790,6 +20016,7 @@
         }
       }
     },
+    "已过 %lld%%": {},
     "已选择": {
       "localizations": {
         "en": {
@@ -19807,6 +20034,8 @@
       }
     },
     "已遗忘": {},
+    "已遗忘 %lld 项": {},
+    "已遗忘 %lld 项 · 过期任务不保留详情": {},
     "已遗忘任务，无详情": {},
     "应用": {
       "extractionState": "stale",
@@ -20041,7 +20270,6 @@
         }
       }
     },
-    "当前主题：%@。点击下方按钮体验真实结算组件动画。": {},
     "当前数据库会被替换。完成后请立即完全退出并重新打开应用。": {
       "localizations": {
         "en": {
@@ -20075,6 +20303,7 @@
         }
       }
     },
+    "当前焦点": {},
     "当前项目状态不能执行该操作。": {
       "extractionState": "stale",
       "localizations": {
@@ -20420,6 +20649,10 @@
         }
       }
     },
+    "排入阶段": {},
+    "排进本周": {},
+    "推进进度": {},
+    "推进阶段": {},
     "提交修改": {
       "localizations": {
         "en": {
@@ -20568,6 +20801,7 @@
       }
     },
     "数据库不可用": {},
+    "整理与重排队列": {},
     "新任务类型": {
       "extractionState": "stale",
       "localizations": {
@@ -20778,6 +21012,8 @@
         }
       }
     },
+    "本周未安排": {},
+    "本周未安排 · 需补排": {},
     "本周还没有任务": {},
     "本周，共 %lld 项": {},
     "本地恢复点": {
@@ -20797,6 +21033,9 @@
       }
     },
     "本地数据库文件已替换为所选恢复点。为避免旧会话继续写入并覆盖新数据，请从系统后台上滑完全退出 Weekyii，然后重新打开。": {},
+    "本阶段尚未排期": {},
+    "本阶段无记录": {},
+    "本阶段遗忘 %lld 项": {},
     "查看任务详情": {},
     "查看当天": {},
     "校准今日星轨": {},
@@ -20816,7 +21055,6 @@
         }
       }
     },
-    "模拟「减少动效」降级": {},
     "此选择会用于以后每一次启动任务流。": {
       "extractionState": "stale",
       "localizations": {
@@ -20904,6 +21142,8 @@
       }
     },
     "添加": {},
+    "添加本周交付": {},
+    "添加本阶段交付": {},
     "点击任务可编辑；进入编辑模式后可删除并拖拽排序。": {},
     "点按后立即同步尚未结束的今日": {
       "localizations": {
@@ -20995,7 +21235,10 @@
     },
     "确认结项": {},
     "确认结项后，项目将进入只读状态。": {},
+    "移入悬置箱": {},
+    "移到专注": {},
     "空": {},
+    "空窗": {},
     "立下今日之誓": {},
     "立即重算状态": {
       "localizations": {
@@ -21013,6 +21256,9 @@
         }
       }
     },
+    "第 %lld 周": {},
+    "第 %lld 周 · 本周": {},
+    "第%lld周": {},
     "管理已完成项目": {
       "localizations": {
         "en": {
@@ -21117,6 +21363,7 @@
         }
       }
     },
+    "编辑项目": {},
     "编辑项目信息": {},
     "自动开始今日草稿任务": {
       "extractionState": "stale",
@@ -21193,6 +21440,7 @@
     },
     "调整顺序或删除任务": {},
     "趋势与洞察": {},
+    "轻按轮流切换排序方式，长按选择排序策略与显示方式": {},
     "轻点展开当天任务": {},
     "轻点日期展开": {},
     "轻点日期直接展开任务，也可双指缩放": {},
@@ -21302,7 +21550,7 @@
         }
       }
     },
-    "重播完整切换": {},
+    "遗忘 %lld": {},
     "重新打开": {
       "localizations": {
         "en": {
@@ -21359,7 +21607,6 @@
         }
       }
     },
-    "预览今日结算动画": {},
     "预览呆胶布图片": {},
     "颜色": {
       "localizations": {

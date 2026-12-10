@@ -27,6 +27,8 @@ struct ThemeStatusArtwork: View {
                 AstrolabeStatusIllustration(renderingMode: renderingMode)
             case .cat:
                 CatStatusIllustration(renderingMode: renderingMode)
+            case .celadon:
+                CeladonStatusIllustration(renderingMode: renderingMode)
             case .amber, .ocean, .forest, .rose, .lavender, .graphite, .mint, .midnight:
                 NarrativeThemeStatusIllustration(theme: theme, renderingMode: renderingMode)
             case .brutal, .neon, .paper, .terminal, .blueprint:
@@ -117,7 +119,7 @@ private struct NarrativeThemeStatusIllustration: View {
             MintGreenhouseScene(size: size, time: time)
         case .midnight:
             MidnightAuroraScene(size: size, time: time)
-        case .sunset, .lotr, .cat, .quenya, .astrolabe, .ring, .brutal, .neon, .paper, .terminal, .blueprint:
+        case .sunset, .lotr, .cat, .quenya, .celadon, .astrolabe, .ring, .brutal, .neon, .paper, .terminal, .blueprint:
             Color.clear
         }
     }
@@ -2037,6 +2039,207 @@ private struct AstrolabeStatusIllustration: View {
                 context.fill(disc, with: .color(brassBright))
             }
         }
+    }
+}
+
+// MARK: - Celadon Status Illustration (Song Ru-Ware Mountain Ink & Kintsugi Gold)
+
+private struct CeladonStatusIllustration: View {
+    let renderingMode: ThemeStatusArtworkRenderingMode
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.weekyiiReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let animate = renderingMode == .animated && !reduceMotion
+        if animate {
+            TimelineView(.animation(minimumInterval: 1.0 / 24.0)) { timeline in
+                canvas(time: timeline.date.timeIntervalSinceReferenceDate)
+            }
+        } else {
+            canvas(time: 0)
+        }
+    }
+
+    private func canvas(time: TimeInterval) -> some View {
+        let isDark = colorScheme == .dark
+        let breathe = sin(time * 0.7) * 0.5 + 0.5
+        let drift = sin(time * 0.45)
+
+        return Canvas { context, size in
+            let w = size.width
+            let h = size.height
+            let waterY = h * 0.67
+
+            // 1. Celadon sky glaze gradient
+            let skyColors: [Color] = isDark
+                ? [Color(hex: "#0A171A"), Color(hex: "#13292D"), Color(hex: "#1D3B40")]
+                : [Color(hex: "#D3E6E0"), Color(hex: "#E5F1EC"), Color(hex: "#F2F8F5")]
+            context.fill(
+                Path(CGRect(origin: .zero, size: size)),
+                with: .linearGradient(
+                    Gradient(colors: skyColors),
+                    startPoint: CGPoint(x: 0, y: 0),
+                    endPoint: CGPoint(x: 0, y: waterY)
+                )
+            )
+
+            // 2. Moon (Porcelain full moon in light mode / Kintsugi golden crescent in dark mode)
+            let moonCenter = CGPoint(x: w * 0.72, y: h * 0.29)
+            let moonR = min(w, h) * 0.135
+            let haloColor = isDark ? Color(hex: "#DFB36B") : Color.white
+            context.fill(
+                Path(ellipseIn: CGRect(
+                    x: moonCenter.x - moonR * 2.4,
+                    y: moonCenter.y - moonR * 2.4,
+                    width: moonR * 4.8,
+                    height: moonR * 4.8
+                )),
+                with: .radialGradient(
+                    Gradient(colors: [haloColor.opacity(isDark ? 0.24 + breathe * 0.08 : 0.65), .clear]),
+                    center: moonCenter,
+                    startRadius: moonR * 0.4,
+                    endRadius: moonR * 2.4
+                )
+            )
+            if isDark {
+                var crescent = Path()
+                crescent.addEllipse(in: CGRect(x: moonCenter.x - moonR, y: moonCenter.y - moonR, width: moonR * 2, height: moonR * 2))
+                context.fill(crescent, with: .color(Color(hex: "#F2D498")))
+                let cutCenter = CGPoint(x: moonCenter.x - moonR * 0.42, y: moonCenter.y - moonR * 0.18)
+                let cutR = moonR * 0.92
+                context.fill(
+                    Path(ellipseIn: CGRect(x: cutCenter.x - cutR, y: cutCenter.y - cutR, width: cutR * 2, height: cutR * 2)),
+                    with: .color(Color(hex: "#0F2226"))
+                )
+            } else {
+                context.fill(
+                    Path(ellipseIn: CGRect(x: moonCenter.x - moonR, y: moonCenter.y - moonR, width: moonR * 2, height: moonR * 2)),
+                    with: .color(Color(hex: "#FCFDFB").opacity(0.95))
+                )
+            }
+
+            // 3. Distant misty mountain ridge (back layer)
+            drawMountainRidge(
+                in: &context,
+                w: w,
+                baseY: waterY,
+                peaks: [(0.00, 0.56), (0.16, 0.36), (0.31, 0.48), (0.48, 0.32), (0.65, 0.47), (0.83, 0.34), (1.00, 0.50)],
+                h: h,
+                color: isDark ? Color(hex: "#1C3B3F").opacity(0.75) : Color(hex: "#A5C4BC").opacity(0.55)
+            )
+
+            // 4. Mid celadon ink peaks
+            drawMountainRidge(
+                in: &context,
+                w: w,
+                baseY: waterY,
+                peaks: [(0.00, 0.62), (0.12, 0.46), (0.24, 0.28), (0.37, 0.54), (0.56, 0.58), (0.76, 0.43), (0.90, 0.36), (1.00, 0.54)],
+                h: h,
+                color: isDark ? Color(hex: "#142E32").opacity(0.90) : Color(hex: "#6F9A96").opacity(0.68)
+            )
+
+            // 5. Foreground shadow-celadon silhouettes
+            drawMountainRidge(
+                in: &context,
+                w: w,
+                baseY: waterY,
+                peaks: [(0.00, 0.58), (0.10, 0.48), (0.22, 0.64), (0.44, 0.67), (0.78, 0.65), (0.91, 0.50), (1.00, 0.60)],
+                h: h,
+                color: isDark ? Color(hex: "#0C1F22") : Color(hex: "#39686A").opacity(0.82)
+            )
+
+            // 6. Calm mirror water & horizontal mist veil
+            let waterRect = CGRect(x: 0, y: waterY, width: w, height: h - waterY)
+            context.fill(
+                Path(waterRect),
+                with: .linearGradient(
+                    Gradient(colors: isDark
+                        ? [Color(hex: "#11282C"), Color(hex: "#0A171A")]
+                        : [Color(hex: "#B7D2CA").opacity(0.65), Color(hex: "#DCEBE6")]),
+                    startPoint: CGPoint(x: 0, y: waterY),
+                    endPoint: CGPoint(x: 0, y: h)
+                )
+            )
+
+            // Soft horizon mist band
+            let mistBand = CGRect(x: 0, y: waterY - h * 0.08, width: w, height: h * 0.16)
+            context.fill(
+                Path(mistBand),
+                with: .linearGradient(
+                    Gradient(colors: [.clear, (isDark ? Color(hex: "#274E52") : Color.white).opacity(isDark ? 0.22 : 0.42), .clear]),
+                    startPoint: CGPoint(x: 0, y: mistBand.minY),
+                    endPoint: CGPoint(x: 0, y: mistBand.maxY)
+                )
+            )
+
+            // 7. Moon reflection shimmer on water
+            let shimmerColor = isDark ? Color(hex: "#DFB36B") : Color.white
+            for idx in 0..<4 {
+                let rowY = waterY + (h - waterY) * (0.20 + CGFloat(idx) * 0.21)
+                let halfW = (moonR * (1.5 - CGFloat(idx) * 0.24)) + CGFloat(drift * 3.0)
+                let seg = Path(roundedRect: CGRect(x: moonCenter.x - halfW, y: rowY, width: halfW * 2, height: 1.6), cornerRadius: 0.8)
+                context.fill(seg, with: .color(shimmerColor.opacity(isDark ? (0.48 - Double(idx) * 0.09) : (0.55 - Double(idx) * 0.10))))
+            }
+
+            // 8. Signature Kintsugi gold repaired vein (金缮流金丝线)
+            var kintsugi = Path()
+            kintsugi.move(to: CGPoint(x: w * 0.34, y: waterY * 0.96))
+            kintsugi.addLine(to: CGPoint(x: w * 0.44, y: h * 0.42))
+            kintsugi.addLine(to: CGPoint(x: w * 0.54, y: h * 0.31))
+            kintsugi.addLine(to: CGPoint(x: w * 0.63, y: h * 0.12))
+            kintsugi.move(to: CGPoint(x: w * 0.54, y: h * 0.31))
+            kintsugi.addLine(to: CGPoint(x: w * 0.64, y: h * 0.44))
+
+            let goldBase = isDark ? Color(hex: "#DFB36B") : Color(hex: "#C89B54")
+            context.stroke(
+                kintsugi,
+                with: .color(goldBase.opacity(isDark ? 0.55 + breathe * 0.22 : 0.62 + breathe * 0.20)),
+                style: StrokeStyle(lineWidth: 1.15, lineCap: .round, lineJoin: .round)
+            )
+
+            // Subtle golden water-ripple thread in dark/light mode
+            var ripple = Path()
+            ripple.move(to: CGPoint(x: w * 0.26, y: waterY + (h - waterY) * 0.52))
+            ripple.addQuadCurve(
+                to: CGPoint(x: w * 0.62, y: waterY + (h - waterY) * 0.48),
+                control: CGPoint(x: w * 0.44, y: waterY + (h - waterY) * (0.34 + CGFloat(drift * 0.06)))
+            )
+            context.stroke(
+                ripple,
+                with: .color(goldBase.opacity(isDark ? 0.42 : 0.32)),
+                style: StrokeStyle(lineWidth: 0.9, lineCap: .round)
+            )
+        }
+    }
+
+    private func drawMountainRidge(
+        in context: inout GraphicsContext,
+        w: CGFloat,
+        baseY: CGFloat,
+        peaks: [(CGFloat, CGFloat)],
+        h: CGFloat,
+        color: Color
+    ) {
+        guard let first = peaks.first else { return }
+        var path = Path()
+        path.move(to: CGPoint(x: first.0 * w, y: baseY))
+        path.addLine(to: CGPoint(x: first.0 * w, y: first.1 * h))
+        for i in 1..<peaks.count {
+            let prev = peaks[i - 1]
+            let curr = peaks[i]
+            let midX = ((prev.0 + curr.0) * 0.5) * w
+            let midY = ((prev.1 + curr.1) * 0.5) * h
+            path.addQuadCurve(
+                to: CGPoint(x: midX, y: midY),
+                control: CGPoint(x: prev.0 * w, y: prev.1 * h)
+            )
+            if i == peaks.count - 1 {
+                path.addLine(to: CGPoint(x: curr.0 * w, y: curr.1 * h))
+            }
+        }
+        path.addLine(to: CGPoint(x: w, y: baseY))
+        path.closeSubpath()
+        context.fill(path, with: .color(color))
     }
 }
 

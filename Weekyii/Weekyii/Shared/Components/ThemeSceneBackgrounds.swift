@@ -1977,3 +1977,141 @@ struct TerminalSceneBackground: View {
         }
     }
 }
+
+// MARK: - 8. Celadon Scene Background (Song Dynasty Ru-Ware Ice-Crackle & Kintsugi Gold)
+
+/// Five-realm Song Dynasty Ru-ware porcelain backdrop for the Celadon (`青瓷`) VIP theme:
+/// translucent celadon glaze wash, ultra-delicate geometric ice-crackle (冰裂纹 / 开片)
+/// hairlines, and a single subtle Kintsugi gold seam catching light near the corners.
+struct CeladonSceneBackground: View {
+    let variant: AstrolabeSceneVariant
+    var animationsActive: Bool = false
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let isDark = colorScheme == .dark
+        let crackleColor = isDark ? Color(hex: "#3E6B6E") : Color(hex: "#9BBAB3")
+        let kintsugiGold = isDark ? Color(hex: "#DFB36B") : Color(hex: "#C89B54")
+        let mistWash = isDark ? Color(hex: "#163034") : Color(hex: "#DCEBE6")
+
+        ZStack {
+            LinearGradient(
+                colors: [
+                    Color.backgroundPrimary,
+                    mistWash.opacity(isDark ? 0.42 : 0.45),
+                    Color.backgroundPrimary
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+
+            // Soft porcelain glaze sheen at top-right
+            RadialGradient(
+                colors: [
+                    (isDark ? Color(hex: "#265559") : Color.white).opacity(isDark ? 0.22 : 0.55),
+                    Color.clear
+                ],
+                center: .topTrailing,
+                startRadius: 10,
+                endRadius: 340
+            )
+
+            Canvas(opaque: false, rendersAsynchronously: true) { context, size in
+                let w = size.width
+                let h = size.height
+
+                // Subtle porcelain ice-crackle network (开片冰裂纹) anchored near corners
+                drawCrackleNetwork(
+                    in: &context,
+                    origin: CGPoint(x: w * 0.96, y: h * 0.04),
+                    scale: min(w, h) * 0.34,
+                    mirrorX: true,
+                    crackleColor: crackleColor.opacity(isDark ? 0.26 : 0.32),
+                    kintsugiColor: kintsugiGold.opacity(isDark ? 0.36 : 0.40)
+                )
+
+                drawCrackleNetwork(
+                    in: &context,
+                    origin: CGPoint(x: w * 0.04, y: h * 0.90),
+                    scale: min(w, h) * 0.28,
+                    mirrorX: false,
+                    crackleColor: crackleColor.opacity(isDark ? 0.20 : 0.24),
+                    kintsugiColor: kintsugiGold.opacity(isDark ? 0.22 : 0.24)
+                )
+
+                // Soft Song mountain silhouette horizon at the very bottom
+                var mountain = Path()
+                mountain.move(to: CGPoint(x: 0, y: h))
+                mountain.addLine(to: CGPoint(x: 0, y: h * 0.93))
+                mountain.addQuadCurve(
+                    to: CGPoint(x: w * 0.36, y: h * 0.91),
+                    control: CGPoint(x: w * 0.18, y: h * 0.87)
+                )
+                mountain.addQuadCurve(
+                    to: CGPoint(x: w * 0.72, y: h * 0.925),
+                    control: CGPoint(x: w * 0.54, y: h * 0.945)
+                )
+                mountain.addQuadCurve(
+                    to: CGPoint(x: w, y: h * 0.895),
+                    control: CGPoint(x: w * 0.88, y: h * 0.875)
+                )
+                mountain.addLine(to: CGPoint(x: w, y: h))
+                mountain.closeSubpath()
+
+                context.fill(
+                    mountain,
+                    with: .color((isDark ? Color(hex: "#1E4246") : Color(hex: "#B7D0C9")).opacity(isDark ? 0.28 : 0.22))
+                )
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func drawCrackleNetwork(
+        in context: inout GraphicsContext,
+        origin: CGPoint,
+        scale: CGFloat,
+        mirrorX: Bool,
+        crackleColor: Color,
+        kintsugiColor: Color
+    ) {
+        let sx: CGFloat = mirrorX ? -scale : scale
+        let sy: CGFloat = mirrorX ? scale : -scale
+
+        func pt(_ nx: CGFloat, _ ny: CGFloat) -> CGPoint {
+            CGPoint(x: origin.x + nx * sx, y: origin.y + ny * sy)
+        }
+
+        // Primary porcelain crackle polygon facets
+        let segments: [(CGPoint, CGPoint)] = [
+            (pt(0.00, 0.05), pt(0.28, 0.22)),
+            (pt(0.28, 0.22), pt(0.56, 0.16)),
+            (pt(0.28, 0.22), pt(0.36, 0.52)),
+            (pt(0.36, 0.52), pt(0.70, 0.46)),
+            (pt(0.36, 0.52), pt(0.14, 0.78)),
+            (pt(0.56, 0.16), pt(0.84, 0.30)),
+            (pt(0.70, 0.46), pt(0.95, 0.62)),
+            (pt(0.14, 0.78), pt(0.48, 0.88))
+        ]
+        var crackle = Path()
+        for (a, b) in segments {
+            crackle.move(to: a)
+            crackle.addLine(to: b)
+        }
+        context.stroke(crackle, with: .color(crackleColor), lineWidth: 0.75)
+
+        // Single delicate Kintsugi gold repaired seam along the main diagonal
+        var seam = Path()
+        seam.move(to: pt(0.00, 0.05))
+        seam.addLine(to: pt(0.28, 0.22))
+        seam.addLine(to: pt(0.36, 0.52))
+        seam.addLine(to: pt(0.70, 0.46))
+        context.stroke(
+            seam,
+            with: .color(kintsugiColor),
+            style: StrokeStyle(lineWidth: 1.05, lineCap: .round, lineJoin: .round)
+        )
+    }
+}

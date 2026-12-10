@@ -4150,6 +4150,7 @@ private struct MindStampsFullView: View {
         case .brutal: return Color.dynamic(lightHex: "#111111", darkHex: "#FFD43B")
         case .neon: return Color.dynamic(lightHex: "#0091A8", darkHex: "#00F0FF")
         case .paper: return Color.dynamic(lightHex: "#B23A2E", darkHex: "#E0705F")
+        case .celadon: return Color.dynamic(lightHex: "#24585C", darkHex: "#DFB36B")
         case .terminal: return Color.dynamic(lightHex: "#1B7F3B", darkHex: "#33FF66")
         default: return Color.accentPink
         }

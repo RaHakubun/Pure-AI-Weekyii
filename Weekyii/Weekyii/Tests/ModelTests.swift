@@ -3253,7 +3253,7 @@ final class ModelTests: XCTestCase {
 
     @MainActor
     func test_vipThemesBeginWithQuenyaAndExcludeRetiredThemes() {
-        XCTAssertEqual(WeekTheme.vipThemes, [.quenya, .astrolabe, .brutal, .neon, .paper, .terminal, .cat])
+        XCTAssertEqual(WeekTheme.vipThemes, [.quenya, .astrolabe, .brutal, .neon, .paper, .terminal, .cat, .celadon])
         XCTAssertFalse(WeekTheme.freeThemes.contains(.quenya))
         XCTAssertFalse(WeekTheme.freeThemes.contains(.astrolabe))
         XCTAssertFalse(WeekTheme.vipThemes.contains(.lotr))
@@ -5179,6 +5179,14 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(AstrolabeGlyph(builtInType: .regular, iconName: TaskType.regular.iconName), .northStar)
         XCTAssertEqual(AstrolabeGlyph(builtInType: .ddl, iconName: TaskType.ddl.iconName), .eclipse)
         XCTAssertEqual(AstrolabeGlyph(builtInType: .leisure, iconName: TaskType.leisure.iconName), .crescent)
+
+        let celadonLight = WeekTheme.celadon.palette(for: .light, systemIsDark: false)
+        let celadonDark = WeekTheme.celadon.palette(for: .dark, systemIsDark: true)
+        XCTAssertGreaterThanOrEqual(contrast(celadonLight.primary, celadonLight.backgroundSecondary), 7.0)
+        XCTAssertGreaterThanOrEqual(contrast(celadonLight.textTertiary, celadonLight.backgroundSecondary), 4.5)
+        XCTAssertGreaterThanOrEqual(contrast(WeekTheme.celadon.skin.onPrimary!.light, celadonLight.primary), 7.0)
+        XCTAssertGreaterThanOrEqual(contrast(WeekTheme.celadon.skin.onPrimary!.dark, celadonDark.primary), 7.0)
+        XCTAssertEqual(WeekTheme.celadon.skin.sceneBackdrop, .celadon)
     }
 
     func test_weekThemeRuntimeOverrideWinsOverDefaults() {
