@@ -354,13 +354,15 @@ struct TodayView: View {
                 }
             }
         }) { feature in
-            NavigationStack {
-                VIPServiceView(highlightedFeature: feature, showsCloseButton: true)
-            }
-            .environment(PurchaseService.shared)
+            AnyView(
+                NavigationStack {
+                    VIPServiceView(highlightedFeature: feature, showsCloseButton: true)
+                }
+                .environment(PurchaseService.shared)
+            )
         }
         .sheet(item: $closurePosterPayload) { payload in
-            TodayClosurePosterSheet(payload: payload)
+            AnyView(TodayClosurePosterSheet(payload: payload))
         }
         .sheet(item: $focusFilePreviewURL) { item in
             FocusQuickLookSheet(url: item.url)

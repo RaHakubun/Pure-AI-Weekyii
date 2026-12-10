@@ -2439,13 +2439,15 @@ private struct ProjectsFullView: View {
             .fullScreenCover(isPresented: $showingCreateSheet, onDismiss: {
                 viewModel.refresh()
             }) {
-                CreateProjectSheet(viewModel: viewModel)
+                AnyView(CreateProjectSheet(viewModel: viewModel))
             }
             .sheet(isPresented: $showingQuotaPaywall) {
-                NavigationStack {
-                    VIPServiceView(highlightedFeature: .unlimitedExtensions, showsCloseButton: true)
-                }
-                .environment(PurchaseService.shared)
+                AnyView(
+                    NavigationStack {
+                        VIPServiceView(highlightedFeature: .unlimitedExtensions, showsCloseButton: true)
+                    }
+                    .environment(PurchaseService.shared)
+                )
             }
             .sheet(item: $schedulingProject, onDismiss: {
                 viewModel.refresh()

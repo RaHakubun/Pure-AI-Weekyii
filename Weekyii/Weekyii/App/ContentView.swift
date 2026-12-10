@@ -28,8 +28,7 @@ struct ContentView: View {
     /// The first-enable decision used to live only on the Settings screen; a
     /// relaunch left sync silently waiting with no hint on the main screen.
     @State private var showingInitialSyncDecision = false
-    @State private var showingSyncPaywall = false
-    @State private var showingTryOnPaywall = false
+    @State private var paywallFeature: VIPFeature?
     @State private var tryOnTick = Date()
     @State private var showingOnboarding = false
     @State private var hasEvaluatedOnboarding = false
@@ -47,48 +46,11 @@ struct ContentView: View {
     }
 
     var body: some View {
-        TabView(selection: $selectedTab) {
-            PastView()
-                .id(visualIdentity)
-                .tabItem {
-                    tabLabel(String(localized: "tab.past"), systemImage: "clock.arrow.circlepath")
-                }
-                .tag(MainTab.past)
-            
-            TodayView(animationsActive: selectedTab == .today && scenePhase == .active && !reduceMotion)
-                .id(visualIdentity)
-                .tabItem {
-                    tabLabel(String(localized: "tab.today"), systemImage: "sun.max")
-                }
-                .tag(MainTab.today)
-
-            PendingView()
-                .id(visualIdentity)
-                .tabItem {
-                    tabLabel(String(localized: "tab.pending"), systemImage: "calendar")
-                }
-                .tag(MainTab.pending)
-
-            ExtensionsHubView(animationsActive: selectedTab == .extensions && scenePhase == .active && !reduceMotion)
-                .id(visualIdentity)
-                .tabItem {
-                    tabLabel(String(localized: "tab.extensions"), systemImage: "circle.grid.2x2")
-                }
-                .tag(MainTab.extensions)
-
-            SettingsView()
-                .tabItem {
-                    tabLabel(String(localized: "tab.settings"), systemImage: "gearshape")
-                }
-                .tag(MainTab.settings)
-        }
+        // 真机 1 MB 主线程栈防护：ContentView 同时承载 5 个 Tab + 多个弹窗/全屏引导，
+        // Release（-O WMO）下深层 opaque 返回类型在首启 demangle 时易打穿主线程栈；
+        // 将 TabView 与各重型弹窗目的地在 @inline(never) 独立函数中擦除为 AnyView。
+        erasedRootTabView()
         .environment(\.weekyiiReduceMotion, reduceMotion)
-        // Settings intentionally has no `.id(visualIdentity)`: that would rebuild
-        // its NavigationStack and pop the user out of the theme picker on every
-        // switch. Its content refreshes via `themePaletteIdentity` instead.
-        // Keyed on `structureRevision`, not `dataRevision`: rebuilding the TabView
-        // discards every tab's navigation stack, which is right after an archive
-        // import or a factory reset but wrong every time a sync pulls data down.
         .id(appState.structureRevision)
         .environment(
             \.taskTypePresentationCatalog,
@@ -96,10 +58,7 @@ struct ContentView: View {
         )
         .tint(.weekyiiPrimary)
         .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(spacing: 0) {
-                themeTryOnBanner
-                cloudSyncStatusBanner
-            }
+            erasedTopBanners()
         }
         .onReceive(tryOnTimer) { now in
             guard userSettings.themeTryOnExpiresAt != nil else { return }
@@ -129,22 +88,13 @@ struct ContentView: View {
         } message: {
             Text(initialSyncDecisionMessage)
         }
-        .sheet(isPresented: $showingSyncPaywall) {
-            NavigationStack {
-                VIPServiceView(highlightedFeature: .cloudSync, showsCloseButton: true)
-            }
-            .environment(purchaseService)
-        }
-        .sheet(isPresented: $showingTryOnPaywall) {
-            NavigationStack {
-                VIPServiceView(highlightedFeature: .themes, showsCloseButton: true)
-            }
-            .environment(purchaseService)
+        .sheet(item: $paywallFeature) { feature in
+            erasedVIPPaywall(for: feature)
         }
         .sheet(item: $accountResolutionPresentation, onDismiss: {
             cloudSyncCoordinator.deferAccountResolutionPresentation()
         }) { _ in
-            CloudAccountResolutionSheet(coordinator: cloudSyncCoordinator)
+            erasedAccountResolutionSheet()
         }
         .onChange(of: cloudSyncCoordinator.status) { _, status in
             if case .accountDecisionRequired = status, !showingOnboarding {
@@ -167,12 +117,7 @@ struct ContentView: View {
                 presentAccountResolution()
             }
         }) {
-            OnboardingFlowView {
-                showingOnboarding = false
-            }
-            .environmentObject(appState)
-            .environmentObject(userSettings)
-            .environment(purchaseService)
+            erasedOnboardingFlow()
         }
         .alert(String(localized: "alert.title"), isPresented: Binding(
             get: { appState.runtimeErrorMessage != nil },
@@ -194,6 +139,84 @@ struct ContentView: View {
                 userSettings: userSettings
             )
         }
+    }
+
+    @inline(never)
+    private func erasedRootTabView() -> AnyView {
+        AnyView(
+            TabView(selection: $selectedTab) {
+                PastView()
+                    .id(visualIdentity)
+                    .tabItem {
+                        tabLabel(String(localized: "tab.past"), systemImage: "clock.arrow.circlepath")
+                    }
+                    .tag(MainTab.past)
+
+                TodayView(animationsActive: selectedTab == .today && scenePhase == .active && !reduceMotion)
+                    .id(visualIdentity)
+                    .tabItem {
+                        tabLabel(String(localized: "tab.today"), systemImage: "sun.max")
+                    }
+                    .tag(MainTab.today)
+
+                PendingView()
+                    .id(visualIdentity)
+                    .tabItem {
+                        tabLabel(String(localized: "tab.pending"), systemImage: "calendar")
+                    }
+                    .tag(MainTab.pending)
+
+                ExtensionsHubView(animationsActive: selectedTab == .extensions && scenePhase == .active && !reduceMotion)
+                    .id(visualIdentity)
+                    .tabItem {
+                        tabLabel(String(localized: "tab.extensions"), systemImage: "circle.grid.2x2")
+                    }
+                    .tag(MainTab.extensions)
+
+                SettingsView()
+                    .tabItem {
+                        tabLabel(String(localized: "tab.settings"), systemImage: "gearshape")
+                    }
+                    .tag(MainTab.settings)
+            }
+        )
+    }
+
+    @inline(never)
+    private func erasedTopBanners() -> AnyView {
+        AnyView(
+            VStack(spacing: 0) {
+                themeTryOnBanner
+                cloudSyncStatusBanner
+            }
+        )
+    }
+
+    @inline(never)
+    private func erasedVIPPaywall(for feature: VIPFeature) -> AnyView {
+        AnyView(
+            NavigationStack {
+                VIPServiceView(highlightedFeature: feature, showsCloseButton: true)
+            }
+            .environment(purchaseService)
+        )
+    }
+
+    @inline(never)
+    private func erasedAccountResolutionSheet() -> AnyView {
+        AnyView(CloudAccountResolutionSheet(coordinator: cloudSyncCoordinator))
+    }
+
+    @inline(never)
+    private func erasedOnboardingFlow() -> AnyView {
+        AnyView(
+            OnboardingFlowView {
+                showingOnboarding = false
+            }
+            .environmentObject(appState)
+            .environmentObject(userSettings)
+            .environment(purchaseService)
+        )
     }
 
     @ViewBuilder
@@ -221,7 +244,7 @@ struct ContentView: View {
                 Spacer(minLength: 4)
 
                 Button {
-                    showingTryOnPaywall = true
+                    paywallFeature = .themes
                 } label: {
                     Text(
                         purchaseService.isTrialEligible
@@ -353,7 +376,7 @@ struct ContentView: View {
                     // Expired or refunded VIP: offer renewal right here instead of
                     // making the user switch sync off and on to reach the paywall.
                     Button(String(localized: "settings.icloud.banner.renew", defaultValue: "续订")) {
-                        showingSyncPaywall = true
+                        paywallFeature = .cloudSync
                     }
                     .font(.subheadline.weight(.semibold))
                     .accessibilityIdentifier("cloud.sync.banner.renew")

@@ -120,17 +120,50 @@
 
 ---
 
-### 阶段 4：发布前总检 & 上线后数据复盘口径
-- **目标**：确保 App Store 审核一次通过，并建立清晰的上线后转化观测基准。
-- **提审前必检项**：
-  - [ ] StoreKit 沙盒全链路测试（购买 / 14 天试用 / 取消 / 恢复购买 / 无试用资格账号文案切换）
-  - [ ] 全新安装 / 从旧版覆盖升级 / 弱网断网 / 深浅色 / 中英文 5 组验收回归
-  - [ ] 更新 App Store 截图与宣传文案（首图直出高定主题 + 承诺与遗忘核心卖点）
-  - [ ] 编写 App Store Review Notes（说明 14 天试用逻辑、关闭按钮位置、老用户数据零受影响）
-- **上线后核心观测指标（App Store Connect → App Analytics）**：
+### 阶段 3.5：上架前核心体验打磨（已全部完成并入库）
+- **目标**：在进入发布总检前，补齐用户高频触达页面的视觉质感、顺序确定性与交互仪式感，零 SwiftData Schema 侵入（保持 `WeekyiiSchemaV8`）。
+- **执行清单**：
+  - [x] **草稿/冻结区队列升级**：统一单按钮 `⇅`（轻按轮流切换策略，长按两段式菜单选排序与视图）；新增 **艾森豪威尔四象限**（Q1 紧急攻坚 / Q2 长期重要 / Q3 日常事务 / Q4 轻松收尾）与可折叠分区紧凑视图（三层全主题自适应视觉层级）；严格模式与灵动模式均实时同步 `task.order`，确保画面 #1 100% 等于下一个进入专注区的任务
+  - [x] **全屏项目立项工作室**：新建项目升级为 `.fullScreenCover` 4 步沉浸式仪式（立项 → 周期 → 备忘 → 外观与真实比例磁贴选择器），配备随主色呼吸的环境光背景与贯穿 4 步生长的实体立项卡；编辑已有项目保留快捷 `.sheet`
+  - [x] **VIP 主题无限次 10 分钟试穿全入口打通**：同时在「设置 → 外观与主题」VIP 画廊卡与「VIP 服务页」主题轮播下方提供一键 10 分钟试穿
+  - [x] **免费额度调整与细节修复**：免费活跃软上限调整为 **5 个项目 + 5 个习惯**；强化呆胶布「人生补丁」引导词与快捷芯片；习惯缺勤小红点升级为清晰 `×`；修复非 VIP 专注区右上角「灵动」模式切换器在全部 8 套主题下的竖排折行问题
+  - [x] 全量 `WeekyiiTests` 跑通（610/610 PASS）并逐项提交至 `online-chatgpt-develop`
+
+---
+
+### 阶段 4：发布前总检 & 上线提审准备（重新规划）
+- **目标**：针对阶段 0 ～ 3.5 的全部新增功能与改动，完成代码/编译/合规/双语/体验全维度排雷，产出可直接提交 App Store Connect 的全套材料，确保一次过审。
+
+#### 4A. Release 工程健康与代码卫生总检（已完成）
+- [x] **清理无用死代码与残留调试项**：移除已下线的 `QueueIntensityTelemetryBar`（-108 行），扫描全部新增文件确认零 `#if DEBUG` 泄露；合并 `ContentView` 重复付费页并对 `TabView` / `OnboardingFlowView` / `VIPServiceView` / `TodayClosurePosterSheet` / `CreateProjectSheet` 施加 `@inline(never) -> AnyView` 擦除，彻底防护真机 1 MB 主线程栈溢出
+- [x] **Release 模式全量编译（`-configuration Release`）**：主 App + `WeekyiiWidget` + `-validate-for-store` 编译 0 错误（`BUILD SUCCEEDED`），且 `Release-iphonesimulator/Weekyii.app` 实测冷启动运行稳定（PID `37139`），零栈溢出崩溃
+- [x] **全量单元测试终检**：`WeekyiiTests` 全量 610/610 PASS（0 failures），无 `UserSettings` / `@MainActor` deinit 崩溃
+
+#### 4B. 合规、双语与全量新功能定向审计（已完成）
+- [x] **App Store 3.1.2 订阅合规逐条核查**：
+  - `VIPServiceView.swift` 与 `OnboardingFlowView.swift` 零硬编码价格，全部动态读 `product.displayPrice` 与 `purchases.isTrialEligible`；关闭按钮立即可见、恢复购买完整、Apple EULA（`HTTP 200`）与隐私政策（`HTTP 200`）均在线可访问
+- [x] **双语本地化完整性扫描（`Resources/Localizable.xcstrings`）**：
+  - 校验本轮新增 `231` 条 key → `0` 缺英文、`0` 缺中文、`0` 格式占位符错位
+- [x] **新增功能边界与数据安全核查**：
+  - 老用户覆盖升级不弹 Onboarding、不锁超过 5 个的既有活跃项目/习惯
+  - 主题 10 分钟试穿不写入 `selectedThemeRaw`、不污染 iCloud 同步、到期无感回退
+  - 结案海报（`.expired` 态）绝不泄露过期任务标题，仅展示遗忘数量
+  - 草稿/冻结区任意切换排序与视图后，`task.order` 与视觉 #1 严格一致
+  - 新手沙箱内存隔离 + `WeekThemeRuntime` 退出后完整还原真实主题
+
+#### 4C. App Store 提审与发布材料产出（已完成）
+- [x] **双语「新功能 / What's New」文案**（`zh-Hans` + `en`）→ 详见 `docs/release/2026-12-10-app-store-submission-notes.md`
+- [x] **英文 App Store Review Notes**（含 5 步沙箱、14 天试用、无限次 10 分钟主题试穿、5/5 软上限说明）→ 详见 `docs/release/2026-12-10-app-store-submission-notes.md`
+- [x] **App Store 截图与首图更新建议清单** → 详见 `docs/release/2026-12-10-app-store-submission-notes.md`
+
+#### 4D. 真机 / TestFlight 最终签收（需你在真机 & App Store Connect 完成）
+- [ ] Xcode Archive 上传 TestFlight（建议先内部实测 24–48 小时）
+- [ ] 真机 StoreKit 沙盒全链路验证：首次 14 天试用开通 / 取消 / 恢复购买 / 已用过试用账号的无试用文案切换
+- [ ] 真机 5 组实测回归：全新安装走完 5 步沙箱 / 从线上旧版覆盖升级 / 弱网断网打开付费页 / 深浅色与多主题切换 / 英文系统语言
+- [ ] **上线后核心观测指标（App Store Connect → App Analytics）**：
   - **下载 → 试用开启率**（目标：由当前低于市场均值提升至 **5%–10%+**）
   - **试用 → 付费留存率**（关注第 14 天后真实扣款转化，目标 **30%–45%**）
-  - **客单结构**：观察年费 vs 永久版占比，验证 14 天试用对年费的拉动效果
+  - **客单结构**：观察年费 vs 永久版占比，验证 14 天试用与 10 分钟主题试穿对年费的拉动效果
 
 ---
 
@@ -140,3 +173,5 @@
 - **2026-12-10（阶段 1 完整 5 步定稿）**：融合「① 哲学开场 → ② 痛点问答与真实截止时间设定 → ③ 实时主题世界挑选 → ④ 独立内存 SwiftData 容器托管 100% 真实 `TodayView` + 3 步实时打卡渐进引导（添任务 ✓ → 呆胶布启动 ✓ → 完成/遗忘 ✓）→ ⑤ 合规 14 天免费试用收官」，零污染真实数据，`WeekyiiTests` 605/605 PASS。
 - **2026-12-10（阶段 2 完成）**：重构 `VIPServiceView`（3 步安心试用时间轴 + 免费 vs VIP 权益对比表 + 4 权益网格）、上线无限次 10 分钟 VIP 主题限时试穿（纯内存态不污染 `selectedThemeRaw`/iCloud + 全局顶部倒计时悬浮条）、落地免费 5 活跃项目 / 5 活跃习惯软上限（100% 保护老用户已有数据）、接入首次全天完成轻触达，`WeekyiiTests` 607/607 PASS，提交至 `online-chatgpt-develop`。
 - **2026-12-10（阶段 3 完成）**：落地「今日结案海报」一键生成与原生分享飞轮（`TodayClosurePosterView` + `TodayClosurePosterSheet`，支持 3:4 社交图 / 9:16 故事图 `@3x` 高清渲染、完整响应所有主题画风与深浅色、支持「全部兑现」与「到点遗忘」双路径且严格不泄露过期任务详情），`WeekyiiTests` 608/608 PASS，提交至 `online-chatgpt-develop`。
+- **2026-12-10（阶段 3.5 完成 & 重规划阶段 4）**：完成草稿/冻结区单按钮 `⇅` + 艾森豪威尔四象限与全主题三层视觉分区（严格/灵动模式队列顺序与视觉 #1 100% 锁死）、全屏项目立项工作室（`.fullScreenCover` 4 步仪式 + 实时生长立项卡）、VIP 主题无限次 10 分钟试穿全入口打通（画廊 + 轮播）、免费软上限调至各 5 个、呆胶布「人生补丁」强化、习惯缺勤 `×` 升级、以及非 VIP 专注区「灵动」按钮全 8 套主题防折行修复（`WeekyiiTests` 610/610 PASS）；同步将阶段 4 细化为 4A/4B/4C/4D 全量总检清单。
+- **2026-12-10（阶段 4A/4B/4C 总检完成）**：清理 `QueueIntensityTelemetryBar` 死代码、对 `ContentView`/`TodayView`/`ExtensionsHubView` 完成 `@inline(never) -> AnyView` 栈溢出防护、通过 `-configuration Release`（`-O` WMO + `-validate-for-store`）全量编译与模拟器冷启动实测（零崩溃）、完成 231 条双语词条与 App Store 3.1.2 / 法律链接（HTTP 200）审计，产出双语提审材料 `docs/release/2026-12-10-app-store-submission-notes.md`，待真机 Archive 上传 TestFlight 终验。
