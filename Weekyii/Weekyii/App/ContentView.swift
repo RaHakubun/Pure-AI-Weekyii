@@ -29,6 +29,7 @@ struct ContentView: View {
     /// relaunch left sync silently waiting with no hint on the main screen.
     @State private var showingInitialSyncDecision = false
     @State private var paywallFeature: VIPFeature?
+    @State private var dismissedSyncBannerKey: String?
     @State private var tryOnTick = Date()
     @State private var showingOnboarding = false
     @State private var hasEvaluatedOnboarding = false
@@ -345,58 +346,89 @@ struct ContentView: View {
             requested: diagnostics.requested,
             requiresAccountResolution: diagnostics.accountResolutionRequired
         ) {
-            HStack(spacing: 10) {
-                if kind == .syncing {
-                    ProgressView()
-                        .controlSize(.small)
-                } else {
-                    Image(systemName: bannerSymbol(for: kind))
-                        .foregroundStyle(.orange)
-                        .accessibilityHidden(true)
-                }
+            let bannerKey = "\(kind)-\(diagnostics.account)"
+            let isTransient = kind == .offline || kind == .paused || (kind == .accountUnavailable && diagnostics.account != .noAccount)
+            if dismissedSyncBannerKey != bannerKey {
+                HStack(spacing: 8) {
+                    if kind == .syncing {
+                        ProgressView()
+                            .controlSize(.mini)
+                    } else {
+                        Image(systemName: bannerSymbol(for: kind))
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.orange)
+                            .accessibilityHidden(true)
+                    }
 
-                Text(bannerMessage(for: kind, failure: diagnostics.lastFailure))
-                    .font(.subheadline)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Text(bannerMessage(for: kind, failure: diagnostics.lastFailure))
+                        .font(.footnote.weight(.medium))
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
 
-                if kind == .accountDecision {
-                    Button(String(localized: "settings.icloud.banner.account.open")) {
-                        presentAccountResolution()
+                    if kind == .accountDecision {
+                        Button(String(localized: "settings.icloud.banner.account.open")) {
+                            presentAccountResolution()
+                        }
+                        .font(.footnote.weight(.bold))
+                        .accessibilityIdentifier("cloud.sync.banner.review")
+                    } else if kind == .initialDecision {
+                        Button(String(localized: "settings.icloud.banner.initial_decision.open", defaultValue: "选择")) {
+                            showingInitialSyncDecision = true
+                        }
+                        .font(.footnote.weight(.bold))
+                        .accessibilityIdentifier("cloud.sync.banner.initialDecision")
+                    } else if kind == .locked {
+                        Button(String(localized: "settings.icloud.banner.renew", defaultValue: "续订")) {
+                            paywallFeature = .cloudSync
+                        }
+                        .font(.footnote.weight(.bold))
+                        .accessibilityIdentifier("cloud.sync.banner.renew")
+                    } else if diagnostics.manualSyncAllowed {
+                        Button {
+                            Task { await cloudSyncCoordinator.syncNow() }
+                        } label: {
+                            Text(String(localized: "settings.icloud.sync_now"))
+                                .font(.footnote.weight(.bold))
+                        }
+                        .accessibilityIdentifier("cloud.sync.banner.syncNow")
                     }
-                    .font(.subheadline.weight(.semibold))
-                    .accessibilityIdentifier("cloud.sync.banner.review")
-                } else if kind == .initialDecision {
-                    Button(String(localized: "settings.icloud.banner.initial_decision.open", defaultValue: "选择")) {
-                        showingInitialSyncDecision = true
-                    }
-                    .font(.subheadline.weight(.semibold))
-                    .accessibilityIdentifier("cloud.sync.banner.initialDecision")
-                } else if kind == .locked {
-                    // Expired or refunded VIP: offer renewal right here instead of
-                    // making the user switch sync off and on to reach the paywall.
-                    Button(String(localized: "settings.icloud.banner.renew", defaultValue: "续订")) {
-                        paywallFeature = .cloudSync
-                    }
-                    .font(.subheadline.weight(.semibold))
-                    .accessibilityIdentifier("cloud.sync.banner.renew")
-                } else if diagnostics.manualSyncAllowed {
+
                     Button {
-                        Task { await cloudSyncCoordinator.syncNow() }
+                        withAnimation(.snappy(duration: 0.22)) {
+                            dismissedSyncBannerKey = bannerKey
+                        }
                     } label: {
-                        Text(String(localized: "settings.icloud.sync_now"))
-                            .font(.subheadline.weight(.semibold))
+                        Image(systemName: "xmark")
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundStyle(Color.textSecondary)
+                            .frame(width: 24, height: 24)
+                            .background(Color.textTertiary.opacity(0.14), in: Circle())
                     }
-                    .accessibilityIdentifier("cloud.sync.banner.syncNow")
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(String(localized: "action.close", defaultValue: "关闭"))
                 }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7.5)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 13, style: .continuous)
+                        .strokeBorder(Color.textTertiary.opacity(0.16), lineWidth: 0.75)
+                )
+                .padding(.horizontal, 12)
+                .padding(.top, 4)
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .task(id: bannerKey) {
+                    guard isTransient else { return }
+                    try? await Task.sleep(for: .seconds(4))
+                    guard !Task.isCancelled else { return }
+                    withAnimation(.snappy(duration: 0.25)) {
+                        dismissedSyncBannerKey = bannerKey
+                    }
+                }
+                .accessibilityIdentifier("cloud.sync.statusBanner")
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
-            .padding(.horizontal, 12)
-            .padding(.top, 8)
-            .accessibilityIdentifier("cloud.sync.statusBanner")
         }
     }
 
