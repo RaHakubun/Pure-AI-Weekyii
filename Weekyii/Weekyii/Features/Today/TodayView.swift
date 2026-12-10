@@ -958,6 +958,7 @@ struct TodayView: View {
                 ) {
                     toggleFocusExecutionMode(for: day, viewModel: viewModel)
                 }
+                .layoutPriority(2)
             }
 
             // Task hero + optional origin chips below title
@@ -6334,10 +6335,12 @@ private struct FocusExecutionModeSwitch: View {
     var body: some View {
         Button(action: onToggle) {
             switchContent
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .animation(.spring(response: 0.36, dampingFraction: 0.78), value: isFlexible)
         }
         .buttonStyle(FocusModeSwitchButtonStyle())
-        .fixedSize()
+        .fixedSize(horizontal: true, vertical: true)
         .accessibilityIdentifier("focusExecutionModeSwitch")
         .accessibilityLabel(String(localized: "execution.mode.switch.label", defaultValue: "切换执行模式"))
         .accessibilityValue(mode.displayName)
@@ -6401,19 +6404,21 @@ private struct FocusExecutionModeSwitch: View {
     }
 
     private func classicSegment(title: String, icon: String, isActive: Bool, showsVIPBadge: Bool) -> some View {
-        HStack(spacing: 3.5) {
+        HStack(spacing: showsVIPBadge ? 2.5 : 3.5) {
             Image(systemName: icon)
-                .font(.system(size: 10, weight: .bold))
+                .font(.system(size: 9.5, weight: .bold))
             Text(title)
                 .font(.system(size: 11, weight: isActive ? .bold : .semibold))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
             if showsVIPBadge {
                 Image(systemName: "crown.fill")
-                    .font(.system(size: 8.5, weight: .bold))
+                    .font(.system(size: 7.5, weight: .bold))
                     .foregroundColor(isActive ? Color(hex: "#D98200") : Color(hex: "#FFD86B"))
             }
         }
         .foregroundColor(isActive ? Color.weekyiiPrimary : Color.white.opacity(0.88))
-        .padding(.horizontal, 8)
+        .padding(.horizontal, showsVIPBadge ? 6.5 : 8)
         .padding(.vertical, 4)
         .background {
             if isActive {
@@ -6487,18 +6492,20 @@ private struct FocusExecutionModeSwitch: View {
         showsVIPBadge: Bool
     ) -> some View {
         let segShape = RoundedRectangle(cornerRadius: 4.5, style: .continuous)
-        return HStack(spacing: 3.5) {
+        return HStack(spacing: showsVIPBadge ? 2.5 : 3.5) {
             LotrGlyphView(glyph: glyph)
-                .frame(width: 11, height: 11)
+                .frame(width: 10.5, height: 10.5)
             Text(title)
-                .font(.system(size: 11, weight: isActive ? .bold : .medium, design: .serif))
+                .font(.system(size: 10.5, weight: isActive ? .bold : .medium, design: .serif))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
             if showsVIPBadge {
                 Image(systemName: "crown.fill")
-                    .font(.system(size: 8, weight: .bold))
+                    .font(.system(size: 7.5, weight: .bold))
             }
         }
         .foregroundColor(isActive ? activeInk : idleInk.opacity(0.88))
-        .padding(.horizontal, 7.5)
+        .padding(.horizontal, showsVIPBadge ? 6 : 7.5)
         .padding(.vertical, 3.5)
         .background {
             if isActive {
@@ -6580,18 +6587,20 @@ private struct FocusExecutionModeSwitch: View {
         starlight: Color,
         showsVIPBadge: Bool
     ) -> some View {
-        HStack(spacing: 3.5) {
+        HStack(spacing: showsVIPBadge ? 2.5 : 3.5) {
             AstrolabeGlyphView(glyph: glyph)
-                .frame(width: 11, height: 11)
+                .frame(width: 10.5, height: 10.5)
             Text(title)
-                .font(.system(size: 11, weight: isActive ? .bold : .medium, design: .serif))
+                .font(.system(size: 10.5, weight: isActive ? .bold : .medium, design: .serif))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
             if showsVIPBadge {
                 Image(systemName: "crown.fill")
-                    .font(.system(size: 8, weight: .bold))
+                    .font(.system(size: 7.5, weight: .bold))
             }
         }
         .foregroundColor(isActive ? midnight : starlight.opacity(0.88))
-        .padding(.horizontal, 8)
+        .padding(.horizontal, showsVIPBadge ? 6.5 : 8)
         .padding(.vertical, 3.5)
         .background {
             if isActive {
@@ -6660,18 +6669,20 @@ private struct FocusExecutionModeSwitch: View {
         softApricot: Color,
         showsVIPBadge: Bool
     ) -> some View {
-        HStack(spacing: 3.5) {
+        HStack(spacing: showsVIPBadge ? 2.5 : 3.5) {
             CatGlyphView(glyph: glyph)
-                .frame(width: 11.5, height: 11.5)
+                .frame(width: 11, height: 11)
             Text(title)
-                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
             if showsVIPBadge {
                 Image(systemName: "crown.fill")
-                    .font(.system(size: 8.5, weight: .bold))
+                    .font(.system(size: 7.5, weight: .bold))
             }
         }
         .foregroundColor(isActive ? gingerInk : cream.opacity(0.92))
-        .padding(.horizontal, 8.5)
+        .padding(.horizontal, showsVIPBadge ? 6.5 : 8)
         .padding(.vertical, 4)
         .background {
             if isActive {
@@ -6722,18 +6733,20 @@ private struct FocusExecutionModeSwitch: View {
                 .zIndex(1)
 
             // Flexible segment
-            HStack(spacing: 3) {
+            HStack(spacing: !hasVIPAccess ? 2.5 : 3) {
                 Image(systemName: "bolt.fill")
-                    .font(.system(size: 9.5, weight: .black))
+                    .font(.system(size: 9, weight: .black))
                 Text(flexibleTitle)
-                    .font(.system(size: 11, weight: .black))
+                    .font(.system(size: 10.5, weight: .black))
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
                 if !hasVIPAccess {
                     Image(systemName: "crown.fill")
-                        .font(.system(size: 8.5, weight: .black))
+                        .font(.system(size: 7.5, weight: .black))
                 }
             }
             .foregroundColor(isFlexible ? white : black)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, !hasVIPAccess ? 6.5 : 8)
             .padding(.vertical, 4.5)
             .background {
                 if isFlexible {
@@ -6779,18 +6792,20 @@ private struct FocusExecutionModeSwitch: View {
             }
 
             // Flexible segment (Magenta Laser)
-            HStack(spacing: 3.5) {
+            HStack(spacing: !hasVIPAccess ? 2.5 : 3.5) {
                 Image(systemName: "bolt.horizontal.fill")
-                    .font(.system(size: 9.5, weight: .bold))
+                    .font(.system(size: 9, weight: .bold))
                 Text(flexibleTitle)
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(size: 10.5, weight: .bold))
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
                 if !hasVIPAccess {
                     Image(systemName: "crown.fill")
-                        .font(.system(size: 8.5, weight: .bold))
+                        .font(.system(size: 7.5, weight: .bold))
                 }
             }
             .foregroundColor(isFlexible ? Color.white : magenta.opacity(0.92))
-            .padding(.horizontal, 8)
+            .padding(.horizontal, !hasVIPAccess ? 6.5 : 8)
             .padding(.vertical, 4)
             .background {
                 if isFlexible {
@@ -6852,18 +6867,20 @@ private struct FocusExecutionModeSwitch: View {
                 .frame(width: 1, height: 18)
                 .zIndex(1)
 
-            HStack(spacing: 3) {
+            HStack(spacing: !hasVIPAccess ? 2.5 : 3) {
                 Image(systemName: "scribble.variable")
-                    .font(.system(size: 9))
+                    .font(.system(size: 8.5))
                 Text(flexibleTitle)
-                    .font(.system(size: 11, weight: isFlexible ? .bold : .regular, design: .serif))
+                    .font(.system(size: 10.5, weight: isFlexible ? .bold : .regular, design: .serif))
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
                 if !hasVIPAccess {
                     Image(systemName: "crown.fill")
-                        .font(.system(size: 8))
+                        .font(.system(size: 7.5))
                 }
             }
             .foregroundColor(isFlexible ? Color(hex: "#FFFDF8") : vermilion)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, !hasVIPAccess ? 6.5 : 8)
             .padding(.vertical, 4)
             .background {
                 if isFlexible {
