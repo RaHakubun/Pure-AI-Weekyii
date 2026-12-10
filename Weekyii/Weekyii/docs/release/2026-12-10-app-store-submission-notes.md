@@ -1,7 +1,7 @@
 # Weekyii iOS 上架提审材料（Release Ready）
 
 - **分支**：`online-chatgpt-develop`
-- **版本基线**：`MARKETING_VERSION = 1.3`（可在 Xcode Archive 时按需递增为 `1.3.1` 或 `1.4`）
+- **版本基线**：`MARKETING_VERSION = 1.4` / `CURRENT_PROJECT_VERSION = 1`（主 App 与 `WeekyiiWidget` 已同步）
 - **工程验证**：
   - `Release (-O WMO)` 全量编译（含 `WeekyiiWidget` + `-validate-for-store`）：**BUILD SUCCEEDED**
   - `Release` 二进制模拟器冷启动验证：**运行稳定，零主线程栈溢出崩溃**
