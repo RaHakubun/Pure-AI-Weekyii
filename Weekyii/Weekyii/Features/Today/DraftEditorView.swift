@@ -643,7 +643,16 @@ struct QueueGroupedSectionList: View {
     let onMoveToSuspendedBox: ((TaskItem) -> Void)?
 
     @Environment(\.taskTypePresentationCatalog) private var taskTypeCatalog
+    @Environment(\.themeSkin) private var skin
+    @Environment(\.colorScheme) private var colorScheme
     @State private var collapsedZoneIDs: Set<String> = []
+
+    private var isAngularSkin: Bool { (skin.card?.cornerRadius ?? 12) <= 6 }
+    private var zoneCornerRadius: CGFloat {
+        if isAngularSkin, let card = skin.card { return max(card.cornerRadius, 4) }
+        return 13
+    }
+    private var badgeCornerRadius: CGFloat { isAngularSkin ? 4 : 7 }
 
     private struct IndexedTask: Identifiable {
         let queuePosition: Int // 1-based real execution order
@@ -722,12 +731,28 @@ struct QueueGroupedSectionList: View {
         return ordered.compactMap { $0 }
     }
 
+    /// Surface fill for the recessed task well inside a sub-zone:
+    /// contrasts cleanly against the parent `WeekCard` in both Light and Dark themes.
+    private func zoneWellFill(tint: Color) -> Color {
+        if colorScheme == .dark {
+            return tint.opacity(0.11)
+        }
+        return tint.opacity(0.06)
+    }
+
+    private func zoneWellBorder(tint: Color) -> Color {
+        if isAngularSkin, let card = skin.card {
+            return card.border.color.opacity(colorScheme == .dark ? 0.55 : 0.45)
+        }
+        return tint.opacity(colorScheme == .dark ? 0.28 : 0.20)
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 14) {
             ForEach(subZones) { zone in
                 let isCollapsed = collapsedZoneIDs.contains(zone.id)
-                VStack(alignment: .leading, spacing: 0) {
-                    // Collapsible sub-zone header
+                VStack(alignment: .leading, spacing: 6) {
+                    // Editorial section header sitting directly on the outer card surface
                     Button {
                         withAnimation(.snappy(duration: 0.22)) {
                             if isCollapsed {
@@ -739,128 +764,151 @@ struct QueueGroupedSectionList: View {
                     } label: {
                         HStack(spacing: 7) {
                             Image(systemName: zone.icon)
-                                .font(.system(size: 12.5, weight: .bold))
+                                .font(.system(size: 12, weight: .bold))
                                 .foregroundStyle(zone.tint)
                             Text(zone.title)
                                 .font(.system(size: 13.5, weight: .bold, design: .rounded))
-                                .foregroundStyle(Color.textSecondary)
+                                .foregroundStyle(Color.textPrimary.opacity(0.86))
                             Text("\(zone.items.count)")
-                                .font(.system(size: 12, weight: .bold, design: .rounded).monospacedDigit())
+                                .font(.system(size: 11.5, weight: .bold, design: .rounded).monospacedDigit())
                                 .foregroundStyle(zone.tint)
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 2)
-                                .background(zone.tint.opacity(0.12), in: Capsule())
-                            Spacer()
+                                .padding(.horizontal, 6.5)
+                                .padding(.vertical, 1.5)
+                                .background(zone.tint.opacity(colorScheme == .dark ? 0.22 : 0.13), in: Capsule())
+
+                            // Subtle horizontal rule leading the eye to the collapse chevron
+                            Rectangle()
+                                .fill(zone.tint.opacity(colorScheme == .dark ? 0.22 : 0.16))
+                                .frame(height: 1)
+
                             Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
-                                .font(.system(size: 11.5, weight: .semibold))
+                                .font(.system(size: 11, weight: .bold))
                                 .foregroundStyle(Color.textTertiary)
                         }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 9.5)
+                        .padding(.horizontal, 2)
+                        .padding(.vertical, 2)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
 
                     if !isCollapsed {
-                        Divider().overlay(Color.textTertiary.opacity(0.12))
-
+                        let wellShape = RoundedRectangle(cornerRadius: zoneCornerRadius, style: .continuous)
                         VStack(spacing: 0) {
                             ForEach(Array(zone.items.enumerated()), id: \.element.id) { idx, entry in
-                                compactQueueRow(entry: entry, zoneTint: zone.tint)
+                                compactQueueRow(entry: entry, zone: zone)
                                 if idx + 1 < zone.items.count {
                                     Divider()
-                                        .overlay(Color.textTertiary.opacity(0.10))
-                                        .padding(.leading, 36)
+                                        .overlay(zone.tint.opacity(colorScheme == .dark ? 0.18 : 0.12))
+                                        .padding(.leading, 46)
+                                        .padding(.trailing, 12)
                                 }
                             }
                         }
+                        .background(wellShape.fill(zoneWellFill(tint: zone.tint)))
+                        .overlay(
+                            wellShape.strokeBorder(zoneWellBorder(tint: zone.tint), lineWidth: isAngularSkin ? 1 : 0.85)
+                        )
                     }
                 }
-                .background(Color.backgroundSecondary.opacity(0.75), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(Color.textTertiary.opacity(0.13), lineWidth: 0.75)
-                )
             }
         }
     }
 
-    private func compactQueueRow(entry: IndexedTask, zoneTint: Color) -> some View {
+    private func compactQueueRow(entry: IndexedTask, zone: SubZone) -> some View {
         let task = entry.task
         let taskType = taskTypeCatalog.resolve(idRaw: task.taskTypeIdRaw, fallback: task.taskType)
-        let barColor: Color = {
+        let accentColor: Color = {
             if let project = task.project {
                 return Color.weekyiiEmphasis(hex: project.color)
             }
             if task.habit != nil {
                 return Color.accentGreen
             }
-            return taskType.color
+            return taskType.color(in: skin)
+        }()
+
+        // Only show a trailing source pill when it adds real information not already stated by the zone header.
+        let trailingBadge: (icon: String, text: String, color: Color)? = {
+            if let project = task.project {
+                return ("folder.fill", project.name, accentColor)
+            }
+            if let habit = task.habit, zone.id != "source-habit" {
+                let label = habit.name.isEmpty
+                    ? String(localized: "queue.tag.habit", defaultValue: "习惯")
+                    : habit.name
+                return ("leaf.fill", label, Color.accentGreen)
+            }
+            if task.taskType == .ddl, zone.id != "quadrant-0", zone.id != "type-ddl" {
+                return ("flame.fill", taskType.name, Color.taskDDL)
+            }
+            return nil
         }()
 
         return Button {
             onTapTask(task)
         } label: {
-            HStack(spacing: 10) {
-                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                    .fill(barColor)
-                    .frame(width: 3, height: 30)
-
+            HStack(alignment: task.taskDescription.isEmpty ? .center : .top, spacing: 10) {
+                // Unified numbered accent badge (replaces separate vertical bar + floating number)
                 Text("\(entry.queuePosition)")
-                    .font(.system(size: 12, weight: .bold, design: .monospaced))
-                    .foregroundStyle(Color.textTertiary)
-                    .frame(width: 18, alignment: .center)
+                    .font(.system(size: 12, weight: .bold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(accentColor)
+                    .frame(width: 24, height: 24)
+                    .background(
+                        RoundedRectangle(cornerRadius: badgeCornerRadius, style: .continuous)
+                            .fill(accentColor.opacity(colorScheme == .dark ? 0.22 : 0.14))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: badgeCornerRadius, style: .continuous)
+                            .strokeBorder(accentColor.opacity(colorScheme == .dark ? 0.36 : 0.24), lineWidth: 0.75)
+                    )
 
-                VStack(alignment: .leading, spacing: 3.5) {
+                VStack(alignment: .leading, spacing: 3) {
                     Text(task.title)
                         .font(.system(size: 15.5, weight: .semibold, design: .rounded))
                         .foregroundStyle(Color.textPrimary)
                         .lineLimit(1)
 
-                    HStack(spacing: 6) {
-                        if let project = task.project {
-                            Text(project.name)
-                                .font(.system(size: 11.5, weight: .semibold, design: .rounded))
-                                .foregroundStyle(barColor)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(barColor.opacity(0.12), in: Capsule())
-                                .lineLimit(1)
-                        } else if task.habit != nil {
-                            Text(String(localized: "queue.tag.habit", defaultValue: "习惯"))
-                                .font(.system(size: 11.5, weight: .semibold, design: .rounded))
-                                .foregroundStyle(Color.accentGreen)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(Color.accentGreen.opacity(0.12), in: Capsule())
-                        } else {
-                            Text(taskType.name)
-                                .font(.system(size: 11.5, weight: .medium, design: .rounded))
-                                .foregroundStyle(Color.textTertiary)
-                        }
-
-                        if !task.taskDescription.isEmpty {
-                            Text(task.taskDescription)
-                                .font(.system(size: 12))
-                                .foregroundStyle(Color.textTertiary)
-                                .lineLimit(1)
-                        }
+                    if !task.taskDescription.isEmpty {
+                        Text(task.taskDescription)
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(Color.textSecondary)
+                            .lineLimit(1)
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
 
-                Spacer(minLength: 4)
+                HStack(spacing: 6) {
+                    if let badge = trailingBadge {
+                        HStack(spacing: 3.5) {
+                            Image(systemName: badge.icon)
+                                .font(.system(size: 9.5, weight: .bold))
+                            Text(badge.text)
+                                .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                                .lineLimit(1)
+                        }
+                        .foregroundStyle(badge.color)
+                        .padding(.horizontal, 7.5)
+                        .padding(.vertical, 3.5)
+                        .background(
+                            badge.color.opacity(colorScheme == .dark ? 0.20 : 0.11),
+                            in: Capsule()
+                        )
+                        .frame(maxWidth: 132, alignment: .trailing)
+                    }
 
-                if !task.steps.isEmpty {
-                    let done = task.steps.filter(\.isCompleted).count
-                    Text("\(done)/\(task.steps.count)")
-                        .font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(done == task.steps.count ? Color.accentGreen : Color.textSecondary)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(Color.textTertiary.opacity(0.10), in: Capsule())
+                    if !task.steps.isEmpty {
+                        let done = task.steps.filter(\.isCompleted).count
+                        Text("\(done)/\(task.steps.count)")
+                            .font(.system(size: 11.5, weight: .bold, design: .rounded).monospacedDigit())
+                            .foregroundStyle(done == task.steps.count ? Color.accentGreen : Color.textSecondary)
+                            .padding(.horizontal, 6.5)
+                            .padding(.vertical, 3)
+                            .background(Color.textTertiary.opacity(0.12), in: Capsule())
+                    }
                 }
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 10)
+            .padding(.vertical, 10.5)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
