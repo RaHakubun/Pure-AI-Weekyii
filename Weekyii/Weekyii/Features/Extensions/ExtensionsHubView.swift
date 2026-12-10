@@ -2436,7 +2436,7 @@ private struct ProjectsFullView: View {
             .navigationTitle(String(localized: "extensions.tab.projects"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { editToolbar }
-            .sheet(isPresented: $showingCreateSheet, onDismiss: {
+            .fullScreenCover(isPresented: $showingCreateSheet, onDismiss: {
                 viewModel.refresh()
             }) {
                 CreateProjectSheet(viewModel: viewModel)

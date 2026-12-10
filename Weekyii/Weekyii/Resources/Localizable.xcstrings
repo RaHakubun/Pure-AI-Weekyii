@@ -10089,6 +10089,70 @@
         }
       }
     },
+    "project.wizard.tag.appearance": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "04 · Identity"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "04 · 外观"
+          }
+        }
+      }
+    },
+    "project.wizard.tag.goal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "01 · Charter"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "01 · 立项"
+          }
+        }
+      }
+    },
+    "project.wizard.tag.notes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "03 · Brief"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "03 · 备忘"
+          }
+        }
+      }
+    },
+    "project.wizard.tag.timeline": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "02 · Timeline"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "02 · 周期"
+          }
+        }
+      }
+    },
     "project.wizard.tile_size": {
       "localizations": {
         "en": {

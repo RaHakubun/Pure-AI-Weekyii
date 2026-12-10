@@ -69,7 +69,7 @@ struct ExtensionsView: View {
                     }
                 }
             }
-            .sheet(isPresented: $showingCreateSheet, onDismiss: {
+            .fullScreenCover(isPresented: $showingCreateSheet, onDismiss: {
                 viewModel?.refresh()
             }) {
                 if let viewModel {
