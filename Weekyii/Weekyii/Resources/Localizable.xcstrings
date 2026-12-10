@@ -15387,6 +15387,22 @@
         }
       }
     },
+    "settings.theme.vip.footer.tryon": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap any theme to try it free for 10 minutes (unlimited retries). Subscribe to VIP to keep it permanently."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点击任意主题可免费试穿 10 分钟（不限次数），开通 VIP 即可永久解锁。"
+          }
+        }
+      }
+    },
     "settings.theme.vip.footer.unlocked": {
       "localizations": {
         "en": {
@@ -18223,6 +18239,38 @@
         }
       }
     },
+    "vip.tryon.badge.active": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trying"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "试穿中"
+          }
+        }
+      }
+    },
+    "vip.tryon.badge.short": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try 10m"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "试穿 10m"
+          }
+        }
+      }
+    },
     "vip.tryon.banner": {
       "localizations": {
         "en": {
@@ -18235,6 +18283,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在试穿「%1$@」· %2$@"
+          }
+        }
+      }
+    },
+    "vip.tryon.carousel_cta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try \"%@\" Free for 10 min"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免费试穿「%@」10 分钟"
           }
         }
       }

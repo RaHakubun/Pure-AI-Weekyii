@@ -706,13 +706,17 @@ struct SettingsView: View {
                 VIPThemeGalleryGrid(
                     themes: WeekTheme.vipThemes,
                     selectedTheme: settings.selectedTheme,
+                    activeTryOnTheme: settings.activeThemeTryOn(),
                     hasVIPAccess: settings.hasVIPAccess
                 ) { theme in
-                    guard canSelect(theme) else {
+                    if canSelect(theme) {
+                        settings.selectedThemeRaw = theme.rawValue
+                    } else if settings.activeThemeTryOn() == theme {
                         paywallFeature = .themes
-                        return
+                    } else {
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        settings.startThemeTryOn(theme)
                     }
-                    settings.selectedThemeRaw = theme.rawValue
                 }
                 .listRowInsets(EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12))
                 .listRowBackground(Color.clear)
@@ -724,7 +728,7 @@ struct SettingsView: View {
             } footer: {
                 Text(settings.hasVIPAccess
                      ? String(localized: "settings.theme.vip.footer.unlocked", defaultValue: "VIP 主题拥有独立的视觉语言，小组件和灵动岛同步生效。")
-                     : String(localized: "settings.theme.vip.footer.locked", defaultValue: "开通 VIP 即可使用。到期后会切回琥珀主题，并保留你的选择，续费后自动恢复。"))
+                     : String(localized: "settings.theme.vip.footer.tryon", defaultValue: "点击任意主题可免费试穿 10 分钟（不限次数），开通 VIP 即可永久解锁。"))
             }
 
             Section {
@@ -3124,6 +3128,7 @@ private struct DogEarCutShape: Shape {
 private struct VIPThemeGalleryGrid: View {
     let themes: [WeekTheme]
     let selectedTheme: WeekTheme
+    let activeTryOnTheme: WeekTheme?
     let hasVIPAccess: Bool
     let onSelect: (WeekTheme) -> Void
 
@@ -3137,7 +3142,8 @@ private struct VIPThemeGalleryGrid: View {
             ForEach(themes) { theme in
                 VIPThemeGalleryCard(
                     theme: theme,
-                    isSelected: selectedTheme == theme,
+                    isSelected: hasVIPAccess && selectedTheme == theme,
+                    isTryingOn: !hasVIPAccess && activeTryOnTheme == theme,
                     hasVIPAccess: hasVIPAccess,
                     onTap: { onSelect(theme) }
                 )
@@ -3149,6 +3155,7 @@ private struct VIPThemeGalleryGrid: View {
 private struct VIPThemeGalleryCard: View {
     let theme: WeekTheme
     let isSelected: Bool
+    let isTryingOn: Bool
     let hasVIPAccess: Bool
     let onTap: () -> Void
 
@@ -3192,10 +3199,20 @@ private struct VIPThemeGalleryCard: View {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(primaryColor)
+                    } else if isTryingOn {
+                        Text(String(localized: "vip.tryon.badge.active", defaultValue: "试穿中"))
+                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 6.5)
+                            .padding(.vertical, 2.5)
+                            .background(primaryColor, in: Capsule())
                     } else if !hasVIPAccess {
-                        Image(systemName: "lock.fill")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(Color(hex: palette.textTertiary))
+                        Text(String(localized: "vip.tryon.badge.short", defaultValue: "试穿 10m"))
+                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                            .foregroundStyle(primaryColor)
+                            .padding(.horizontal, 6.5)
+                            .padding(.vertical, 2.5)
+                            .background(primaryColor.opacity(0.14), in: Capsule())
                     }
                 }
             }
@@ -3204,8 +3221,8 @@ private struct VIPThemeGalleryCard: View {
             .background(Color(hex: palette.backgroundPrimary), in: shape)
             .overlay {
                 shape.strokeBorder(
-                    isSelected ? primaryColor : borderColor,
-                    lineWidth: isSelected ? max(2, borderWidth) : borderWidth
+                    (isSelected || isTryingOn) ? primaryColor : borderColor,
+                    lineWidth: (isSelected || isTryingOn) ? max(2, borderWidth) : borderWidth
                 )
             }
             .background {

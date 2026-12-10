@@ -1,5 +1,6 @@
 import SwiftUI
 import StoreKit
+import UIKit
 
 /// App Store guideline 3.1.2 requires both legal links on the purchase page.
 enum VIPLegalLinks {
@@ -22,6 +23,7 @@ struct VIPServiceView: View {
     var showsCloseButton = false
 
     @Environment(PurchaseService.self) private var purchases
+    @EnvironmentObject private var settings: UserSettings
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.themeSkin) private var skin
@@ -39,7 +41,14 @@ struct VIPServiceView: View {
         let _ = themePaletteIdentity
         ScrollView {
             VStack(spacing: 0) {
-                VIPThemeCarousel(palette: palette)
+                VIPThemeCarousel(
+                    palette: palette,
+                    onTryOn: purchases.hasVIP ? nil : { theme in
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        settings.startThemeTryOn(theme)
+                        dismiss()
+                    }
+                )
                     .padding(.top, 4)
                 header
                     .padding(.top, 14)
@@ -1135,6 +1144,7 @@ private struct VIPBenefitCard: View {
 /// Horizontally paged previews of the VIP themes; the centred card is full size.
 private struct VIPThemeCarousel: View {
     let palette: VIPPagePalette
+    var onTryOn: ((WeekTheme) -> Void)? = nil
 
     /// Match the VIP theme order shown in Settings.
     private let themes = WeekTheme.vipThemes
@@ -1194,6 +1204,31 @@ private struct VIPThemeCarousel: View {
             }
             .animation(.snappy, value: current)
             .accessibilityHidden(true)
+
+            if let onTryOn, let theme = displayedTheme {
+                Button {
+                    onTryOn(theme)
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 11, weight: .bold))
+                        Text(String(
+                            format: String(localized: "vip.tryon.carousel_cta", defaultValue: "免费试穿「%@」10 分钟"),
+                            theme.displayName
+                        ))
+                        .font(.system(size: 12.5, weight: .bold, design: .rounded))
+                    }
+                    .foregroundStyle(palette.primaryDark)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 7)
+                    .background(palette.primary.opacity(0.13), in: Capsule())
+                    .overlay(
+                        Capsule().strokeBorder(palette.primary.opacity(0.28), lineWidth: 0.85)
+                    )
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 4)
+            }
         }
     }
 }
