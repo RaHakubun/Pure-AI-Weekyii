@@ -757,7 +757,9 @@ struct QueueGroupedSectionList: View {
                 return ("folder.fill", project.name, accentColor)
             }
             if let habit = task.habit, zone.id != "source-habit" {
-                let label = habit.name.isEmpty
+                let sameAsTitle = habit.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                    .caseInsensitiveCompare(task.title.trimmingCharacters(in: .whitespacesAndNewlines)) == .orderedSame
+                let label = (habit.name.isEmpty || sameAsTitle)
                     ? String(localized: "queue.tag.habit", defaultValue: "习惯")
                     : habit.name
                 return ("leaf.fill", label, Color.accentGreen)

@@ -1537,66 +1537,20 @@ struct TodayView: View {
         let bracketCompact = isBracket && day.executionMode == .flexible
         let showsSecondaryIcons = !bracketCompact
 
-        HStack(spacing: bracketCompact ? 2 : (isBracket ? 4 : WeekSpacing.xs)) {
-            Button {
-                taskForPostpone = focusTask
-            } label: {
-                HStack(spacing: WeekSpacing.xs) {
-                    if showsSecondaryIcons {
-                        ThemedSymbol(systemName: "calendar.badge.clock", size: 13)
-                    }
-                    Text("后移")
-                }
-                .font(.caption.weight(.semibold))
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-                .padding(.vertical, WeekSpacing.xs)
-                .padding(.horizontal, horizontalPad)
-            }
-            .weekyiiFeatureAction()
-            .buttonStyle(.plain)
-
-            if day.executionMode == .flexible {
-                Button {
-                    do {
-                        try viewModel.exchangeFocusWithFirstDraft()
-                    } catch {
-                        errorMessage = error.localizedDescription
-                    }
-                } label: {
-                    HStack(spacing: WeekSpacing.xs) {
-                        if showsSecondaryIcons {
-                            Image(systemName: "arrow.triangle.swap")
-                        }
-                        Text("交换")
-                    }
-                    .font(.caption.weight(.semibold))
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .padding(.vertical, WeekSpacing.xs)
-                    .padding(.horizontal, horizontalPad)
-                }
-                .weekyiiFeatureAction()
-                .buttonStyle(.plain)
-                .disabled(!day.isDraftZoneUnlocked || day.frozenTasks.isEmpty)
-                .opacity(day.isDraftZoneUnlocked && !day.frozenTasks.isEmpty ? 1 : 0.45)
-                .accessibilityIdentifier("focusExchangeButton")
-                .transition(
-                    .asymmetric(
-                        insertion: .scale(scale: 0.84, anchor: .leading).combined(with: .opacity),
-                        removal: .scale(scale: 0.84, anchor: .leading).combined(with: .opacity)
-                    )
-                )
-
-                if TodayViewModel.isEligibleForSuspendedBox(focusTask) {
+        HStack(spacing: bracketCompact ? 4 : WeekSpacing.xs) {
+            // Secondary actions sit in a non-expanding horizontal scroll rail so long
+            // localized labels (e.g. English "Postpone / Swap / Park / Remind") NEVER
+            // push the Focus card wider than the screen, while "Done Focus" stays pinned.
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: bracketCompact ? 2 : (isBracket ? 4 : WeekSpacing.xs)) {
                     Button {
-                        taskForSuspend = focusTask
+                        taskForPostpone = focusTask
                     } label: {
                         HStack(spacing: WeekSpacing.xs) {
                             if showsSecondaryIcons {
-                                Image(systemName: "tray.and.arrow.down")
+                                ThemedSymbol(systemName: "calendar.badge.clock", size: 13)
                             }
-                            Text(String(localized: "flexible.action.suspend_short", defaultValue: "悬置"))
+                            Text("后移")
                         }
                         .font(.caption.weight(.semibold))
                         .lineLimit(1)
@@ -1606,49 +1560,101 @@ struct TodayView: View {
                     }
                     .weekyiiFeatureAction()
                     .buttonStyle(.plain)
-                    .accessibilityLabel(String(localized: "flexible.action.move_to_suspended", defaultValue: "转入悬置箱"))
-                    .accessibilityIdentifier("focusSuspendButton")
-                    .transition(
-                        .asymmetric(
-                            insertion: .scale(scale: 0.84, anchor: .leading).combined(with: .opacity),
-                            removal: .scale(scale: 0.84, anchor: .leading).combined(with: .opacity)
-                        )
-                    )
-                }
 
-                Button {
-                    toggleFocusReminderTray(day: day)
-                } label: {
-                    HStack(spacing: WeekSpacing.xs) {
-                        if showsSecondaryIcons {
-                            Image(systemName: (focusReminder.isArmed || isFocusReminderExpanded)
-                                  ? "hourglass"
-                                  : "hourglass.bottomhalf.filled")
+                    if day.executionMode == .flexible {
+                        Button {
+                            do {
+                                try viewModel.exchangeFocusWithFirstDraft()
+                            } catch {
+                                errorMessage = error.localizedDescription
+                            }
+                        } label: {
+                            HStack(spacing: WeekSpacing.xs) {
+                                if showsSecondaryIcons {
+                                    Image(systemName: "arrow.triangle.swap")
+                                }
+                                Text("交换")
+                            }
+                            .font(.caption.weight(.semibold))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .padding(.vertical, WeekSpacing.xs)
+                            .padding(.horizontal, horizontalPad)
                         }
-                        Text(String(localized: "focus.reminder.button", defaultValue: "提醒"))
-                    }
-                    .font(.caption.weight(.semibold))
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .padding(.vertical, WeekSpacing.xs)
-                    .padding(.horizontal, horizontalPad)
-                }
-                .weekyiiFeatureAction()
-                .buttonStyle(.plain)
-                .accessibilityLabel(String(localized: "focus.reminder.title", defaultValue: "专注提醒"))
-                .accessibilityValue(focusReminder.isArmed
-                                    ? String(localized: "focus.reminder.on", defaultValue: "已开启")
-                                    : String(localized: "focus.reminder.off", defaultValue: "未开启"))
-                .accessibilityIdentifier("focusReminderButton")
-                .transition(
-                    .asymmetric(
-                        insertion: .scale(scale: 0.84, anchor: .leading).combined(with: .opacity),
-                        removal: .scale(scale: 0.84, anchor: .leading).combined(with: .opacity)
-                    )
-                )
-            }
+                        .weekyiiFeatureAction()
+                        .buttonStyle(.plain)
+                        .disabled(!day.isDraftZoneUnlocked || day.frozenTasks.isEmpty)
+                        .opacity(day.isDraftZoneUnlocked && !day.frozenTasks.isEmpty ? 1 : 0.45)
+                        .accessibilityIdentifier("focusExchangeButton")
+                        .transition(
+                            .asymmetric(
+                                insertion: .scale(scale: 0.84, anchor: .leading).combined(with: .opacity),
+                                removal: .scale(scale: 0.84, anchor: .leading).combined(with: .opacity)
+                            )
+                        )
 
-            Spacer(minLength: bracketCompact ? 2 : WeekSpacing.xs)
+                        if TodayViewModel.isEligibleForSuspendedBox(focusTask) {
+                            Button {
+                                taskForSuspend = focusTask
+                            } label: {
+                                HStack(spacing: WeekSpacing.xs) {
+                                    if showsSecondaryIcons {
+                                        Image(systemName: "tray.and.arrow.down")
+                                    }
+                                    Text(String(localized: "flexible.action.suspend_short", defaultValue: "悬置"))
+                                }
+                                .font(.caption.weight(.semibold))
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .padding(.vertical, WeekSpacing.xs)
+                                .padding(.horizontal, horizontalPad)
+                            }
+                            .weekyiiFeatureAction()
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(String(localized: "flexible.action.move_to_suspended", defaultValue: "转入悬置箱"))
+                            .accessibilityIdentifier("focusSuspendButton")
+                            .transition(
+                                .asymmetric(
+                                    insertion: .scale(scale: 0.84, anchor: .leading).combined(with: .opacity),
+                                    removal: .scale(scale: 0.84, anchor: .leading).combined(with: .opacity)
+                                )
+                            )
+                        }
+
+                        Button {
+                            toggleFocusReminderTray(day: day)
+                        } label: {
+                            HStack(spacing: WeekSpacing.xs) {
+                                if showsSecondaryIcons {
+                                    Image(systemName: (focusReminder.isArmed || isFocusReminderExpanded)
+                                          ? "hourglass"
+                                          : "hourglass.bottomhalf.filled")
+                                }
+                                Text(String(localized: "focus.reminder.button", defaultValue: "提醒"))
+                            }
+                            .font(.caption.weight(.semibold))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .padding(.vertical, WeekSpacing.xs)
+                            .padding(.horizontal, horizontalPad)
+                        }
+                        .weekyiiFeatureAction()
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(String(localized: "focus.reminder.title", defaultValue: "专注提醒"))
+                        .accessibilityValue(focusReminder.isArmed
+                                            ? String(localized: "focus.reminder.on", defaultValue: "已开启")
+                                            : String(localized: "focus.reminder.off", defaultValue: "未开启"))
+                        .accessibilityIdentifier("focusReminderButton")
+                        .transition(
+                            .asymmetric(
+                                insertion: .scale(scale: 0.84, anchor: .leading).combined(with: .opacity),
+                                removal: .scale(scale: 0.84, anchor: .leading).combined(with: .opacity)
+                            )
+                        )
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             Button {
                 do {
@@ -1671,6 +1677,7 @@ struct TodayView: View {
             }
             .weekyiiFeatureAction(isPrimary: true)
             .buttonStyle(.plain)
+            .layoutPriority(1)
         }
     }
 
