@@ -9496,4 +9496,33 @@ final class HealthHabitInsightsTests: XCTestCase {
         settings.endThemeTryOn()
         XCTAssertEqual(settings.selectedTheme, .amber)
     }
+
+    // MARK: - Stage 3: Today Closure Poster
+
+    @MainActor
+    func testClosurePosterPayloadExcludesExpiredTaskDetailsAndRendersHighResImages() {
+        let now = Date()
+        let day = DayModel(dayId: now.dayId, date: now, status: .expired)
+        day.expiredCount = 3
+        let done = TaskItem(title: "Finish architecture spec", order: 1, zone: .complete)
+        let leaked = TaskItem(title: "Unfinished secret task", order: 2, zone: .frozen)
+        day.tasks = [done, leaked]
+
+        let payload = TodayClosurePosterPayload.make(from: day, daysStartedCount: 12, theme: .astrolabe)
+        XCTAssertEqual(payload.outcome, .expired)
+        XCTAssertEqual(payload.completedTitles, ["Finish architecture spec"])
+        XCTAssertEqual(payload.expiredCount, 3)
+        XCTAssertEqual(payload.daysStartedCount, 12)
+        XCTAssertFalse(payload.completedTitles.contains("Unfinished secret task"))
+
+        let img3x4 = TodayClosurePosterRenderer.renderImage(payload: payload, aspect: .social3x4, isDark: false, scale: 3.0)
+        XCTAssertNotNil(img3x4)
+        XCTAssertEqual(Int(img3x4?.size.width ?? 0), 360)
+        XCTAssertEqual(Int(img3x4?.size.height ?? 0), 480)
+
+        let img9x16 = TodayClosurePosterRenderer.renderImage(payload: payload, aspect: .story9x16, isDark: true, scale: 3.0)
+        XCTAssertNotNil(img9x16)
+        XCTAssertEqual(Int(img9x16?.size.width ?? 0), 360)
+        XCTAssertEqual(Int(img9x16?.size.height ?? 0), 640)
+    }
 }

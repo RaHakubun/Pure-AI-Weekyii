@@ -152,6 +152,7 @@ struct TodayView: View {
     @State private var showingPostponeConfirm = false
     @State private var showingPostponeWeekCreationConfirm = false
     @State private var paywallFeature: VIPFeature?
+    @State private var closurePosterPayload: TodayClosurePosterPayload?
     @State private var pendingFlexibleUpgradeAfterPaywall = false
     @State private var focusReminder = FocusReminderEngine.shared
     @State private var isFocusReminderExpanded = false
@@ -357,6 +358,9 @@ struct TodayView: View {
                 VIPServiceView(highlightedFeature: feature, showsCloseButton: true)
             }
             .environment(PurchaseService.shared)
+        }
+        .sheet(item: $closurePosterPayload) { payload in
+            TodayClosurePosterSheet(payload: payload)
         }
         .sheet(item: $focusFilePreviewURL) { item in
             FocusQuickLookSheet(url: item.url)
@@ -1757,12 +1761,41 @@ struct TodayView: View {
                 reduceMotion: reduceMotion
             )
 
+            closurePosterButton(for: day)
+
             if !userSettings.hasVIPAccess,
                !userSettings.hasDismissedFirstCompletionVIPNudge,
                !day.completedTasks.isEmpty {
                 firstCompletionVIPNudgeCard
             }
         }
+    }
+
+    private func closurePosterButton(for day: DayModel) -> some View {
+        Button {
+            closurePosterPayload = TodayClosurePosterPayload.make(
+                from: day,
+                daysStartedCount: appState.daysStartedCount,
+                theme: userSettings.selectedTheme
+            )
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "square.and.arrow.up")
+                    .font(.system(size: 13.5, weight: .semibold))
+                Text(String(localized: "poster.entry.action", defaultValue: "生成今日结案海报"))
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+            }
+            .foregroundStyle(Color.weekyiiPrimary)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 12)
+            .background(Color.weekyiiPrimary.opacity(0.10), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(Color.weekyiiPrimary.opacity(0.22), lineWidth: 0.75)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("todayShareClosurePosterButton")
     }
 
     private var firstCompletionVIPNudgeCard: some View {
@@ -1816,6 +1849,8 @@ struct TodayView: View {
     @ViewBuilder
     private func expiredStateContent(day: DayModel) -> some View {
         TodayExpiredOutcomeCard(day: day)
+
+        closurePosterButton(for: day)
 
         if !day.completedTasks.isEmpty {
             TodayExpiredCompletedList(

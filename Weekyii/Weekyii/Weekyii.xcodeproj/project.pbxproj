@@ -14,6 +14,7 @@
 		E1F000012FA0000100AAA001 /* PurchaseService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1F000022FA0000100AAA001 /* PurchaseService.swift */; };
 		E1F000032FA0000100AAA001 /* VIPServiceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1F000042FA0000100AAA001 /* VIPServiceView.swift */; };
 		F1A0000130E0000100AABB01 /* OnboardingFlowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A0000230E0000100AABB01 /* OnboardingFlowView.swift */; };
+		F1A0000430E0000100AABB02 /* TodayClosurePosterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A0000530E0000100AABB02 /* TodayClosurePosterView.swift */; };
 		DA1D00012F7A100100AAA001 /* CloudSyncD1Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA1D00022F7A100100AAA001 /* CloudSyncD1Tests.swift */; };
 		C3A0000330D0000100CAFE01 /* CloudSyncEntitlementService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3A0000530D0000100CAFE01 /* CloudSyncEntitlementService.swift */; };
 		C3A0000430D0000100CAFE01 /* CloudSyncTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3A0000630D0000100CAFE01 /* CloudSyncTypes.swift */; };
@@ -214,6 +215,7 @@
 		E1F000022FA0000100AAA001 /* PurchaseService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PurchaseService.swift; sourceTree = "<group>"; };
 		E1F000042FA0000100AAA001 /* VIPServiceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VIPServiceView.swift; sourceTree = "<group>"; };
 		F1A0000230E0000100AABB01 /* OnboardingFlowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingFlowView.swift; sourceTree = "<group>"; };
+		F1A0000530E0000100AABB02 /* TodayClosurePosterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayClosurePosterView.swift; sourceTree = "<group>"; };
 		E1F000052FA0000100AAA001 /* Weekyii.storekit */ = {isa = PBXFileReference; lastKnownFileType = text; path = Weekyii.storekit; sourceTree = "<group>"; };
 		DA1D00022F7A100100AAA001 /* CloudSyncD1Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudSyncD1Tests.swift; sourceTree = "<group>"; };
 		C3A0000530D0000100CAFE01 /* CloudSyncEntitlementService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudSyncEntitlementService.swift; sourceTree = "<group>"; };
@@ -485,6 +487,7 @@
 				944E58192F2B593A00DB2DEE /* FrozenZoneView.swift */,
 				A1B2C3D42F70000100ABCD02 /* PostponeTaskSheet.swift */,
 				944E581A2F2B593A00DB2DEE /* TodayView.swift */,
+				F1A0000530E0000100AABB02 /* TodayClosurePosterView.swift */,
 				944E581B2F2B593A00DB2DEE /* TodayViewModel.swift */,
 				FA0000000000000000000001 /* FocusReminder.swift */,
 				FA0000000000000000000003 /* FocusReminderRow.swift */,
@@ -977,6 +980,7 @@
 				94982D732F2BB71F00CE8621 /* SettingsView.swift in Sources */,
 				E1F000032FA0000100AAA001 /* VIPServiceView.swift in Sources */,
 				F1A0000130E0000100AABB01 /* OnboardingFlowView.swift in Sources */,
+				F1A0000430E0000100AABB02 /* TodayClosurePosterView.swift in Sources */,
 				944E58612F2B593A00DB2DEE /* AppState.swift in Sources */,
 				944E58622F2B593A00DB2DEE /* DayCardView.swift in Sources */,
 				944E58632F2B593A00DB2DEE /* WeekOverviewView.swift in Sources */,

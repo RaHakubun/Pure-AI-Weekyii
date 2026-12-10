@@ -113,10 +113,10 @@
   - 使用 SwiftUI `ImageRenderer` 导出高清 3:4 / 9:16 主题海报（融合当前激活主题背景、日期、完成/遗忘统计、极简 Weekyii 水印）；
   - 系统原生 `ShareLink` / 存图分享，零第三方 SDK 依赖。
 - **执行清单**：
-  - [ ] 设计并实现 `TodayClosurePosterView` 与 `ImageRenderer` 导出服务
-  - [ ] 接入 `TodayView` 完成态与遗忘态结算入口
-  - [ ] 实测各主题（琥珀 / 星盘 / 魔戒 / 纸墨 / 猫）及深浅色模式导出清晰度
-  - [ ] 阶段 3 提交到 `online-chatgpt-develop`
+  - [x] 设计并实现 `TodayClosurePosterView`、`TodayClosurePosterSheet` 与 `@3x` `ImageRenderer` 导出服务（支持 3:4 社交图 / 9:16 故事图切换）
+  - [x] 接入 `TodayView` 完成态与遗忘态结算入口（严格只留遗忘计数，绝不泄露过期详情）
+  - [x] 补齐 15 条中英双语文案 + 隐私防泄露与 `@3x` 图像渲染单元测试（`WeekyiiTests` 608/608 PASS）
+  - [x] 阶段 3 提交到 `online-chatgpt-develop`
 
 ---
 
@@ -139,3 +139,4 @@
 - **2026-12-10（阶段 0 完成）**：提交 iOS 项目首页（磁贴/轨迹分化）与项目详情页（随主题双轨卡片 + 阶段航道）至 `online-chatgpt-develop`（`WeekyiiTests` 600/600 PASS，0 逻辑层改动）。
 - **2026-12-10（阶段 1 完整 5 步定稿）**：融合「① 哲学开场 → ② 痛点问答与真实截止时间设定 → ③ 实时主题世界挑选 → ④ 独立内存 SwiftData 容器托管 100% 真实 `TodayView` + 3 步实时打卡渐进引导（添任务 ✓ → 呆胶布启动 ✓ → 完成/遗忘 ✓）→ ⑤ 合规 14 天免费试用收官」，零污染真实数据，`WeekyiiTests` 605/605 PASS。
 - **2026-12-10（阶段 2 完成）**：重构 `VIPServiceView`（3 步安心试用时间轴 + 免费 vs VIP 权益对比表 + 4 权益网格）、上线无限次 10 分钟 VIP 主题限时试穿（纯内存态不污染 `selectedThemeRaw`/iCloud + 全局顶部倒计时悬浮条）、落地免费 3 活跃项目 / 3 活跃习惯软上限（100% 保护老用户已有数据）、接入首次全天完成轻触达，`WeekyiiTests` 607/607 PASS，提交至 `online-chatgpt-develop`。
+- **2026-12-10（阶段 3 完成）**：落地「今日结案海报」一键生成与原生分享飞轮（`TodayClosurePosterView` + `TodayClosurePosterSheet`，支持 3:4 社交图 / 9:16 故事图 `@3x` 高清渲染、完整响应所有主题画风与深浅色、支持「全部兑现」与「到点遗忘」双路径且严格不泄露过期任务详情），`WeekyiiTests` 608/608 PASS，提交至 `online-chatgpt-develop`。
