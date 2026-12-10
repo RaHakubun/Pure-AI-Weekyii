@@ -53,15 +53,8 @@ struct DraftEditorView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: WeekSpacing.sm) {
+        VStack(alignment: .leading, spacing: WeekSpacing.md) {
             header
-            if !tasks.isEmpty {
-                QueueIntensityTelemetryBar(
-                    day: day,
-                    queuedTasks: tasks,
-                    activeStrategy: currentSortStrategy
-                )
-            }
             taskList
         }
         .environment(\.editMode, $localEditMode)
@@ -446,8 +439,20 @@ private struct DraftRowHeightKey: PreferenceKey {
 
 struct QueueLayoutToggleButton: View {
     @Binding var isGroupedCompact: Bool
+    @Environment(\.themeSkin) private var skin
+
+    private var isAngularSkin: Bool { (skin.card?.cornerRadius ?? 12) <= 6 }
+    private var cornerRadius: CGFloat {
+        if isAngularSkin, let card = skin.card { return card.cornerRadius }
+        return 18
+    }
+    private var hardShadow: ThemeShadowSkin? {
+        guard isAngularSkin, let shadow = skin.card?.shadow, shadow.radius == 0 else { return nil }
+        return shadow
+    }
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         Button {
             withAnimation(.snappy(duration: 0.24)) {
                 isGroupedCompact.toggle()
@@ -455,15 +460,25 @@ struct QueueLayoutToggleButton: View {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
         } label: {
             Image(systemName: isGroupedCompact ? "rectangle.grid.1x2" : "list.bullet")
-                .font(.system(size: 13.5, weight: .semibold))
-                .foregroundStyle(isGroupedCompact ? Color.weekyiiPrimary : Color.textSecondary)
-                .frame(width: 32, height: 32)
-                .background(
-                    isGroupedCompact ? Color.weekyiiPrimary.opacity(0.12) : Color.textTertiary.opacity(0.10),
-                    in: Circle()
-                )
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(Color.weekyiiOnPrimary)
+                .frame(width: 36, height: 36)
+                .background(shape.fill(Color.weekyiiPrimary))
+                .overlay {
+                    if isAngularSkin, let card = skin.card {
+                        shape.strokeBorder(card.border.color, lineWidth: min(card.borderWidth, 2))
+                    }
+                }
+                .background {
+                    if let hardShadow {
+                        shape.fill(hardShadow.color.color).offset(x: 2, y: 2)
+                    }
+                }
+                .weekSoftShadow(color: Color.weekyiiPrimary.opacity(0.22), radius: 4, y: 2)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ScaleButtonStyle())
         .accessibilityLabel(isGroupedCompact ? "切换为标准列表" : "切换为分区紧凑视图")
         .accessibilityIdentifier("queueLayoutToggleButton")
     }
@@ -475,21 +490,47 @@ struct QueueReshuffleButton: View {
     let strategy: QueueSortStrategy
     let isEnabled: Bool
     let onSelect: (QueueSortStrategy) -> Void
+    @Environment(\.themeSkin) private var skin
+
+    private var isAngularSkin: Bool { (skin.card?.cornerRadius ?? 12) <= 6 }
+    private var cornerRadius: CGFloat {
+        if isAngularSkin, let card = skin.card { return card.cornerRadius }
+        return 18
+    }
+    private var hardShadow: ThemeShadowSkin? {
+        guard isAngularSkin, let shadow = skin.card?.shadow, shadow.radius == 0 else { return nil }
+        return shadow
+    }
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         Button {
             onSelect(strategy.next)
         } label: {
             Image(systemName: "arrow.up.arrow.down")
-                .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(isEnabled ? Color.weekyiiPrimary : Color.textTertiary.opacity(0.45))
-                .frame(width: 32, height: 32)
-                .background(
-                    isEnabled ? Color.weekyiiPrimary.opacity(0.12) : Color.textTertiary.opacity(0.08),
-                    in: Circle()
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(isEnabled ? Color.weekyiiOnPrimary : Color.white)
+                .frame(width: 36, height: 36)
+                .background(shape.fill(isEnabled ? Color.weekyiiPrimary : Color.textSecondary.opacity(0.55)))
+                .overlay {
+                    if isAngularSkin, let card = skin.card {
+                        shape.strokeBorder(card.border.color, lineWidth: min(card.borderWidth, 2))
+                    }
+                }
+                .background {
+                    if let hardShadow, isEnabled {
+                        shape.fill(hardShadow.color.color).offset(x: 2, y: 2)
+                    }
+                }
+                .weekSoftShadow(
+                    color: (isEnabled ? Color.weekyiiPrimary : Color.textSecondary).opacity(0.22),
+                    radius: 4,
+                    y: 2
                 )
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ScaleButtonStyle())
         .disabled(!isEnabled)
         .contextMenu {
             ForEach(QueueSortStrategy.allCases) { item in

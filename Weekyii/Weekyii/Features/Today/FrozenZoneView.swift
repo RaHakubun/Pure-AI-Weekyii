@@ -20,9 +20,9 @@ struct FrozenZoneView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: WeekSpacing.sm) {
-            if let day, let viewModel {
+            if day != nil, let viewModel {
                 // Header row with layout switcher + Reshuffle (tap cycles, long-press menu)
-                HStack(spacing: 4) {
+                HStack(spacing: 2) {
                     WeekSectionHeader(
                         systemImage: "snowflake",
                         title: String(localized: "frozen.title"),
@@ -47,14 +47,6 @@ struct FrozenZoneView: View {
                             }
                         )
                     }
-                }
-
-                if !tasks.isEmpty {
-                    QueueIntensityTelemetryBar(
-                        day: day,
-                        queuedTasks: tasks,
-                        activeStrategy: currentSortStrategy
-                    )
                 }
             }
 
