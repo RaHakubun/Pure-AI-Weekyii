@@ -49,8 +49,8 @@ enum VIPFeature: String, Identifiable, Sendable {
 /// Soft-cap quota policy for free users. Existing records created before
 /// limits apply always remain readable, editable, and completable.
 enum VIPQuotaPolicy {
-    static let freeActiveProjectLimit = 3
-    static let freeActiveHabitLimit = 3
+    static let freeActiveProjectLimit = 5
+    static let freeActiveHabitLimit = 5
 
     static func canCreateProject(activeProjectCount: Int, hasVIP: Bool) -> Bool {
         hasVIP || activeProjectCount < freeActiveProjectLimit

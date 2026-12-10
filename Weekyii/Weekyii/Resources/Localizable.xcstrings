@@ -16755,13 +16755,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Beyond the 3-each free cap for long-term goals"
+            "value": "Beyond 5 each, built for long-term goals"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "突破各 3 个上限，承载长期目标"
+            "value": "突破各 5 个上限，承载长期目标"
           }
         }
       }
@@ -16899,13 +16899,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "3 Each"
+            "value": "5 each"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "各 3 个"
+            "value": "各 5 个"
           }
         }
       }

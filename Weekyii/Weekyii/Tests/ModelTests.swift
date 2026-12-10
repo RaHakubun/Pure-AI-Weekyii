@@ -9441,18 +9441,18 @@ final class HealthHabitInsightsTests: XCTestCase {
 
     // MARK: - Stage 2: VIP Quota Soft Cap & Unlimited 10-Min Theme Try-On
 
-    func testVIPQuotaPolicyEnforces3ProjectsAnd3HabitsSoftCapForFreeUsers() {
-        XCTAssertEqual(VIPQuotaPolicy.freeActiveProjectLimit, 3)
-        XCTAssertEqual(VIPQuotaPolicy.freeActiveHabitLimit, 3)
+    func testVIPQuotaPolicyEnforces5ProjectsAnd5HabitsSoftCapForFreeUsers() {
+        XCTAssertEqual(VIPQuotaPolicy.freeActiveProjectLimit, 5)
+        XCTAssertEqual(VIPQuotaPolicy.freeActiveHabitLimit, 5)
 
-        // Free user: 0, 1, 2 allowed; 3 or more triggers VIP upgrade
+        // Free user: 0..4 allowed; 5 or more triggers VIP upgrade
         XCTAssertTrue(VIPQuotaPolicy.canCreateProject(activeProjectCount: 0, hasVIP: false))
-        XCTAssertTrue(VIPQuotaPolicy.canCreateProject(activeProjectCount: 2, hasVIP: false))
-        XCTAssertFalse(VIPQuotaPolicy.canCreateProject(activeProjectCount: 3, hasVIP: false))
+        XCTAssertTrue(VIPQuotaPolicy.canCreateProject(activeProjectCount: 4, hasVIP: false))
+        XCTAssertFalse(VIPQuotaPolicy.canCreateProject(activeProjectCount: 5, hasVIP: false))
         XCTAssertFalse(VIPQuotaPolicy.canCreateProject(activeProjectCount: 7, hasVIP: false))
 
-        XCTAssertTrue(VIPQuotaPolicy.canCreateHabit(activeHabitCount: 2, hasVIP: false))
-        XCTAssertFalse(VIPQuotaPolicy.canCreateHabit(activeHabitCount: 3, hasVIP: false))
+        XCTAssertTrue(VIPQuotaPolicy.canCreateHabit(activeHabitCount: 4, hasVIP: false))
+        XCTAssertFalse(VIPQuotaPolicy.canCreateHabit(activeHabitCount: 5, hasVIP: false))
 
         // VIP user: unlimited
         XCTAssertTrue(VIPQuotaPolicy.canCreateProject(activeProjectCount: 25, hasVIP: true))

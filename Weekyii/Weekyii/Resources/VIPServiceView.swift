@@ -296,7 +296,7 @@ struct VIPServiceView: View {
             ),
             (
                 String(localized: "vip.compare.extensions", defaultValue: "同时进行项目与习惯"),
-                String(localized: "vip.compare.quota_free", defaultValue: "各 3 个"),
+                String(localized: "vip.compare.quota_free", defaultValue: "各 5 个"),
                 String(localized: "vip.compare.unlimited", defaultValue: "无限制")
             ),
             (
@@ -1089,7 +1089,7 @@ private struct VIPBenefitCard: View {
         case .cloudSync:
             return String(localized: "vip.benefit.cloud", defaultValue: "iPhone 与 iPad 无缝同步")
         case .unlimitedExtensions:
-            return String(localized: "vip.benefit.unlimited", defaultValue: "突破各 3 个上限，承载长期目标")
+            return String(localized: "vip.benefit.unlimited", defaultValue: "突破各 5 个上限，承载长期目标")
         }
     }
 
