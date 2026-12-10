@@ -1991,77 +1991,83 @@ struct CeladonSceneBackground: View {
 
     var body: some View {
         let isDark = colorScheme == .dark
-        let crackleColor = isDark ? Color(hex: "#3E6B6E") : Color(hex: "#9BBAB3")
-        let kintsugiGold = isDark ? Color(hex: "#DFB36B") : Color(hex: "#C89B54")
-        let mistWash = isDark ? Color(hex: "#163034") : Color(hex: "#DCEBE6")
+        let crackleColor = isDark ? Color(hex: "#4A8185") : Color(hex: "#6F9C95")
+        let kintsugiGold = isDark ? Color(hex: "#E6BC72") : Color(hex: "#C59342")
+        let glazeTop = isDark ? Color(hex: "#0A1719") : Color(hex: "#C8DFD7")
+        let glazeMid = isDark ? Color(hex: "#102428") : Color(hex: "#DFECE7")
+        let glazeBottom = isDark ? Color(hex: "#0B191C") : Color(hex: "#C5DDD5")
 
         ZStack {
             LinearGradient(
-                colors: [
-                    Color.backgroundPrimary,
-                    mistWash.opacity(isDark ? 0.42 : 0.45),
-                    Color.backgroundPrimary
-                ],
+                colors: [glazeTop, glazeMid, glazeBottom],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
 
-            // Soft porcelain glaze sheen at top-right
+            // Porcelain glaze luster blooming from top-right
             RadialGradient(
                 colors: [
-                    (isDark ? Color(hex: "#265559") : Color.white).opacity(isDark ? 0.22 : 0.55),
+                    (isDark ? Color(hex: "#275A5F") : Color.white).opacity(isDark ? 0.30 : 0.62),
                     Color.clear
                 ],
                 center: .topTrailing,
-                startRadius: 10,
-                endRadius: 340
+                startRadius: 8,
+                endRadius: 360
             )
 
             Canvas(opaque: false, rendersAsynchronously: true) { context, size in
                 let w = size.width
                 let h = size.height
 
-                // Subtle porcelain ice-crackle network (开片冰裂纹) anchored near corners
+                // Faint Song celadon lotus-petal medallion behind upper-left header
+                let medalCenter = CGPoint(x: w * 0.14, y: h * 0.11)
+                let medalR = w * 0.19
+                context.stroke(
+                    Path(ellipseIn: CGRect(x: medalCenter.x - medalR, y: medalCenter.y - medalR, width: medalR * 2, height: medalR * 2)),
+                    with: .color(crackleColor.opacity(isDark ? 0.16 : 0.22)),
+                    lineWidth: 0.9
+                )
+                context.stroke(
+                    Path(ellipseIn: CGRect(x: medalCenter.x - medalR * 0.72, y: medalCenter.y - medalR * 0.72, width: medalR * 1.44, height: medalR * 1.44)),
+                    with: .color(kintsugiGold.opacity(isDark ? 0.18 : 0.22)),
+                    lineWidth: 0.7
+                )
+
+                // Visible porcelain ice-crackle (开片冰裂纹) + Kintsugi gold seams at upper-right & lower-left
                 drawCrackleNetwork(
                     in: &context,
-                    origin: CGPoint(x: w * 0.96, y: h * 0.04),
-                    scale: min(w, h) * 0.34,
+                    origin: CGPoint(x: w * 0.98, y: h * 0.03),
+                    scale: min(w, h) * 0.44,
                     mirrorX: true,
-                    crackleColor: crackleColor.opacity(isDark ? 0.26 : 0.32),
+                    crackleColor: crackleColor.opacity(isDark ? 0.36 : 0.42),
+                    kintsugiColor: kintsugiGold.opacity(isDark ? 0.50 : 0.56)
+                )
+
+                drawCrackleNetwork(
+                    in: &context,
+                    origin: CGPoint(x: w * 0.02, y: h * 0.93),
+                    scale: min(w, h) * 0.38,
+                    mirrorX: false,
+                    crackleColor: crackleColor.opacity(isDark ? 0.28 : 0.34),
                     kintsugiColor: kintsugiGold.opacity(isDark ? 0.36 : 0.40)
                 )
 
-                drawCrackleNetwork(
-                    in: &context,
-                    origin: CGPoint(x: w * 0.04, y: h * 0.90),
-                    scale: min(w, h) * 0.28,
-                    mirrorX: false,
-                    crackleColor: crackleColor.opacity(isDark ? 0.20 : 0.24),
-                    kintsugiColor: kintsugiGold.opacity(isDark ? 0.22 : 0.24)
-                )
-
-                // Soft Song mountain silhouette horizon at the very bottom
+                // Craggy misty Song mountain horizon at bottom of screen
                 var mountain = Path()
                 mountain.move(to: CGPoint(x: 0, y: h))
-                mountain.addLine(to: CGPoint(x: 0, y: h * 0.93))
-                mountain.addQuadCurve(
-                    to: CGPoint(x: w * 0.36, y: h * 0.91),
-                    control: CGPoint(x: w * 0.18, y: h * 0.87)
-                )
-                mountain.addQuadCurve(
-                    to: CGPoint(x: w * 0.72, y: h * 0.925),
-                    control: CGPoint(x: w * 0.54, y: h * 0.945)
-                )
-                mountain.addQuadCurve(
-                    to: CGPoint(x: w, y: h * 0.895),
-                    control: CGPoint(x: w * 0.88, y: h * 0.875)
-                )
+                mountain.addLine(to: CGPoint(x: 0, y: h * 0.91))
+                mountain.addLine(to: CGPoint(x: w * 0.14, y: h * 0.865))
+                mountain.addLine(to: CGPoint(x: w * 0.28, y: h * 0.90))
+                mountain.addLine(to: CGPoint(x: w * 0.46, y: h * 0.875))
+                mountain.addLine(to: CGPoint(x: w * 0.68, y: h * 0.915))
+                mountain.addLine(to: CGPoint(x: w * 0.86, y: h * 0.86))
+                mountain.addLine(to: CGPoint(x: w, y: h * 0.895))
                 mountain.addLine(to: CGPoint(x: w, y: h))
                 mountain.closeSubpath()
 
                 context.fill(
                     mountain,
-                    with: .color((isDark ? Color(hex: "#1E4246") : Color(hex: "#B7D0C9")).opacity(isDark ? 0.28 : 0.22))
+                    with: .color((isDark ? Color(hex: "#1C4247") : Color(hex: "#8BB3AA")).opacity(isDark ? 0.34 : 0.26))
                 )
             }
         }

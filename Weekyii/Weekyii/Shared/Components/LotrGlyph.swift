@@ -353,6 +353,9 @@ struct ThemedSymbol: View {
         } else if skin.glyphs == .astrolabe, let resolved = AstrolabeGlyph(systemName: systemName) {
             AstrolabeGlyphView(glyph: resolved)
                 .frame(width: size, height: size)
+        } else if skin.glyphs == .celadon, let resolved = CeladonGlyph(systemName: systemName) {
+            CeladonGlyphView(glyph: resolved)
+                .frame(width: size, height: size)
         } else {
             Image(systemName: systemName)
         }

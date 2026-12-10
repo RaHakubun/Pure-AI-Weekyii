@@ -327,6 +327,8 @@ struct ContentView: View {
                 CatTabIcon.image(glyph, fallbackSystemName: systemImage)
             } else if userSettings.selectedTheme.skin.glyphs == .astrolabe, let glyph = AstrolabeGlyph(tabSystemName: systemImage) {
                 AstrolabeTabIcon.image(glyph, fallbackSystemName: systemImage)
+            } else if userSettings.selectedTheme.skin.glyphs == .celadon, let glyph = CeladonGlyph(tabSystemName: systemImage) {
+                CeladonTabIcon.image(glyph, fallbackSystemName: systemImage)
             } else {
                 Image(systemName: systemImage)
                     .symbolVariant(.none)

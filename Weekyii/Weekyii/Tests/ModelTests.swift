@@ -4757,7 +4757,7 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(LotrGlyph(systemName: "clock.arrow.circlepath"), .redBook)
         XCTAssertEqual(LotrGlyph(systemName: "square.grid.2x2"), .phial)
         XCTAssertEqual(LotrGlyph(status: .execute), .beacon)
-        for theme in WeekTheme.allCases where ![.lotr, .cat, .ring, .quenya, .astrolabe].contains(theme) {
+        for theme in WeekTheme.allCases where ![.lotr, .cat, .ring, .quenya, .astrolabe, .celadon].contains(theme) {
             XCTAssertNil(theme.skin.glyphs, "\(theme.rawValue) must keep SF Symbols")
             XCTAssertNotEqual(theme.skin.row?.themesBuiltInTypes, true)
         }
@@ -4813,7 +4813,7 @@ final class ModelTests: XCTestCase {
             XCTAssertNotEqual(theme.skin.glyphs, .cat, "\(theme.rawValue) must not draw cat glyphs")
             XCTAssertNil(theme.skin.feature?.catEars, "\(theme.rawValue) must not grow cat ears")
             XCTAssertNotEqual(theme.skin.badge?.kind, .softPill, "\(theme.rawValue) must keep its own badge")
-            if theme != .ring && theme != .lotr && theme != .quenya && theme != .astrolabe {
+            if theme != .ring && theme != .lotr && theme != .quenya && theme != .astrolabe && theme != .celadon {
                 XCTAssertNotEqual(theme.skin.row?.typeChip, true, "\(theme.rawValue) must keep its type bar")
             }
         }

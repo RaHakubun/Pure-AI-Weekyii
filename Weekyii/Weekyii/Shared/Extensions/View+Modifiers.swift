@@ -124,6 +124,63 @@ struct ThemedSurfaceModifier: ViewModifier {
                     .strokeBorder(tooling.color.opacity(0.45), lineWidth: 0.5)
                     .padding(8)
             }
+            if let kintsugi = skin.kintsugiCrackle {
+                let isFeatureCard = skin.tooling != nil
+                Canvas { context, size in
+                    let w = size.width
+                    let h = size.height
+                    guard w > 60, h > 40 else { return }
+                    let gold = kintsugi.color
+
+                    // Organic Kintsugi gold-leaf branching fracture from top-right rim
+                    var primary = Path()
+                    primary.move(to: CGPoint(x: w - 18, y: 0))
+                    primary.addLine(to: CGPoint(x: w - 30, y: 14))
+                    primary.addLine(to: CGPoint(x: w - 44, y: 20))
+                    primary.addLine(to: CGPoint(x: w - 58, y: 38))
+                    primary.addLine(to: CGPoint(x: w - 76, y: 46))
+
+                    var branch1 = Path()
+                    branch1.move(to: CGPoint(x: w - 30, y: 14))
+                    branch1.addLine(to: CGPoint(x: w - 16, y: 28))
+                    branch1.addLine(to: CGPoint(x: w, y: 36))
+
+                    var branch2 = Path()
+                    branch2.move(to: CGPoint(x: w - 44, y: 20))
+                    branch2.addLine(to: CGPoint(x: w - 48, y: 6))
+                    branch2.move(to: CGPoint(x: w - 58, y: 38))
+                    branch2.addLine(to: CGPoint(x: w - 42, y: 52))
+
+                    let primaryAlpha = isFeatureCard ? 0.68 : 0.44
+                    let branchAlpha = isFeatureCard ? 0.42 : 0.28
+
+                    // Soft golden lacquer halo under main vein
+                    context.stroke(
+                        primary,
+                        with: .color(gold.opacity(primaryAlpha * 0.35)),
+                        style: StrokeStyle(lineWidth: 3.0, lineCap: .round, lineJoin: .round)
+                    )
+                    context.stroke(
+                        primary,
+                        with: .color(gold.opacity(primaryAlpha)),
+                        style: StrokeStyle(lineWidth: 1.05, lineCap: .round, lineJoin: .round)
+                    )
+                    context.stroke(
+                        branch1,
+                        with: .color(gold.opacity(branchAlpha)),
+                        style: StrokeStyle(lineWidth: 0.85, lineCap: .round, lineJoin: .round)
+                    )
+                    context.stroke(
+                        branch2,
+                        with: .color(gold.opacity(branchAlpha * 0.8)),
+                        style: StrokeStyle(lineWidth: 0.7, lineCap: .round, lineJoin: .round)
+                    )
+                    // Micro gold-leaf junction glint
+                    let node = CGRect(x: w - 31.8, y: 12.2, width: 3.6, height: 3.6)
+                    context.fill(Path(ellipseIn: node), with: .color(gold.opacity(primaryAlpha)))
+                }
+                .allowsHitTesting(false)
+            }
         }
     }
 

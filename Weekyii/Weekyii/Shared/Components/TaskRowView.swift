@@ -147,6 +147,10 @@ struct TaskRowView: View {
                       let glyph = AstrolabeGlyph(builtInType: taskType.baseKind, iconName: taskType.iconName) {
                 AstrolabeGlyphView(glyph: glyph)
                     .frame(width: 17, height: 17)
+            } else if rowSkin.glyphs == .celadon,
+                      let glyph = CeladonGlyph(builtInType: taskType.baseKind, iconName: taskType.iconName) {
+                CeladonGlyphView(glyph: glyph)
+                    .frame(width: 17, height: 17)
             } else {
                 Image(systemName: taskType.iconName)
                     .font(.system(size: 15, weight: .semibold))

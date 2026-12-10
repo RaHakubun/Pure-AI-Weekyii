@@ -556,6 +556,9 @@ struct CatCoveredSymbol: View {
         } else if skin.glyphs == .astrolabe, let glyph = AstrolabeGlyph(systemName: systemName) {
             AstrolabeGlyphView(glyph: glyph)
                 .frame(width: pointSize, height: pointSize)
+        } else if skin.glyphs == .celadon, let glyph = CeladonGlyph(systemName: systemName) {
+            CeladonGlyphView(glyph: glyph)
+                .frame(width: pointSize, height: pointSize)
         } else {
             Image(systemName: systemName)
         }

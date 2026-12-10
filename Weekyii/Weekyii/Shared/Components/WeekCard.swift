@@ -618,6 +618,10 @@ struct WeekSectionHeader: View {
                             AstrolabeGlyphView(glyph: .northStar)
                                 .frame(width: 12, height: 12)
                                 .foregroundStyle(mark.color)
+                        } else if skin.glyphs == .celadon {
+                            CeladonGlyphView(glyph: .lotusBowl)
+                                .frame(width: 13, height: 13)
+                                .foregroundStyle(mark.color)
                         } else {
                             Ellipse()
                                 .strokeBorder(mark.color, lineWidth: 1.2)

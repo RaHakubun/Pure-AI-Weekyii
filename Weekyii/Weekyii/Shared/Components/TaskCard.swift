@@ -111,6 +111,11 @@ struct TaskCard: View {
             AstrolabeGlyphView(glyph: glyph)
                 .frame(width: 14, height: 14)
                 .foregroundColor(taskType.color(in: skin))
+        } else if skin.glyphs == .celadon,
+                  let glyph = CeladonGlyph(builtInType: taskType.baseKind, iconName: taskType.iconName) {
+            CeladonGlyphView(glyph: glyph)
+                .frame(width: 14, height: 14)
+                .foregroundColor(taskType.color(in: skin))
         } else {
             Image(systemName: taskType.iconName)
                 .foregroundColor(taskType.color)

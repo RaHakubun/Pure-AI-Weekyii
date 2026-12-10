@@ -996,3 +996,329 @@ struct AstrolabeSceneBackground: View {
         context.fill(star, with: .color(color))
     }
 }
+
+// MARK: - 青瓷 (Celadon) Song Porcelain & Literati Glyph Set
+
+/// Hand-crafted Song Dynasty Ru-ware porcelain & literati seal glyphs authored on a 24 × 24 grid
+/// for the 青瓷 (`.celadon`) VIP theme.
+enum CeladonGlyph: String, CaseIterable {
+    /// 当下 / focus: 北宋汝窑莲花式温碗 (Lotus-petal celadon bowl on pedestal).
+    case lotusBowl
+    /// 过去: 玉璧古瓷环 (Concentric jade bi disc with hairline crackle notch).
+    case jadeBi
+    /// 未来: 宋代玉壶春瓶 (Slender-neck pear-shaped celadon vase).
+    case yuhuchunVase
+    /// 扩展 / 项目: 开片方印 (Traditional Song potter's square seal).
+    case kilnSeal
+    /// 我的 / 设置: 汝窑三足熏炉 (Tripod celadon censer with rising mist curl).
+    case incenseCenser
+    /// 常规任务: 青瓷莲瓣叶 (Delicate lotus petal with central vein).
+    case crackleLeaf
+    /// 截止任务 / 过期: 窑火朱印 (Kiln ember diamond inside a seal ring).
+    case kilnEmber
+    /// 休闲任务 / 习惯: 瓷月涟漪 (Crescent moon over calm water ripple).
+    case celadonMoon
+    /// 已完成: 金缮圆满印 (Circular ceramic medallion with kintsugi gold star).
+    case kintsugiSeal
+    /// 时间 / 草稿 / 空白: 汝窑天青盏 (Serene Song teacup profile).
+    case teaCup
+    /// 进行中: 垂釉露滴 (Luminous celadon glaze droplet).
+    case glazeDrop
+    /// 冻结: 蝉翼冰裂纹 (Hexagonal porcelain ice-crackle crystal).
+    case iceCrackle
+
+    init?(systemName: String) {
+        switch systemName {
+        case "target", "sun.max", "sun.max.fill":
+            self = .lotusBowl
+        case "clock.arrow.circlepath":
+            self = .jadeBi
+        case "calendar.badge.clock", "calendar.badge.plus":
+            self = .yuhuchunVase
+        case "calendar.badge.checkmark", "checkmark.circle", "checkmark.circle.fill", "checkmark.seal", "checkmark.seal.fill":
+            self = .kintsugiSeal
+        case "square.grid.2x2", "circle.grid.2x2", "folder", "folder.fill":
+            self = .kilnSeal
+        case "gearshape", "gearshape.fill", "bandage", "bandage.fill":
+            self = .incenseCenser
+        case "clock", "clock.fill", "hourglass", "hourglass.circle", "hourglass.circle.fill":
+            self = .teaCup
+        case "flame", "flame.fill":
+            self = .kilnEmber
+        case "snowflake":
+            self = .iceCrackle
+        case "leaf", "leaf.fill", "repeat", "repeat.circle", "repeat.circle.fill":
+            self = .celadonMoon
+        default:
+            return nil
+        }
+    }
+
+    init?(tabSystemName systemName: String) {
+        switch systemName {
+        case "calendar":
+            self = .yuhuchunVase
+        default:
+            self.init(systemName: systemName)
+        }
+    }
+
+    init?(builtInType kind: TaskType, iconName: String) {
+        guard iconName == kind.iconName else { return nil }
+        switch kind {
+        case .regular: self = .crackleLeaf
+        case .ddl: self = .kilnEmber
+        case .leisure: self = .celadonMoon
+        }
+    }
+
+    init(status: DayStatus) {
+        switch status {
+        case .empty: self = .teaCup
+        case .draft: self = .crackleLeaf
+        case .execute: self = .glazeDrop
+        case .completed: self = .kintsugiSeal
+        case .expired: self = .kilnEmber
+        }
+    }
+
+    var steps: [AstrolabeGlyphStep] {
+        switch self {
+        case .lotusBowl:
+            // Classic Song lotus-petal warming bowl on flared foot
+            return [
+                AstrolabeGlyphStep(paint: .stroke(1.65), cuts: false, path: Path { p in
+                    // Petal rim wave
+                    p.move(to: CGPoint(x: 4.0, y: 10.5))
+                    p.addQuadCurve(to: CGPoint(x: 8.5, y: 9.0), control: CGPoint(x: 6.2, y: 7.5))
+                    p.addQuadCurve(to: CGPoint(x: 15.5, y: 9.0), control: CGPoint(x: 12.0, y: 6.8))
+                    p.addQuadCurve(to: CGPoint(x: 20.0, y: 10.5), control: CGPoint(x: 17.8, y: 7.5))
+                    // Bowl body
+                    p.addCurve(to: CGPoint(x: 15.2, y: 16.8), control1: CGPoint(x: 19.6, y: 14.4), control2: CGPoint(x: 17.5, y: 16.4))
+                    p.addLine(to: CGPoint(x: 8.8, y: 16.8))
+                    p.addCurve(to: CGPoint(x: 4.0, y: 10.5), control1: CGPoint(x: 6.5, y: 16.4), control2: CGPoint(x: 4.4, y: 14.4))
+                    // Pedestal foot
+                    p.move(to: CGPoint(x: 9.2, y: 16.8))
+                    p.addLine(to: CGPoint(x: 7.8, y: 19.8))
+                    p.addLine(to: CGPoint(x: 16.2, y: 19.8))
+                    p.addLine(to: CGPoint(x: 14.8, y: 16.8))
+                }),
+                AstrolabeGlyphStep(paint: .stroke(1.15), cuts: false, path: Path { p in
+                    // Central petal ridge
+                    p.move(to: CGPoint(x: 12.0, y: 9.0))
+                    p.addLine(to: CGPoint(x: 12.0, y: 16.6))
+                })
+            ]
+
+        case .jadeBi:
+            return [
+                AstrolabeGlyphStep(paint: .stroke(1.7), cuts: false, path: Path(ellipseIn: CGRect(x: 4.2, y: 4.2, width: 15.6, height: 15.6))),
+                AstrolabeGlyphStep(paint: .stroke(1.5), cuts: false, path: Path(ellipseIn: CGRect(x: 8.8, y: 8.8, width: 6.4, height: 6.4))),
+                AstrolabeGlyphStep(paint: .stroke(1.2), cuts: false, path: Path { p in
+                    // Kintsugi crackle vein bridging outer and inner ring
+                    p.move(to: CGPoint(x: 16.8, y: 6.2))
+                    p.addLine(to: CGPoint(x: 14.6, y: 8.8))
+                    p.move(to: CGPoint(x: 7.2, y: 17.8))
+                    p.addLine(to: CGPoint(x: 9.4, y: 15.2))
+                })
+            ]
+
+        case .yuhuchunVase:
+            return [
+                AstrolabeGlyphStep(paint: .stroke(1.65), cuts: false, path: Path { p in
+                    // Flared mouth
+                    p.move(to: CGPoint(x: 8.4, y: 4.2))
+                    p.addLine(to: CGPoint(x: 15.6, y: 4.2))
+                    // Slender neck curving into pear belly
+                    p.move(to: CGPoint(x: 9.5, y: 4.2))
+                    p.addCurve(to: CGPoint(x: 6.6, y: 14.8), control1: CGPoint(x: 10.6, y: 8.6), control2: CGPoint(x: 6.2, y: 11.2))
+                    p.addCurve(to: CGPoint(x: 9.4, y: 19.8), control1: CGPoint(x: 6.8, y: 17.8), control2: CGPoint(x: 8.4, y: 19.2))
+                    p.addLine(to: CGPoint(x: 14.6, y: 19.8))
+                    p.addCurve(to: CGPoint(x: 17.4, y: 14.8), control1: CGPoint(x: 15.6, y: 19.2), control2: CGPoint(x: 17.2, y: 17.8))
+                    p.addCurve(to: CGPoint(x: 14.5, y: 4.2), control1: CGPoint(x: 17.8, y: 11.2), control2: CGPoint(x: 13.4, y: 8.6))
+                }),
+                AstrolabeGlyphStep(paint: .stroke(1.15), cuts: false, path: Path { p in
+                    p.move(to: CGPoint(x: 8.8, y: 15.0))
+                    p.addQuadCurve(to: CGPoint(x: 15.2, y: 15.0), control: CGPoint(x: 12.0, y: 16.4))
+                })
+            ]
+
+        case .kilnSeal:
+            return [
+                AstrolabeGlyphStep(paint: .stroke(1.65), cuts: false, path: Path(roundedRect: CGRect(x: 4.6, y: 4.6, width: 14.8, height: 14.8), cornerRadius: 2.8)),
+                AstrolabeGlyphStep(paint: .stroke(1.35), cuts: false, path: Path { p in
+                    p.move(to: CGPoint(x: 12.0, y: 4.8))
+                    p.addLine(to: CGPoint(x: 12.0, y: 19.2))
+                    p.move(to: CGPoint(x: 4.8, y: 12.0))
+                    p.addLine(to: CGPoint(x: 19.2, y: 12.0))
+                }),
+                AstrolabeGlyphStep(paint: .fill, cuts: false, path: Path(ellipseIn: CGRect(x: 10.4, y: 10.4, width: 3.2, height: 3.2)))
+            ]
+
+        case .incenseCenser:
+            return [
+                AstrolabeGlyphStep(paint: .stroke(1.65), cuts: false, path: Path { p in
+                    // Censer rim & belly
+                    p.move(to: CGPoint(x: 5.5, y: 11.0))
+                    p.addLine(to: CGPoint(x: 18.5, y: 11.0))
+                    p.addCurve(to: CGPoint(x: 16.5, y: 16.8), control1: CGPoint(x: 18.8, y: 14.4), control2: CGPoint(x: 17.8, y: 16.2))
+                    p.addLine(to: CGPoint(x: 7.5, y: 16.8))
+                    p.addCurve(to: CGPoint(x: 5.5, y: 11.0), control1: CGPoint(x: 6.2, y: 16.2), control2: CGPoint(x: 5.2, y: 14.4))
+                    // Tripod legs
+                    p.move(to: CGPoint(x: 8.4, y: 16.8)); p.addLine(to: CGPoint(x: 7.4, y: 20.0))
+                    p.move(to: CGPoint(x: 12.0, y: 16.8)); p.addLine(to: CGPoint(x: 12.0, y: 20.0))
+                    p.move(to: CGPoint(x: 15.6, y: 16.8)); p.addLine(to: CGPoint(x: 16.6, y: 20.0))
+                }),
+                AstrolabeGlyphStep(paint: .stroke(1.3), cuts: false, path: Path { p in
+                    // Rising incense curl
+                    p.move(to: CGPoint(x: 12.0, y: 9.4))
+                    p.addCurve(to: CGPoint(x: 12.2, y: 4.0), control1: CGPoint(x: 9.6, y: 7.4), control2: CGPoint(x: 14.6, y: 5.8))
+                })
+            ]
+
+        case .crackleLeaf:
+            return [
+                AstrolabeGlyphStep(paint: .stroke(1.65), cuts: false, path: Path { p in
+                    p.move(to: CGPoint(x: 12.0, y: 3.8))
+                    p.addCurve(to: CGPoint(x: 18.2, y: 13.4), control1: CGPoint(x: 16.4, y: 6.4), control2: CGPoint(x: 18.8, y: 10.2))
+                    p.addCurve(to: CGPoint(x: 12.0, y: 20.2), control1: CGPoint(x: 17.6, y: 16.8), control2: CGPoint(x: 15.2, y: 19.2))
+                    p.addCurve(to: CGPoint(x: 5.8, y: 13.4), control1: CGPoint(x: 8.8, y: 19.2), control2: CGPoint(x: 6.4, y: 16.8))
+                    p.addCurve(to: CGPoint(x: 12.0, y: 3.8), control1: CGPoint(x: 5.2, y: 10.2), control2: CGPoint(x: 7.6, y: 6.4))
+                }),
+                AstrolabeGlyphStep(paint: .stroke(1.3), cuts: false, path: Path { p in
+                    p.move(to: CGPoint(x: 12.0, y: 6.4))
+                    p.addLine(to: CGPoint(x: 12.0, y: 18.6))
+                })
+            ]
+
+        case .kilnEmber:
+            return [
+                AstrolabeGlyphStep(paint: .stroke(1.6), cuts: false, path: Path(ellipseIn: CGRect(x: 4.4, y: 4.4, width: 15.2, height: 15.2))),
+                AstrolabeGlyphStep(paint: .fill, cuts: false, path: Path { p in
+                    p.move(to: CGPoint(x: 12.0, y: 7.0))
+                    p.addLine(to: CGPoint(x: 16.2, y: 12.0))
+                    p.addLine(to: CGPoint(x: 12.0, y: 17.0))
+                    p.addLine(to: CGPoint(x: 7.8, y: 12.0))
+                    p.closeSubpath()
+                })
+            ]
+
+        case .celadonMoon:
+            return [
+                AstrolabeGlyphStep(paint: .stroke(1.65), cuts: false, path: Path { p in
+                    p.addArc(center: CGPoint(x: 12.6, y: 10.2), radius: 5.2, startAngle: .degrees(35), endAngle: .degrees(245), clockwise: false)
+                    p.addQuadCurve(to: CGPoint(x: 16.8, y: 13.2), control: CGPoint(x: 11.4, y: 11.6))
+                }),
+                AstrolabeGlyphStep(paint: .stroke(1.45), cuts: false, path: Path { p in
+                    p.move(to: CGPoint(x: 5.0, y: 17.6))
+                    p.addQuadCurve(to: CGPoint(x: 19.0, y: 17.6), control: CGPoint(x: 12.0, y: 15.6))
+                    p.move(to: CGPoint(x: 8.2, y: 20.2))
+                    p.addLine(to: CGPoint(x: 15.8, y: 20.2))
+                })
+            ]
+
+        case .kintsugiSeal:
+            return [
+                AstrolabeGlyphStep(paint: .stroke(1.65), cuts: false, path: Path(ellipseIn: CGRect(x: 4.4, y: 4.4, width: 15.2, height: 15.2))),
+                AstrolabeGlyphStep(paint: .stroke(1.75), cuts: false, path: Path { p in
+                    p.move(to: CGPoint(x: 8.2, y: 12.2))
+                    p.addLine(to: CGPoint(x: 11.0, y: 15.0))
+                    p.addLine(to: CGPoint(x: 16.4, y: 9.2))
+                })
+            ]
+
+        case .teaCup:
+            return [
+                AstrolabeGlyphStep(paint: .stroke(1.65), cuts: false, path: Path { p in
+                    p.move(to: CGPoint(x: 4.8, y: 9.6))
+                    p.addLine(to: CGPoint(x: 19.2, y: 9.6))
+                    p.addCurve(to: CGPoint(x: 14.8, y: 17.2), control1: CGPoint(x: 18.8, y: 14.2), control2: CGPoint(x: 17.0, y: 16.8))
+                    p.addLine(to: CGPoint(x: 9.2, y: 17.2))
+                    p.addCurve(to: CGPoint(x: 4.8, y: 9.6), control1: CGPoint(x: 7.0, y: 16.8), control2: CGPoint(x: 5.2, y: 14.2))
+                    p.move(to: CGPoint(x: 8.6, y: 19.4))
+                    p.addLine(to: CGPoint(x: 15.4, y: 19.4))
+                })
+            ]
+
+        case .glazeDrop:
+            return [
+                AstrolabeGlyphStep(paint: .stroke(1.7), cuts: false, path: Path { p in
+                    p.move(to: CGPoint(x: 12.0, y: 4.0))
+                    p.addCurve(to: CGPoint(x: 17.6, y: 14.2), control1: CGPoint(x: 14.8, y: 8.2), control2: CGPoint(x: 17.6, y: 11.0))
+                    p.addArc(center: CGPoint(x: 12.0, y: 14.2), radius: 5.6, startAngle: .degrees(0), endAngle: .degrees(180), clockwise: false)
+                    p.addCurve(to: CGPoint(x: 12.0, y: 4.0), control1: CGPoint(x: 6.4, y: 11.0), control2: CGPoint(x: 9.2, y: 8.2))
+                }),
+                AstrolabeGlyphStep(paint: .fill, cuts: false, path: Path(ellipseIn: CGRect(x: 10.6, y: 13.0, width: 2.8, height: 2.8)))
+            ]
+
+        case .iceCrackle:
+            return [
+                AstrolabeGlyphStep(paint: .stroke(1.55), cuts: false, path: Path { p in
+                    for i in 0..<6 {
+                        let a = CGFloat(i) * (.pi / 3) - .pi / 2
+                        let pt = CGPoint(x: 12 + cos(a) * 7.6, y: 12 + sin(a) * 7.6)
+                        if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
+                    }
+                    p.closeSubpath()
+                    p.move(to: CGPoint(x: 12.0, y: 4.4)); p.addLine(to: CGPoint(x: 12.0, y: 12.0))
+                    p.move(to: CGPoint(x: 12.0, y: 12.0)); p.addLine(to: CGPoint(x: 18.6, y: 15.8))
+                    p.move(to: CGPoint(x: 12.0, y: 12.0)); p.addLine(to: CGPoint(x: 5.4, y: 15.8))
+                })
+            ]
+        }
+    }
+}
+
+struct CeladonGlyphView: View {
+    let glyph: CeladonGlyph
+
+    var body: some View {
+        Canvas { context, size in
+            let side = min(size.width, size.height)
+            let scale = side / 24
+            let dx = (size.width - side) / 2
+            let dy = (size.height - side) / 2
+
+            context.translateBy(x: dx, y: dy)
+            context.scaleBy(x: scale, y: scale)
+
+            for step in glyph.steps {
+                switch step.paint {
+                case .fill:
+                    context.fill(step.path, with: .foreground)
+                case .stroke(let width):
+                    context.stroke(
+                        step.path,
+                        with: .foreground,
+                        style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round)
+                    )
+                }
+            }
+        }
+        .aspectRatio(1, contentMode: .fit)
+        .accessibilityHidden(true)
+    }
+}
+
+@MainActor
+enum CeladonTabIcon {
+    private static var cache: [CeladonGlyph: UIImage] = [:]
+
+    static func image(_ glyph: CeladonGlyph, fallbackSystemName: String) -> Image {
+        if let cached = cache[glyph] {
+            return Image(uiImage: cached)
+        }
+        let renderer = ImageRenderer(
+            content: CeladonGlyphView(glyph: glyph)
+                .foregroundStyle(Color.black)
+                .frame(width: 25, height: 25)
+        )
+        renderer.scale = 3
+        guard let rendered = renderer.uiImage else {
+            return Image(systemName: fallbackSystemName)
+        }
+        let template = rendered.withRenderingMode(.alwaysTemplate)
+        cache[glyph] = template
+        return Image(uiImage: template)
+    }
+}

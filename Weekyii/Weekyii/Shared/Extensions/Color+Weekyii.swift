@@ -482,6 +482,8 @@ struct ThemeSurfaceSkin: Equatable {
     var material: ThemeSurfaceMaterial? = nil
     /// A double gilt rule tooled just inside the edge, as on a bound cover.
     var tooling: ThemeHexPair? = nil
+    /// Organic branching Kintsugi gold-leaf crackle vein etched at the top-right corner (青瓷).
+    var kintsugiCrackle: ThemeHexPair? = nil
     /// The card's accent colour hangs from the top edge as a silk bookmark
     /// ribbon instead of the short 40 × 4 bar.
     var ribbonAccent: Bool = false
@@ -720,6 +722,8 @@ enum ThemeGlyphSet: Equatable {
     case cat
     /// Engraved brass astronomical & horological instruments (星轨), see `AstrolabeGlyph`.
     case astrolabe
+    /// Song Dynasty Ru-ware porcelain vessels & literati seals (青瓷), see `CeladonGlyph`.
+    case celadon
 }
 
 enum ThemeBackdrop: Equatable {
@@ -1419,59 +1423,71 @@ extension ThemeSkin {
     }()
 
     /// 青瓷 · 宋代汝窑天青 × 金缮：浅色「雨过天青」温润青釉，深色「窑变夜青」沉静墨青，
-    /// 以极细金缮描边与开片冰裂纹贯通全界面，专注卡片如窑火影青，温润克制。
+    /// 以宋瓷开片冰裂纹、金缮描金断纹与汝窑莲花碗/玉壶春瓶专属器物字形贯通全界面。
     static let celadon: ThemeSkin = {
-        let glazeBorder = ThemeHexPair("#BDD2CC", "#2A474B")
+        let glazeBorder = ThemeHexPair("#A9C6BE", "#2B4A4E")
         let kintsugi = ThemeHexPair("#B8893A", "#DFB36B")
-        let primaryInk = ThemeHexPair("#24585C", "#74C0B9")
+        let primaryInk = ThemeHexPair("#1E5054", "#74C0B9")
         return ThemeSkin(
-            typography: ThemeTypography(titleDesign: .serif, titleWeight: .semibold, bodyDesign: .default),
+            typography: ThemeTypography(titleDesign: .serif, titleWeight: .semibold, bodyDesign: .serif),
             radii: ThemeRadii(small: 8, medium: 12, large: 16, xlarge: 20),
             card: ThemeSurfaceSkin(
                 cornerRadius: 16,
                 borderWidth: 1,
                 border: glazeBorder,
-                fill: ThemeHexPair("#F8FBF9", "#142427"),
-                shadow: ThemeShadowSkin(color: ThemeHexPair("#14183A3D", "#4D000000"), radius: 12, x: 0, y: 5)
+                fill: ThemeHexPair("#F7FBF9", "#132427"),
+                shadow: ThemeShadowSkin(color: ThemeHexPair("#1A173B3E", "#52000000"), radius: 13, x: 0, y: 5),
+                ornament: ThemeHexPair("#B8893A", "#DFB36B"),
+                innerGlow: ThemeHexPair("#CFE6DF", "#224A4E"),
+                kintsugiCrackle: ThemeHexPair("#C59A52", "#DFB36B")
             ),
             row: ThemeRowSkin(
                 surface: ThemeSurfaceSkin(
                     cornerRadius: 12,
                     borderWidth: 0.85,
-                    border: ThemeHexPair("#D5E4DF", "#243D41"),
-                    fill: ThemeHexPair("#FFFFFF", "#182B2E")
+                    border: ThemeHexPair("#CEE0DA", "#233E42"),
+                    fill: ThemeHexPair("#FCFDFC", "#172B2E")
                 ),
-                barWidth: 3,
-                barCornerRadius: 1.5
+                barWidth: 0,
+                barCornerRadius: 0,
+                themesBuiltInTypes: true,
+                typeChip: true,
+                chipSize: 30,
+                chipCornerRadius: 9,
+                chipFillOpacity: 0.14,
+                chipBorderOpacity: 0.28,
+                rowWashOpacity: 0
             ),
             feature: ThemeFeatureSkin(
                 surface: ThemeSurfaceSkin(
                     cornerRadius: 18,
-                    borderWidth: 1.2,
+                    borderWidth: 1.25,
                     border: ThemeHexPair("#C89B54", "#DFB36B"),
-                    shadow: ThemeShadowSkin(color: ThemeHexPair("#2E143235", "#66000000"), radius: 16, x: 0, y: 7),
+                    shadow: ThemeShadowSkin(color: ThemeHexPair("#34123134", "#66000000"), radius: 18, x: 0, y: 8),
+                    innerGlow: ThemeHexPair("#3B787B", "#2F666A"),
                     material: .gradient(
-                        top: ThemeHexPair("#1E4448", "#1A3B3F"),
-                        bottom: ThemeHexPair("#122B2E", "#0D1F22")
+                        top: ThemeHexPair("#1C464A", "#183B3F"),
+                        bottom: ThemeHexPair("#0F282B", "#0B1D20")
                     ),
-                    tooling: ThemeHexPair("#DFB36B", "#DFB36B")
+                    tooling: ThemeHexPair("#DFB36B", "#DFB36B"),
+                    kintsugiCrackle: ThemeHexPair("#EBC77F", "#F2D28E")
                 ),
                 ink: ThemeHexPair("#F4F8F7"),
-                secondaryInk: ThemeHexPair("#B8D0CC"),
-                label: ThemeLabelSkin(kind: .spaced, ink: ThemeHexPair("#E5C07B")),
+                secondaryInk: ThemeHexPair("#BCD4D0"),
+                label: ThemeLabelSkin(kind: .spaced, ink: ThemeHexPair("#ECC882")),
                 action: ThemeActionLook(
                     kind: .capsule,
                     ink: ThemeHexPair("#E6F2F0"),
-                    fill: ThemeHexPair("#254F54", "#204448"),
-                    border: ThemeHexPair("#5B8A87", "#4D7B78"),
+                    fill: ThemeHexPair("#234E53", "#1F4448"),
+                    border: ThemeHexPair("#5D8E8A", "#4F7E7B"),
                     borderWidth: 1,
                     glows: false
                 ),
                 primaryAction: ThemeActionLook(
                     kind: .capsule,
-                    ink: ThemeHexPair("#162B2D"),
-                    fill: ThemeHexPair("#E8C784", "#DFB36B"),
-                    border: ThemeHexPair("#F4DCAA"),
+                    ink: ThemeHexPair("#152A2C"),
+                    fill: ThemeHexPair("#ECCB88", "#DFB36B"),
+                    border: ThemeHexPair("#F7E2B4"),
                     borderWidth: 1,
                     glows: false
                 )
@@ -1483,7 +1499,7 @@ extension ThemeSkin {
                 showsIcon: true,
                 iconInk: primaryInk,
                 countInk: primaryInk,
-                titleTracking: 0.6,
+                titleTracking: 0.9,
                 ruleWidth: 1,
                 ruleEndMark: kintsugi
             ),
@@ -1491,18 +1507,19 @@ extension ThemeSkin {
             onSuccess: ThemeHexPair("#FFFFFF", "#0A1B17"),
             backdrop: .none,
             softShadows: true,
+            glyphs: .celadon,
             icon: ThemeIconSkin(
                 cornerRadius: 10,
-                borderWidth: 0.85,
+                borderWidth: 0.9,
                 border: glazeBorder,
-                fill: ThemeHexPair("#E5F0EC", "#1A2F33"),
+                fill: ThemeHexPair("#E2EFEA", "#192F33"),
                 usesPrimaryInk: true
             ),
             gildedFill: ThemeGildedFill(
-                top: ThemeHexPair("#2C666A", "#DFB36B"),
-                bottom: ThemeHexPair("#1D4B4F", "#C49548"),
+                top: ThemeHexPair("#255B5F", "#DFB36B"),
+                bottom: ThemeHexPair("#184246", "#C49548"),
                 ink: ThemeHexPair("#FFFFFF", "#0D181A"),
-                hairline: ThemeHexPair("#66DFB36B", "#66FFF9EE")
+                hairline: ThemeHexPair("#80DFB36B", "#80FFF9EE")
             ),
             sceneBackdrop: .celadon
         )
@@ -2237,25 +2254,25 @@ private struct WeekThemePalettePair {
         case .celadon:
             return WeekThemePalettePair(
                 light: WeekThemePalette(
-                    primary: "#24585C",
-                    primaryLight: "#4B8688",
-                    primaryDark: "#173D40",
+                    primary: "#1E5054",
+                    primaryLight: "#447F82",
+                    primaryDark: "#12383B",
                     accentOrange: "#B07D32",
                     accentOrangeLight: "#D6AE68",
-                    accentGreen: "#2F705E",
+                    accentGreen: "#2C6D5B",
                     accentGreenLight: "#5B9E8A",
-                    accentPink: "#AD646B",
-                    backgroundPrimary: "#EDF4F1",
-                    backgroundSecondary: "#F8FBF9",
-                    backgroundTertiary: "#DFECE7",
-                    textPrimary: "#182A2C",
-                    textSecondary: "#4B6365",
-                    textTertiary: "#607779",
-                    taskRegular: "#24585C",
-                    taskRegularBg: "#DFF0EC",
-                    taskDDL: "#A6463B",
-                    taskDDLBg: "#F5E2DF",
-                    taskLeisure: "#6B5E94",
+                    accentPink: "#B24B42",
+                    backgroundPrimary: "#D7E8E2",
+                    backgroundSecondary: "#F7FBF9",
+                    backgroundTertiary: "#E2EFEA",
+                    textPrimary: "#15282A",
+                    textSecondary: "#455E60",
+                    textTertiary: "#5C7375",
+                    taskRegular: "#1E5054",
+                    taskRegularBg: "#DCEEE9",
+                    taskDDL: "#A64035",
+                    taskDDLBg: "#F5E1DD",
+                    taskLeisure: "#665A91",
                     taskLeisureBg: "#EAE6F4"
                 ),
                 dark: WeekThemePalette(
@@ -2266,10 +2283,10 @@ private struct WeekThemePalettePair {
                     accentOrangeLight: "#F0CFA0",
                     accentGreen: "#6AC2A5",
                     accentGreenLight: "#98DEC6",
-                    accentPink: "#DC8F98",
-                    backgroundPrimary: "#0D181A",
-                    backgroundSecondary: "#142427",
-                    backgroundTertiary: "#1D3236",
+                    accentPink: "#DF7F74",
+                    backgroundPrimary: "#0B1719",
+                    backgroundSecondary: "#132427",
+                    backgroundTertiary: "#1C3236",
                     textPrimary: "#EAF3F1",
                     textSecondary: "#9FB8B6",
                     textTertiary: "#769492",
