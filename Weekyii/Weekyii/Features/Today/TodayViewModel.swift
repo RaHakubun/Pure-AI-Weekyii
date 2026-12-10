@@ -4,8 +4,9 @@ import SwiftData
 
 @MainActor
 enum QueueSortStrategy: String, CaseIterable, Identifiable, Sendable {
-    case byType
+    case quadrant
     case bySource
+    case byType
     case projectFirst
     case habitFirst
 
@@ -13,6 +14,7 @@ enum QueueSortStrategy: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
+        case .quadrant: return String(localized: "queue.sort.quadrant", defaultValue: "四象限（紧急 · 重要 · 日常 · 轻松）")
         case .byType: return String(localized: "queue.sort.by_type", defaultValue: "按任务类型归类")
         case .bySource: return String(localized: "queue.sort.by_source", defaultValue: "按来源归类（项目 · 习惯 · 常规）")
         case .projectFirst: return String(localized: "queue.sort.project_first", defaultValue: "项目优先")
@@ -22,6 +24,7 @@ enum QueueSortStrategy: String, CaseIterable, Identifiable, Sendable {
 
     var shortLabel: String {
         switch self {
+        case .quadrant: return String(localized: "queue.sort.short.quadrant", defaultValue: "四象限")
         case .byType: return String(localized: "queue.sort.short.type", defaultValue: "按类型")
         case .bySource: return String(localized: "queue.sort.short.source", defaultValue: "按来源")
         case .projectFirst: return String(localized: "queue.sort.short.project", defaultValue: "项目优先")
@@ -31,7 +34,8 @@ enum QueueSortStrategy: String, CaseIterable, Identifiable, Sendable {
 
     var systemImage: String {
         switch self {
-        case .byType: return "square.grid.2x2"
+        case .quadrant: return "square.grid.2x2.fill"
+        case .byType: return "tag.fill"
         case .bySource: return "square.stack.3d.up"
         case .projectFirst: return "folder.fill"
         case .habitFirst: return "leaf.fill"
@@ -40,7 +44,7 @@ enum QueueSortStrategy: String, CaseIterable, Identifiable, Sendable {
 
     var next: QueueSortStrategy {
         let all = Self.allCases
-        guard let idx = all.firstIndex(of: self) else { return .bySource }
+        guard let idx = all.firstIndex(of: self) else { return .quadrant }
         return all[(idx + 1) % all.count]
     }
 
@@ -55,8 +59,18 @@ enum QueueSortStrategy: String, CaseIterable, Identifiable, Sendable {
         return ordered.map(\.element)
     }
 
+    /// Maps any task into Q1..Q4 (0..3) without requiring manual importance/urgency toggles.
+    static func quadrantIndex(for task: TaskItem) -> Int {
+        if task.taskType == .ddl { return 0 } // Q1 紧急攻坚
+        if task.project != nil || task.habit != nil { return 1 } // Q2 长期重要
+        if task.taskType == .leisure { return 3 } // Q4 轻松收尾
+        return 2 // Q3 日常事务
+    }
+
     private static func sortRank(for task: TaskItem, strategy: QueueSortStrategy) -> Int {
         switch strategy {
+        case .quadrant:
+            return quadrantIndex(for: task)
         case .byType:
             switch task.taskType {
             case .ddl: return 0

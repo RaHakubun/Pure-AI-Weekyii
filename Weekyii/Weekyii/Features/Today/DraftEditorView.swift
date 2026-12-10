@@ -20,13 +20,13 @@ struct DraftEditorView: View {
     @State private var errorMessage: String?
     @State private var localEditMode: EditMode = .inactive
     @AppStorage("weekyii.today.queueCompactGrouped") private var isGroupedCompactMode = true
-    @AppStorage("weekyii.today.queueSortStrategy") private var sortStrategyRaw = QueueSortStrategy.bySource.rawValue
+    @AppStorage("weekyii.today.queueSortStrategy") private var sortStrategyRaw = QueueSortStrategy.quadrant.rawValue
     /// 每行实测高度。`List` 没有固有高度，只能用测量值给它一个恰好的框，
     /// 否则固定的估算高度会在最后一行下面留一条露出底色的空带。
     @State private var rowHeights: [Int: CGFloat] = [:]
 
     private var currentSortStrategy: QueueSortStrategy {
-        QueueSortStrategy(rawValue: sortStrategyRaw) ?? .bySource
+        QueueSortStrategy(rawValue: sortStrategyRaw) ?? .quadrant
     }
 
     /// 首帧还没量到行高时的估值，只为让 `List` 先把行摆出来。
@@ -85,11 +85,10 @@ struct DraftEditorView: View {
             }
 
             if !tasks.isEmpty {
-                QueueLayoutToggleButton(isGroupedCompact: $isGroupedCompactMode)
-
                 QueueReshuffleButton(
                     strategy: currentSortStrategy,
-                    isEnabled: tasks.count > 1 && !isEditing,
+                    isGroupedCompact: $isGroupedCompactMode,
+                    isEnabled: !isEditing,
                     onSelect: applyReshuffle
                 )
             }
@@ -437,57 +436,11 @@ private struct DraftRowHeightKey: PreferenceKey {
 
 // MARK: - Queue Layout Toggle (Standard List vs Grouped Compact Sub-Zones)
 
-struct QueueLayoutToggleButton: View {
-    @Binding var isGroupedCompact: Bool
-    @Environment(\.themeSkin) private var skin
-
-    private var isAngularSkin: Bool { (skin.card?.cornerRadius ?? 12) <= 6 }
-    private var cornerRadius: CGFloat {
-        if isAngularSkin, let card = skin.card { return card.cornerRadius }
-        return 18
-    }
-    private var hardShadow: ThemeShadowSkin? {
-        guard isAngularSkin, let shadow = skin.card?.shadow, shadow.radius == 0 else { return nil }
-        return shadow
-    }
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        Button {
-            withAnimation(.snappy(duration: 0.24)) {
-                isGroupedCompact.toggle()
-            }
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        } label: {
-            Image(systemName: isGroupedCompact ? "rectangle.grid.1x2" : "list.bullet")
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(Color.weekyiiOnPrimary)
-                .frame(width: 36, height: 36)
-                .background(shape.fill(Color.weekyiiPrimary))
-                .overlay {
-                    if isAngularSkin, let card = skin.card {
-                        shape.strokeBorder(card.border.color, lineWidth: min(card.borderWidth, 2))
-                    }
-                }
-                .background {
-                    if let hardShadow {
-                        shape.fill(hardShadow.color.color).offset(x: 2, y: 2)
-                    }
-                }
-                .weekSoftShadow(color: Color.weekyiiPrimary.opacity(0.22), radius: 4, y: 2)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(ScaleButtonStyle())
-        .accessibilityLabel(isGroupedCompact ? "切换为标准列表" : "切换为分区紧凑视图")
-        .accessibilityIdentifier("queueLayoutToggleButton")
-    }
-}
-
-// MARK: - Queue Reshuffle Button (Tap Cycles Strategy, Long-Press Opens Menu)
+// MARK: - Unified Queue Organize Button (Tap Cycles Sort, Long-Press Picks Sort & Layout)
 
 struct QueueReshuffleButton: View {
     let strategy: QueueSortStrategy
+    @Binding var isGroupedCompact: Bool
     let isEnabled: Bool
     let onSelect: (QueueSortStrategy) -> Void
     @Environment(\.themeSkin) private var skin
@@ -533,19 +486,39 @@ struct QueueReshuffleButton: View {
         .buttonStyle(ScaleButtonStyle())
         .disabled(!isEnabled)
         .contextMenu {
-            ForEach(QueueSortStrategy.allCases) { item in
+            Section(String(localized: "queue.menu.sort_section", defaultValue: "排序与分区")) {
+                ForEach(QueueSortStrategy.allCases) { item in
+                    Button {
+                        onSelect(item)
+                    } label: {
+                        Label(
+                            item.title,
+                            systemImage: item == strategy ? "checkmark" : item.systemImage
+                        )
+                    }
+                }
+            }
+            Section(String(localized: "queue.menu.layout_section", defaultValue: "显示方式")) {
                 Button {
-                    onSelect(item)
+                    withAnimation(.snappy(duration: 0.24)) { isGroupedCompact = true }
                 } label: {
                     Label(
-                        item.title,
-                        systemImage: item == strategy ? "checkmark" : item.systemImage
+                        String(localized: "queue.layout.grouped", defaultValue: "分区紧凑视图"),
+                        systemImage: isGroupedCompact ? "checkmark" : "rectangle.grid.1x2"
+                    )
+                }
+                Button {
+                    withAnimation(.snappy(duration: 0.24)) { isGroupedCompact = false }
+                } label: {
+                    Label(
+                        String(localized: "queue.layout.standard", defaultValue: "标准列表"),
+                        systemImage: !isGroupedCompact ? "checkmark" : "list.bullet"
                     )
                 }
             }
         }
-        .accessibilityLabel("智能重排队列")
-        .accessibilityHint("轻按轮流切换排序方式，长按选择具体排序策略")
+        .accessibilityLabel("整理与重排队列")
+        .accessibilityHint("轻按轮流切换排序方式，长按选择排序策略与显示方式")
         .accessibilityIdentifier("queueReshuffleButton")
     }
 }
@@ -688,6 +661,20 @@ struct QueueGroupedSectionList: View {
 
     private var subZones: [SubZone] {
         let indexed = tasks.enumerated().map { IndexedTask(queuePosition: $0.offset + 1, task: $0.element) }
+
+        if sortStrategy == .quadrant {
+            let quadrants: [(Int, String, String, Color)] = [
+                (0, String(localized: "queue.quadrant.q1", defaultValue: "Q1 紧急攻坚"), "flame.fill", .taskDDL),
+                (1, String(localized: "queue.quadrant.q2", defaultValue: "Q2 长期重要"), "star.fill", .weekyiiPrimary),
+                (2, String(localized: "queue.quadrant.q3", defaultValue: "Q3 日常事务"), "checklist", .textSecondary),
+                (3, String(localized: "queue.quadrant.q4", defaultValue: "Q4 轻松收尾"), "leaf.fill", .accentGreen)
+            ]
+            return quadrants.compactMap { qIdx, title, icon, tint in
+                let matched = indexed.filter { QueueSortStrategy.quadrantIndex(for: $0.task) == qIdx }
+                guard !matched.isEmpty else { return nil }
+                return SubZone(id: "quadrant-\(qIdx)", title: title, tint: tint, icon: icon, items: matched)
+            }
+        }
 
         if sortStrategy == .byType {
             let order: [(TaskType, String, String, Color)] = [

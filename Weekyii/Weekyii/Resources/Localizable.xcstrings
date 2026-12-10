@@ -10105,6 +10105,134 @@
         }
       }
     },
+    "queue.layout.grouped": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grouped Compact"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分区紧凑视图"
+          }
+        }
+      }
+    },
+    "queue.layout.standard": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standard List"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标准列表"
+          }
+        }
+      }
+    },
+    "queue.menu.layout_section": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Display Style"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示方式"
+          }
+        }
+      }
+    },
+    "queue.menu.sort_section": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sort & Group"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排序与分区"
+          }
+        }
+      }
+    },
+    "queue.quadrant.q1": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Q1 Urgent Focus"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Q1 紧急攻坚"
+          }
+        }
+      }
+    },
+    "queue.quadrant.q2": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Q2 Important"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Q2 长期重要"
+          }
+        }
+      }
+    },
+    "queue.quadrant.q3": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Q3 Daily Tasks"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Q3 日常事务"
+          }
+        }
+      }
+    },
+    "queue.quadrant.q4": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Q4 Light Wrap-up"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Q4 轻松收尾"
+          }
+        }
+      }
+    },
     "queue.sort.by_source": {
       "localizations": {
         "en": {
@@ -10169,6 +10297,22 @@
         }
       }
     },
+    "queue.sort.quadrant": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Four Quadrants (Urgent · Important · Daily · Light)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "四象限（紧急 · 重要 · 日常 · 轻松）"
+          }
+        }
+      }
+    },
     "queue.sort.short.habit": {
       "localizations": {
         "en": {
@@ -10197,6 +10341,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "项目优先"
+          }
+        }
+      }
+    },
+    "queue.sort.short.quadrant": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quadrants"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "四象限"
           }
         }
       }

@@ -12,10 +12,10 @@ struct FrozenZoneView: View {
     var onPostponeTask: ((TaskItem) -> Void)? = nil
 
     @AppStorage("weekyii.today.queueCompactGrouped") private var isGroupedCompactMode = true
-    @AppStorage("weekyii.today.queueSortStrategy") private var sortStrategyRaw = QueueSortStrategy.bySource.rawValue
+    @AppStorage("weekyii.today.queueSortStrategy") private var sortStrategyRaw = QueueSortStrategy.quadrant.rawValue
 
     private var currentSortStrategy: QueueSortStrategy {
-        QueueSortStrategy(rawValue: sortStrategyRaw) ?? .bySource
+        QueueSortStrategy(rawValue: sortStrategyRaw) ?? .quadrant
     }
 
     var body: some View {
@@ -33,11 +33,10 @@ struct FrozenZoneView: View {
                     Spacer(minLength: 4)
 
                     if !tasks.isEmpty {
-                        QueueLayoutToggleButton(isGroupedCompact: $isGroupedCompactMode)
-
                         QueueReshuffleButton(
                             strategy: currentSortStrategy,
-                            isEnabled: tasks.count > 1,
+                            isGroupedCompact: $isGroupedCompactMode,
+                            isEnabled: true,
                             onSelect: { strategy in
                                 sortStrategyRaw = strategy.rawValue
                                 withAnimation(.snappy(duration: 0.26)) {

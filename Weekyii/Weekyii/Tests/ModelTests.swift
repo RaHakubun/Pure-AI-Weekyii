@@ -9542,12 +9542,13 @@ final class HealthHabitInsightsTests: XCTestCase {
 
         let input = [regularTask, ddlTask, habitTask, projectTask]
 
+        XCTAssertEqual(QueueSortStrategy.sorted(input, by: .quadrant).map(\.title), ["Urgent", "Habit", "Project", "Regular"])
         XCTAssertEqual(QueueSortStrategy.sorted(input, by: .byType).map(\.title), ["Urgent", "Regular", "Project", "Habit"])
         XCTAssertEqual(QueueSortStrategy.sorted(input, by: .bySource).map(\.title), ["Project", "Habit", "Regular", "Urgent"])
         XCTAssertEqual(QueueSortStrategy.sorted(input, by: .projectFirst).map(\.title), ["Project", "Regular", "Urgent", "Habit"])
         XCTAssertEqual(QueueSortStrategy.sorted(input, by: .habitFirst).map(\.title), ["Habit", "Regular", "Urgent", "Project"])
-        XCTAssertEqual(QueueSortStrategy.byType.next, .bySource)
-        XCTAssertEqual(QueueSortStrategy.habitFirst.next, .byType)
+        XCTAssertEqual(QueueSortStrategy.quadrant.next, .bySource)
+        XCTAssertEqual(QueueSortStrategy.habitFirst.next, .quadrant)
     }
 
     @MainActor
