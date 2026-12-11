@@ -64,9 +64,9 @@ struct WeekCard<Content: View>: View {
     private var cardTintOpacity: Double {
         if skin.card?.hidesAccentBar == true {
             // A soft wash on a cushion, not a dyed sheet.
-            return colorScheme == .dark ? 0.10 : 0.09
+            return colorScheme == .dark ? 0.11 : 0.10
         }
-        return colorScheme == .dark ? 0.18 : 0.22
+        return colorScheme == .dark ? 0.14 : 0.16
     }
 
     private var stack: some View {

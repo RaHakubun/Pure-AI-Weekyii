@@ -94,16 +94,18 @@ struct LiveModuleTile<Item: Identifiable, Content: View, EmptyContent: View>: Vi
         if skin.isQuenya, let card = skin.card {
             quenyaRealmTileSurface(card: card)
         } else if skin.glyphs == .cat, let card = skin.card {
-            // 猫猫：阳光软垫材质，三段暖调渐变 + 左上日光高光 + 柔化斜切描边。
+            // 猫猫：阳光软垫材质，四张模块卡各自拥有温和粉彩垫色 + 左上日光高光 + 柔化斜切描边。
             catPlushTileSurface(card: card)
         } else if skin.glyphs == .celadon, let card = skin.card {
             // 青瓷：宋代四大名窑釉色（哥窑米黄 / 钧窑玫瑰 / 龙泉梅青 / 汝窑天青）+ 冰裂开片 + 委角金丝。
             celadonKilnTileSurface(card: card)
+        } else if let backdrop = skin.sceneBackdrop, let card = skin.card {
+            // 其余 VIP 主题（星轨 / 粗野 / 霓虹 / 纸感 / 终端）：保留各自材质语法，为四张模块卡赋予独立底色与描边。
+            shapedFaces.themedSurface(vipModuleCardSkin(base: card, backdrop: backdrop))
         } else if skin.glyphs == .lotr, let card = skin.card {
             // The selected basalt design uses one quiet surface across modules.
             shapedFaces.themedSurface(card)
         } else if let card = skin.card {
-            // Personalised skins (brutal, neon, paper, terminal) keep their own surface.
             shapedFaces.themedSurface(
                 card,
                 tint: card.tintsWithAccent ? (card.hidesAccentBar ? currentTint : currentTint.weekPaperDye) : nil,
@@ -140,13 +142,161 @@ struct LiveModuleTile<Item: Identifiable, Content: View, EmptyContent: View>: Vi
         }
     }
 
+    /// 为星轨、粗野、霓虹、纸感、终端五套 VIP 主题派生每张扩展卡的独立底色与边框，
+    /// 复用各自原生的圆角、硬阴影、叠纸线与霓虹外发光语法。
+    private func vipModuleCardSkin(
+        base: ThemeSurfaceSkin,
+        backdrop: ThemeSceneBackdrop
+    ) -> ThemeSurfaceSkin {
+        var surface = base
+        let motif = quenyaMotif ?? .tree
+
+        switch backdrop {
+        case .astrolabe:
+            switch motif {
+            case .star:
+                // 绯星云 · 呆胶布
+                surface.material = .gradient(
+                    top: ThemeHexPair("#FDF4F8", "#261524"),
+                    bottom: ThemeHexPair("#F3E1EA", "#180D18")
+                )
+                surface.border = ThemeHexPair("#CFA3B6", "#6A3F56")
+                surface.innerGlow = ThemeHexPair("#FFFFFF", "#B86E92")
+            case .rings:
+                // 琥珀星仪 · 悬置箱
+                surface.material = .gradient(
+                    top: ThemeHexPair("#FDF7EC", "#281E12"),
+                    bottom: ThemeHexPair("#F3E5CC", "#1A130B")
+                )
+                surface.border = ThemeHexPair("#CFA96E", "#7A5B2E")
+                surface.innerGlow = ThemeHexPair("#FFFFFF", "#D9A858")
+            case .inscription:
+                // 碧海经纬 · 习惯
+                surface.material = .gradient(
+                    top: ThemeHexPair("#EFF9F6", "#102523"),
+                    bottom: ThemeHexPair("#DBEFE9", "#0A1817")
+                )
+                surface.border = ThemeHexPair("#84B9AD", "#2D6C63")
+                surface.innerGlow = ThemeHexPair("#FFFFFF", "#54BFA9")
+            case .tree:
+                // 普鲁士星图 · 项目
+                surface.material = .gradient(
+                    top: ThemeHexPair("#F0F5FD", "#13203A"),
+                    bottom: ThemeHexPair("#DEE8F8", "#0C1426")
+                )
+                surface.border = ThemeHexPair("#92AED8", "#3B5688")
+                surface.innerGlow = ThemeHexPair("#FFFFFF", "#709CE0")
+            }
+
+        case .brutal:
+            switch motif {
+            case .star:
+                // 波普粉 · 呆胶布
+                surface.fill = ThemeHexPair("#FFEAF1", "#331423")
+            case .rings:
+                // 信号橘黄 · 悬置箱
+                surface.fill = ThemeHexPair("#FFF1DC", "#332111")
+            case .inscription:
+                // 酸性薄荷 · 习惯
+                surface.fill = ThemeHexPair("#E4FAEE", "#102E21")
+            case .tree:
+                // 钴蓝海报 · 项目
+                surface.fill = ThemeHexPair("#E9EFFF", "#16213E")
+            }
+
+        case .neon:
+            switch motif {
+            case .star:
+                // 赛博玫红 · 呆胶布
+                surface.material = .gradient(
+                    top: ThemeHexPair("#FFF2F8", "#261126"),
+                    bottom: ThemeHexPair("#FBE0EE", "#160A1B")
+                )
+                surface.border = ThemeHexPair("#DE6FA8", "#FF4DA6")
+                surface.shadow = ThemeShadowSkin(color: ThemeHexPair("#00FF4DA6", "#38FF4DA6"), radius: 14, x: 0, y: 0)
+            case .rings:
+                // 脉冲琥珀 · 悬置箱
+                surface.material = .gradient(
+                    top: ThemeHexPair("#FFF6EA", "#28190E"),
+                    bottom: ThemeHexPair("#FBE7CE", "#180F08")
+                )
+                surface.border = ThemeHexPair("#D99446", "#FF9F38")
+                surface.shadow = ThemeShadowSkin(color: ThemeHexPair("#00FF9F38", "#38FF9F38"), radius: 14, x: 0, y: 0)
+            case .inscription:
+                // 矩阵翠绿 · 习惯
+                surface.material = .gradient(
+                    top: ThemeHexPair("#ECFAF4", "#0C251F"),
+                    bottom: ThemeHexPair("#D5F3E7", "#081713")
+                )
+                surface.border = ThemeHexPair("#3DB487", "#00E5A0")
+                surface.shadow = ThemeShadowSkin(color: ThemeHexPair("#0000E5A0", "#3800E5A0"), radius: 14, x: 0, y: 0)
+            case .tree:
+                // 电光青蓝 · 项目
+                surface.material = .gradient(
+                    top: ThemeHexPair("#ECF9FC", "#0E2030"),
+                    bottom: ThemeHexPair("#D6F0F7", "#091320")
+                )
+                surface.border = ThemeHexPair("#4AAEC2", "#00F0FF")
+                surface.shadow = ThemeShadowSkin(color: ThemeHexPair("#0000F0FF", "#3800F0FF"), radius: 14, x: 0, y: 0)
+            }
+
+        case .paper:
+            switch motif {
+            case .star:
+                // 干花樱纸 · 呆胶布
+                surface.fill = ThemeHexPair("#FBF0F1", "#2B1E21")
+                surface.border = ThemeHexPair("#DFC1C6", "#5E4348")
+                surface.stackLine = ThemeHexPair("#EFE0E2", "#3B2B2E")
+            case .rings:
+                // 赭黄牛皮 · 悬置箱
+                surface.fill = ThemeHexPair("#FAF2E1", "#2B241A")
+                surface.border = ThemeHexPair("#DEC9A6", "#5E4E37")
+                surface.stackLine = ThemeHexPair("#EFE3CC", "#3B3224")
+            case .inscription:
+                // 苔绿和纸 · 习惯
+                surface.fill = ThemeHexPair("#EEF4EE", "#1D2620")
+                surface.border = ThemeHexPair("#C2D1C4", "#3F5346")
+                surface.stackLine = ThemeHexPair("#E0EAE1", "#2A362E")
+            case .tree:
+                // 青灰棉纸 · 项目
+                surface.fill = ThemeHexPair("#F1F4F8", "#1E222B")
+                surface.border = ThemeHexPair("#C5CEDB", "#434C5E")
+                surface.stackLine = ThemeHexPair("#E2E7EF", "#2B313E")
+            }
+
+        case .terminal:
+            switch motif {
+            case .star:
+                // ANSI 玫红信号窗 · 呆胶布
+                surface.fill = ThemeHexPair("#FAF0F4", "#1C0C15")
+                surface.border = ThemeHexPair("#A31F5B", "#CC3F82")
+            case .rings:
+                // ANSI 琥珀告警窗 · 悬置箱
+                surface.fill = ThemeHexPair("#FBF5E9", "#1C1407")
+                surface.border = ThemeHexPair("#9E6310", "#D19100")
+            case .inscription:
+                // 荧光绿主窗 · 习惯
+                surface.fill = ThemeHexPair("#EDF7F0", "#091E11")
+                surface.border = ThemeHexPair("#2F7A3F", "#1E9442")
+            case .tree:
+                // ANSI 青色工程窗 · 项目
+                surface.fill = ThemeHexPair("#EDF6F8", "#081B1F")
+                surface.border = ThemeHexPair("#1F6E7A", "#1E9BA8")
+            }
+
+        case .quenya, .cat, .celadon:
+            break
+        }
+
+        return surface
+    }
+
     @ViewBuilder
     private func catPlushTileSurface(card: ThemeSurfaceSkin) -> some View {
         let isDark = colorScheme == .dark
         let cornerRadius = max(card.cornerRadius, 22)
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        let baseTop = isDark ? Color(hex: "#352922") : Color(hex: "#FFFDF9")
-        let baseBottom = isDark ? Color(hex: "#271E19") : Color(hex: "#FAF0E4")
+        let cushion = catCushionPalette(isDark: isDark)
         let rimHighlight = isDark ? Color(hex: "#B58D70") : Color(hex: "#FFFFFF")
         let rimMid = isDark ? Color(hex: "#8E6D56") : Color(hex: "#E6D2BE")
         let rimShadow = isDark ? Color(hex: "#4D392C") : Color(hex: "#D6BDA6")
@@ -155,16 +305,16 @@ struct LiveModuleTile<Item: Identifiable, Content: View, EmptyContent: View>: Vi
             .background {
                 ZStack {
                     LinearGradient(
-                        colors: [baseTop, baseBottom],
+                        colors: [cushion.top, cushion.bottom],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )
 
-                    // Soft module-color cushion dye
+                    // Subtle dynamic wash from current item tint
                     LinearGradient(
                         colors: [
-                            currentTint.opacity(isDark ? 0.13 : 0.11),
-                            currentTint.opacity(isDark ? 0.05 : 0.04)
+                            currentTint.opacity(isDark ? 0.09 : 0.07),
+                            currentTint.opacity(isDark ? 0.03 : 0.02)
                         ],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
@@ -202,7 +352,7 @@ struct LiveModuleTile<Item: Identifiable, Content: View, EmptyContent: View>: Vi
             .overlay {
                 // Subtle stitched inner cushion seam
                 RoundedRectangle(cornerRadius: max(0, cornerRadius - 4.5), style: .continuous)
-                    .strokeBorder(currentTint.opacity(isDark ? 0.14 : 0.11), lineWidth: 0.5)
+                    .strokeBorder(cushion.stitch.opacity(isDark ? 0.24 : 0.18), lineWidth: 0.5)
                     .padding(4.5)
                     .allowsHitTesting(false)
             }
@@ -218,6 +368,31 @@ struct LiveModuleTile<Item: Identifiable, Content: View, EmptyContent: View>: Vi
                 x: 0,
                 y: 1
             )
+    }
+
+    private func catCushionPalette(isDark: Bool) -> (top: Color, bottom: Color, stitch: Color) {
+        switch quenyaMotif {
+        case .star:
+            // 蜜桃肉垫粉 · 呆胶布
+            return isDark
+                ? (Color(hex: "#3E2627"), Color(hex: "#2D1A1B"), Color(hex: "#F2A7A0"))
+                : (Color(hex: "#FFF6F5"), Color(hex: "#FCE7E4"), Color(hex: "#E8908A"))
+        case .rings:
+            // 蜂蜜橘奶 · 悬置箱
+            return isDark
+                ? (Color(hex: "#3E2C1E"), Color(hex: "#2C1E14"), Color(hex: "#F29A5E"))
+                : (Color(hex: "#FFF8EE"), Color(hex: "#FAEBD7"), Color(hex: "#D46A32"))
+        case .inscription:
+            // 鼠尾草暖绿 · 习惯
+            return isDark
+                ? (Color(hex: "#243326"), Color(hex: "#19241B"), Color(hex: "#A5C68F"))
+                : (Color(hex: "#F5FAF1"), Color(hex: "#E5F0DE"), Color(hex: "#5B8349"))
+        case .tree, .none:
+            // 晴空奶油蓝 · 项目
+            return isDark
+                ? (Color(hex: "#232E3A"), Color(hex: "#182029"), Color(hex: "#9BB8D4"))
+                : (Color(hex: "#F4F8FC"), Color(hex: "#E4EDF6"), Color(hex: "#5E7891"))
+        }
     }
 
     @ViewBuilder

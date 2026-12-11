@@ -4819,6 +4819,21 @@ final class ModelTests: XCTestCase {
         }
     }
 
+    func test_allVIPThemesEnableCardSurfaceTinting() {
+        XCTAssertEqual(WeekTheme.vipThemes.count, 8)
+        for theme in WeekTheme.vipThemes {
+            XCTAssertEqual(
+                theme.skin.card?.tintsWithAccent,
+                true,
+                "\(theme.rawValue) must enable per-card accent surface tinting"
+            )
+            XCTAssertNotNil(
+                theme.skin.sceneBackdrop,
+                "\(theme.rawValue) must declare a sceneBackdrop for bespoke hub module card surfaces"
+            )
+        }
+    }
+
     func test_retiredRingThemeMigratesToAmber() {
         XCTAssertFalse(WeekTheme.ring.isSelectable)
         XCTAssertFalse(WeekTheme.vipThemes.contains(.ring))

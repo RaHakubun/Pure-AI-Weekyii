@@ -1609,7 +1609,7 @@ private struct MindStampLiveTile: View {
                             startPoint: .top,
                             endPoint: .bottom
                         )
-                    } else {
+                    } else if skin.card == nil {
                         Color.accentPink.opacity(0.05)
                     }
                 }

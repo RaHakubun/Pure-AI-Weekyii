@@ -914,7 +914,7 @@ extension ThemeSkin {
         return ThemeSkin(
             typography: ThemeTypography(titleDesign: .default, titleWeight: .black, bodyDesign: .default),
             radii: ThemeRadii(small: 2, medium: 3, large: 4, xlarge: 4),
-            card: ThemeSurfaceSkin(cornerRadius: 4, borderWidth: 2.5, border: ink, shadow: hardShadow),
+            card: ThemeSurfaceSkin(cornerRadius: 4, borderWidth: 2.5, border: ink, shadow: hardShadow, tintsWithAccent: true),
             row: ThemeRowSkin(
                 surface: ThemeSurfaceSkin(
                     cornerRadius: 2,
@@ -980,7 +980,8 @@ extension ThemeSkin {
                 cornerRadius: 14,
                 borderWidth: 1.5,
                 border: line,
-                shadow: ThemeShadowSkin(color: ThemeHexPair("#0000F0FF", "#3300F0FF"), radius: 14, x: 0, y: 0)
+                shadow: ThemeShadowSkin(color: ThemeHexPair("#0000F0FF", "#3300F0FF"), radius: 14, x: 0, y: 0),
+                tintsWithAccent: true
             ),
             row: ThemeRowSkin(
                 surface: ThemeSurfaceSkin(cornerRadius: 10, borderWidth: 1, border: ThemeHexPair("#DDEEF2", "#1C2436")),
@@ -1037,7 +1038,7 @@ extension ThemeSkin {
         return ThemeSkin(
             typography: ThemeTypography(titleDesign: .serif, titleWeight: nil, bodyDesign: .serif),
             radii: ThemeRadii(small: 1, medium: 2, large: 2, xlarge: 2),
-            card: ThemeSurfaceSkin(cornerRadius: 2, borderWidth: 0.75, border: rule, stackLine: stack),
+            card: ThemeSurfaceSkin(cornerRadius: 2, borderWidth: 0.75, border: rule, stackLine: stack, tintsWithAccent: true),
             row: ThemeRowSkin(
                 surface: ThemeSurfaceSkin(cornerRadius: 1, borderWidth: 0.75, border: ThemeHexPair("#E6DBC7", "#3A352C")),
                 barWidth: 2,
@@ -1074,7 +1075,7 @@ extension ThemeSkin {
         return ThemeSkin(
             typography: ThemeTypography(titleDesign: .monospaced, titleWeight: nil, bodyDesign: .monospaced),
             radii: ThemeRadii(small: 0, medium: 0, large: 0, xlarge: 0),
-            card: ThemeSurfaceSkin(cornerRadius: 0, borderWidth: 1, border: line),
+            card: ThemeSurfaceSkin(cornerRadius: 0, borderWidth: 1, border: line, tintsWithAccent: true),
             row: ThemeRowSkin(
                 surface: ThemeSurfaceSkin(cornerRadius: 0, borderWidth: 1, border: ThemeHexPair("#C9D6CB", "#12291A")),
                 barWidth: 2,
@@ -1170,7 +1171,8 @@ extension ThemeSkin {
             radii: ThemeRadii(small: 8, medium: 10, large: 14, xlarge: 18),
             card: ThemeSurfaceSkin(cornerRadius: 16, borderWidth: 1,
                 border: ThemeHexPair("#CBBD9D", "#69523A"),
-                fill: ThemeHexPair("#F7F1E5", "#29201A")),
+                fill: ThemeHexPair("#F7F1E5", "#29201A"),
+                tintsWithAccent: true),
             row: ThemeRowSkin(
                 surface: ThemeSurfaceSkin(
                     cornerRadius: 0,
@@ -1342,7 +1344,8 @@ extension ThemeSkin {
                 borderWidth: 1,
                 border: border,
                 fill: ThemeHexPair("#FAFCFF", "#111A2E"),
-                shadow: ThemeShadowSkin(color: ThemeHexPair("#14102549", "#4D000000"), radius: 12, x: 0, y: 5)
+                shadow: ThemeShadowSkin(color: ThemeHexPair("#14102549", "#4D000000"), radius: 12, x: 0, y: 5),
+                tintsWithAccent: true
             ),
             row: ThemeRowSkin(
                 surface: ThemeSurfaceSkin(
