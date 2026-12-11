@@ -345,7 +345,7 @@ struct TodayView: View {
         .sheet(item: $paywallFeature, onDismiss: {
             if pendingFlexibleUpgradeAfterPaywall {
                 pendingFlexibleUpgradeAfterPaywall = false
-                if userSettings.hasVIPAccess,
+                if userSettings.hasFlexibleModeAccess,
                    let viewModel,
                    let day = viewModel.today,
                    day.status == .execute,
@@ -955,7 +955,7 @@ struct TodayView: View {
                 Spacer(minLength: 4)
                 FocusExecutionModeSwitch(
                     mode: day.executionMode,
-                    hasVIPAccess: userSettings.hasVIPAccess,
+                    hasVIPAccess: userSettings.hasFlexibleModeAccess,
                     theme: userSettings.selectedTheme
                 ) {
                     toggleFocusExecutionMode(for: day, viewModel: viewModel)
@@ -1695,7 +1695,7 @@ struct TodayView: View {
 
     private func toggleFocusExecutionMode(for day: DayModel, viewModel: TodayViewModel) {
         let targetMode: ExecutionMode = day.executionMode == .flexible ? .strict : .flexible
-        if targetMode == .flexible, !userSettings.hasVIPAccess {
+        if targetMode == .flexible, !userSettings.hasFlexibleModeAccess {
             pendingFlexibleUpgradeAfterPaywall = true
             paywallFeature = .flexibleMode
             return

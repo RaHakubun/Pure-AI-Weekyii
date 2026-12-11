@@ -1682,7 +1682,7 @@ struct SettingsView: View {
                         ExecutionModeOptionCard(
                             mode: mode,
                             isSelected: displayedExecutionMode == mode,
-                            requiresVIP: mode == .flexible && !settings.hasVIPAccess
+                            requiresVIP: mode == .flexible && !settings.hasFlexibleModeAccess
                         )
                     }
                     .buttonStyle(.plain)
@@ -1718,7 +1718,7 @@ struct SettingsView: View {
     }
 
     private var executionModeApplicationDescription: String {
-        if settings.defaultExecutionMode == .flexible, !settings.hasVIPAccess {
+        if settings.defaultExecutionMode == .flexible, !settings.hasFlexibleModeAccess {
             return String(localized: "settings.execution.vip_expired", defaultValue: "VIP 未开通或已到期：今天已开始的任务流不受影响，之后启动的日子使用严格模式。续费后自动恢复灵动模式。")
         }
         guard let today = todayDayModel() else {
@@ -1749,7 +1749,7 @@ struct SettingsView: View {
     }
 
     private func applyExecutionMode(_ mode: ExecutionMode) {
-        if mode == .flexible, !settings.hasVIPAccess {
+        if mode == .flexible, !settings.hasFlexibleModeAccess {
             paywallFeature = .flexibleMode
             return
         }
@@ -1787,7 +1787,7 @@ struct SettingsView: View {
 
     @ViewBuilder
     private var focusReminderSettings: some View {
-        let isLocked = !settings.hasVIPAccess
+        let isLocked = !settings.hasFlexibleModeAccess
 
         HStack(spacing: 12) {
             SettingsIcon(icon: "hourglass", color: .orange)

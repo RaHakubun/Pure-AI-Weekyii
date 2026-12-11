@@ -9490,11 +9490,18 @@ final class HealthHabitInsightsTests: XCTestCase {
         XCTAssertEqual(settings.selectedTheme, .astrolabe)
         XCTAssertEqual(settings.themeTryOnRemainingSeconds(now: t0.addingTimeInterval(300)), 300)
 
+        // Flexible Mode unlocks during active try-on, while VIP/iCloud/Project/Habit caps stay locked
+        XCTAssertTrue(settings.hasFlexibleModeAccess)
+        XCTAssertFalse(settings.hasVIPAccess)
+        XCTAssertFalse(VIPQuotaPolicy.canCreateProject(activeProjectCount: 5, hasVIP: settings.hasVIPAccess))
+        XCTAssertFalse(VIPQuotaPolicy.canCreateHabit(activeHabitCount: 5, hasVIP: settings.hasVIPAccess))
+
         // Expires cleanly after 10 minutes
         let afterExpiry = t0.addingTimeInterval(UserSettings.themeTryOnDuration + 1)
         settings.expireThemeTryOnIfNeeded(now: afterExpiry)
         XCTAssertNil(settings.activeThemeTryOn(now: afterExpiry))
         XCTAssertEqual(settings.selectedTheme, .amber)
+        XCTAssertFalse(settings.hasFlexibleModeAccess)
 
         // Unlimited retries: can immediately start another 10-minute try-on
         settings.startThemeTryOn(.quenya, now: afterExpiry)

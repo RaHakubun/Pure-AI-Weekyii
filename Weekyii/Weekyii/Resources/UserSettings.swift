@@ -720,15 +720,20 @@ final class UserSettings: ObservableObject {
         set { defaultExecutionModeRaw = newValue.rawValue }
     }
 
-    /// VIP access for feature decisions (flexible mode, selecting VIP themes).
+    /// VIP access for feature decisions (selecting VIP themes, iCloud sync, unlimited projects/habits).
     /// Requires a StoreKit resolution in this launch, not just the persisted mirror.
     var hasVIPAccess: Bool { premiumThemeUnlocked && vipAccessResolved }
 
-    /// The mode a newly started day actually uses. Flexible mode is VIP: without
-    /// access the day starts strict, while the stored preference is kept so it
-    /// returns as soon as VIP is active again. A day already running is never changed.
+    /// Flexible Mode is unlocked for VIP subscribers AND temporarily during an active
+    /// 10-minute VIP theme try-on. iCloud Sync and Project/Habit soft caps intentionally
+    /// keep checking `hasVIPAccess` / `PurchaseService.hasVIP` so they stay locked.
+    var hasFlexibleModeAccess: Bool { hasVIPAccess || activeThemeTryOn() != nil }
+
+    /// The mode a newly started day actually uses. Flexible mode is VIP (or temporarily
+    /// unlocked during an active 10-minute theme try-on): without access the day starts
+    /// strict, while the stored preference is kept so it returns when access is active.
     var effectiveDefaultExecutionMode: ExecutionMode {
-        defaultExecutionMode == .flexible && !hasVIPAccess ? .strict : defaultExecutionMode
+        defaultExecutionMode == .flexible && !hasFlexibleModeAccess ? .strict : defaultExecutionMode
     }
 
     var defaultProjectTileSize: ProjectTileSize {
