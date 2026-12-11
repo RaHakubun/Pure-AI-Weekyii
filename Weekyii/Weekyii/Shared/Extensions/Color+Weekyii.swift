@@ -1429,32 +1429,32 @@ extension ThemeSkin {
     /// 青瓷 · 宋代汝窑天青 × 金缮：每张瓷卡均带温润釉面渐变、轻薄开片冰裂角纹与宋式海棠委角线；
     /// 专注主卡独享深窑曜变孔雀青与金缮断金脉，与名窑四色扩展看板共同构成高记忆点宋瓷美学。
     static let celadon: ThemeSkin = {
-        let glazeBorder = ThemeHexPair("#9EC1B7", "#2B4D52")
+        let glazeBorder = ThemeHexPair("#78ACA0", "#326266")
         let kintsugi = ThemeHexPair("#B8893A", "#DFB36B")
-        let primaryInk = ThemeHexPair("#1E5054", "#74C0B9")
+        let primaryInk = ThemeHexPair("#17464A", "#74C0B9")
         return ThemeSkin(
             typography: ThemeTypography(titleDesign: .serif, titleWeight: .semibold, bodyDesign: .default),
             radii: ThemeRadii(small: 8, medium: 12, large: 16, xlarge: 20),
             card: ThemeSurfaceSkin(
                 cornerRadius: 16,
-                borderWidth: 0.9,
+                borderWidth: 1.05,
                 border: glazeBorder,
-                fill: ThemeHexPair("#F6FBF9", "#132427"),
-                shadow: ThemeShadowSkin(color: ThemeHexPair("#1815393C", "#52000000"), radius: 14, x: 0, y: 5),
-                innerGlow: ThemeHexPair("#FFFFFF", "#26555A"),
+                fill: ThemeHexPair("#DCEEE8", "#12262A"),
+                shadow: ThemeShadowSkin(color: ThemeHexPair("#2212383A", "#58000000"), radius: 14, x: 0, y: 5),
+                innerGlow: ThemeHexPair("#F2FAF7", "#2C676D"),
                 material: .gradient(
-                    top: ThemeHexPair("#FFFFFF", "#183135"),
-                    bottom: ThemeHexPair("#EAF4F0", "#0F2024")
+                    top: ThemeHexPair("#E7F5F0", "#183338"),
+                    bottom: ThemeHexPair("#C4E2D9", "#0E2024")
                 ),
-                celadonFiligree: ThemeHexPair("#84B2A6", "#42777B"),
+                celadonFiligree: ThemeHexPair("#4F8A80", "#559496"),
                 tintsWithAccent: true
             ),
             row: ThemeRowSkin(
                 surface: ThemeSurfaceSkin(
                     cornerRadius: 12,
-                    borderWidth: 0.8,
-                    border: ThemeHexPair("#CBE0DA", "#244045"),
-                    fill: ThemeHexPair("#FFFFFF", "#172D31")
+                    borderWidth: 0.9,
+                    border: ThemeHexPair("#A4CCC0", "#2A4D52"),
+                    fill: ThemeHexPair("#EDF8F4", "#172E33")
                 ),
                 barWidth: 0,
                 barCornerRadius: 0,
@@ -1462,9 +1462,9 @@ extension ThemeSkin {
                 typeChip: true,
                 chipSize: 30,
                 chipCornerRadius: 9,
-                chipFillOpacity: 0.14,
-                chipBorderOpacity: 0.26,
-                rowWashOpacity: 0.05
+                chipFillOpacity: 0.18,
+                chipBorderOpacity: 0.34,
+                rowWashOpacity: 0.09
             ),
             feature: ThemeFeatureSkin(
                 surface: ThemeSurfaceSkin(
@@ -2261,48 +2261,48 @@ private struct WeekThemePalettePair {
         case .celadon:
             return WeekThemePalettePair(
                 light: WeekThemePalette(
-                    primary: "#1E5054",
-                    primaryLight: "#447F82",
-                    primaryDark: "#12383B",
-                    accentOrange: "#B07D32",
-                    accentOrangeLight: "#D6AE68",
-                    accentGreen: "#2C6D5B",
-                    accentGreenLight: "#5B9E8A",
-                    accentPink: "#B24B42",
-                    backgroundPrimary: "#DDECE6",
-                    backgroundSecondary: "#F9FCFA",
-                    backgroundTertiary: "#E5F1ED",
-                    textPrimary: "#15282A",
-                    textSecondary: "#455E60",
-                    textTertiary: "#5C7375",
-                    taskRegular: "#1E5054",
-                    taskRegularBg: "#DCEEE9",
-                    taskDDL: "#A64035",
-                    taskDDLBg: "#F5E1DD",
-                    taskLeisure: "#665A91",
-                    taskLeisureBg: "#EAE6F4"
+                    primary: "#17464A",
+                    primaryLight: "#357276",
+                    primaryDark: "#0E3033",
+                    accentOrange: "#A87024",
+                    accentOrangeLight: "#D19D4E",
+                    accentGreen: "#1F6351",
+                    accentGreenLight: "#499681",
+                    accentPink: "#AD3F37",
+                    backgroundPrimary: "#BBD9D0",
+                    backgroundSecondary: "#DCEEE8",
+                    backgroundTertiary: "#CCE3DC",
+                    textPrimary: "#112224",
+                    textSecondary: "#324D4F",
+                    textTertiary: "#4A6668",
+                    taskRegular: "#17464A",
+                    taskRegularBg: "#C7E3DB",
+                    taskDDL: "#9F352B",
+                    taskDDLBg: "#F1D4CE",
+                    taskLeisure: "#5B4E8A",
+                    taskLeisureBg: "#DFD9F0"
                 ),
                 dark: WeekThemePalette(
-                    primary: "#74C0B9",
-                    primaryLight: "#A3DCD6",
-                    primaryDark: "#4B9690",
-                    accentOrange: "#DFB36B",
-                    accentOrangeLight: "#F0CFA0",
-                    accentGreen: "#6AC2A5",
-                    accentGreenLight: "#98DEC6",
-                    accentPink: "#DF7F74",
-                    backgroundPrimary: "#0B1719",
-                    backgroundSecondary: "#132427",
-                    backgroundTertiary: "#1C3236",
-                    textPrimary: "#EAF3F1",
-                    textSecondary: "#9FB8B6",
-                    textTertiary: "#769492",
-                    taskRegular: "#74C0B9",
-                    taskRegularBg: "#183335",
-                    taskDDL: "#E27D70",
-                    taskDDLBg: "#361E1C",
-                    taskLeisure: "#B2A1E0",
-                    taskLeisureBg: "#252038"
+                    primary: "#74C7BF",
+                    primaryLight: "#A6E2DC",
+                    primaryDark: "#45948E",
+                    accentOrange: "#E2B466",
+                    accentOrangeLight: "#F2D19A",
+                    accentGreen: "#63C7A6",
+                    accentGreenLight: "#96E2C8",
+                    accentPink: "#E57A6E",
+                    backgroundPrimary: "#0A171A",
+                    backgroundSecondary: "#12262A",
+                    backgroundTertiary: "#1B353B",
+                    textPrimary: "#ECF5F3",
+                    textSecondary: "#A3C0BE",
+                    textTertiary: "#7A9C9A",
+                    taskRegular: "#74C7BF",
+                    taskRegularBg: "#173639",
+                    taskDDL: "#E87D70",
+                    taskDDLBg: "#3B1E1B",
+                    taskLeisure: "#B6A5E6",
+                    taskLeisureBg: "#26203C"
                 )
             )
         case .astrolabe:

@@ -88,6 +88,20 @@ struct ThemedSurfaceModifier: ViewModifier {
                 LeatherGrain()
             } else if case .gradient(let top, let bottom) = skin.material {
                 LinearGradient(colors: [top.color, bottom.color], startPoint: .topLeading, endPoint: .bottomTrailing)
+                if let tint {
+                    if skin.celadonFiligree != nil {
+                        LinearGradient(
+                            colors: [
+                                tint.opacity(max(tintOpacity * 0.65, 0.09)),
+                                tint.opacity(max(tintOpacity, 0.17))
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    } else {
+                        tint.opacity(tintOpacity)
+                    }
+                }
             } else {
                 skin.fill?.color ?? fallbackFill
                 if let tint {
@@ -183,15 +197,14 @@ struct ThemedSurfaceModifier: ViewModifier {
             }
             if let filigree = skin.celadonFiligree {
                 // Song Dynasty porcelain signature on every Celadon card:
-                // subtle indented-corner inner hairline + fine corner ice-crackle facets
-                // that create instant porcelain object memory without cluttering text.
+                // crisp notched `海棠委角` inner frame + dual-corner ice-crackle veins + warm glaze corner ticks.
                 Canvas { context, size in
                     let w = size.width
                     let h = size.height
                     guard w > 72, h > 44 else { return }
                     let ink = filigree.color
                     let pad: CGFloat = 5
-                    let notch: CGFloat = 5.5
+                    let notch: CGFloat = 6.5
 
                     var frame = Path()
                     frame.move(to: CGPoint(x: pad + notch, y: pad))
@@ -207,19 +220,39 @@ struct ThemedSurfaceModifier: ViewModifier {
                     frame.addLine(to: CGPoint(x: pad, y: pad + notch))
                     frame.addLine(to: CGPoint(x: pad + notch, y: pad + notch))
                     frame.closeSubpath()
-                    context.stroke(frame, with: .color(ink.opacity(0.28)), lineWidth: 0.65)
+                    context.stroke(frame, with: .color(ink.opacity(0.46)), lineWidth: 0.75)
 
-                    // Subtle ice-crackle facets tucked in bottom-trailing margin
+                    // Subtle diagonal glaze rim sheen along top edge
+                    var rim = Path()
+                    rim.move(to: CGPoint(x: pad + notch + 6, y: pad + 2))
+                    rim.addLine(to: CGPoint(x: min(w - pad - notch - 6, w * 0.52), y: pad + 2))
+                    context.stroke(
+                        rim,
+                        with: .color(Color.white.opacity(0.32)),
+                        style: StrokeStyle(lineWidth: 1.0, lineCap: .round)
+                    )
+
+                    // Branching Song ice-crackle facets in bottom-trailing margin
                     var crackle = Path()
-                    crackle.move(to: CGPoint(x: w - 6, y: h - 38))
-                    crackle.addLine(to: CGPoint(x: w - 22, y: h - 26))
+                    crackle.move(to: CGPoint(x: w - 6, y: h - 44))
+                    crackle.addLine(to: CGPoint(x: w - 24, y: h - 29))
                     crackle.addLine(to: CGPoint(x: w - 16, y: h - 6))
-                    crackle.move(to: CGPoint(x: w - 22, y: h - 26))
-                    crackle.addLine(to: CGPoint(x: w - 40, y: h - 18))
+                    crackle.move(to: CGPoint(x: w - 24, y: h - 29))
+                    crackle.addLine(to: CGPoint(x: w - 46, y: h - 19))
+                    crackle.move(to: CGPoint(x: w - 34, y: h - 24))
+                    crackle.addLine(to: CGPoint(x: w - 38, y: h - 6))
+
+                    // Delicate counter-crackle in top-leading margin
+                    crackle.move(to: CGPoint(x: 6, y: 32))
+                    crackle.addLine(to: CGPoint(x: 19, y: 18))
+                    crackle.addLine(to: CGPoint(x: 14, y: 6))
+                    crackle.move(to: CGPoint(x: 19, y: 18))
+                    crackle.addLine(to: CGPoint(x: 34, y: 13))
+
                     context.stroke(
                         crackle,
-                        with: .color(ink.opacity(0.24)),
-                        style: StrokeStyle(lineWidth: 0.7, lineCap: .round, lineJoin: .round)
+                        with: .color(ink.opacity(0.36)),
+                        style: StrokeStyle(lineWidth: 0.75, lineCap: .round, lineJoin: .round)
                     )
                 }
                 .allowsHitTesting(false)
@@ -756,5 +789,182 @@ private struct ThemedListRowsModifier: ViewModifier {
             ? Color.backgroundSecondary
             : Color(uiColor: .secondarySystemGroupedBackground)
         content.listRowBackground(rowFill)
+    }
+}
+
+// MARK: - Song Dynasty Celadon Kiln Surfaces
+
+/// Distinct Song Dynasty porcelain glazes used on hero banners, summary plaques,
+/// and archive/outlook surfaces in `.celadon` so cards carry rich glaze variety
+/// rather than pale white panels.
+enum CeladonKilnGlaze {
+    /// Deep official kiln teal (`官窑青`) with warm gold trim — use ivory/gold ink.
+    case imperialTeal
+    /// Ge-ware golden rice crackle (`哥窑金丝铁线`) — warm parchment porcelain.
+    case geWareRice
+    /// Ru sky-blue celadon (`汝窑天青`) — saturated misty cyan-jade.
+    case ruSky
+    /// Longquan plum-green jade (`龙泉梅子青`) — calm verdant glaze.
+    case longquanJade
+    /// Jun-ware vermilion blush (`钧窑红霞`) — warm rose-terracotta porcelain.
+    case junRose
+
+    var usesLightInk: Bool {
+        self == .imperialTeal
+    }
+
+    func gradientColors(for colorScheme: ColorScheme) -> [Color] {
+        switch self {
+        case .imperialTeal:
+            return colorScheme == .dark
+                ? [Color(hex: "#194347"), Color(hex: "#0D2427")]
+                : [Color(hex: "#18464A"), Color(hex: "#0F2F33")]
+        case .geWareRice:
+            return colorScheme == .dark
+                ? [Color(hex: "#2B2418"), Color(hex: "#1B160E")]
+                : [Color(hex: "#EFE4C8"), Color(hex: "#DFCEAA")]
+        case .ruSky:
+            return colorScheme == .dark
+                ? [Color(hex: "#193A3F"), Color(hex: "#0F2427")]
+                : [Color(hex: "#D3EBE4"), Color(hex: "#B2D7CE")]
+        case .longquanJade:
+            return colorScheme == .dark
+                ? [Color(hex: "#16392D"), Color(hex: "#0E241C")]
+                : [Color(hex: "#CDE9DA"), Color(hex: "#A8D5BE")]
+        case .junRose:
+            return colorScheme == .dark
+                ? [Color(hex: "#3E201D"), Color(hex: "#261210")]
+                : [Color(hex: "#F3D9D2"), Color(hex: "#E5BEB4")]
+        }
+    }
+
+    func rimColor(for colorScheme: ColorScheme) -> Color {
+        switch self {
+        case .imperialTeal:
+            return Color(hex: colorScheme == .dark ? "#DFB36B" : "#C99A49")
+        case .geWareRice:
+            return Color(hex: colorScheme == .dark ? "#C4974D" : "#9E722A")
+        case .ruSky:
+            return Color(hex: colorScheme == .dark ? "#64ABA5" : "#3E807B")
+        case .longquanJade:
+            return Color(hex: colorScheme == .dark ? "#5CB896" : "#2D7A5E")
+        case .junRose:
+            return Color(hex: colorScheme == .dark ? "#D6776A" : "#B44B3E")
+        }
+    }
+
+    func filigreeColor(for colorScheme: ColorScheme) -> Color {
+        switch self {
+        case .imperialTeal:
+            return Color(hex: "#DFB36B")
+        case .geWareRice:
+            return Color(hex: colorScheme == .dark ? "#B68C48" : "#6F552E")
+        case .ruSky:
+            return Color(hex: colorScheme == .dark ? "#6BB4AE" : "#2B6A66")
+        case .longquanJade:
+            return Color(hex: colorScheme == .dark ? "#62BA99" : "#21664D")
+        case .junRose:
+            return Color(hex: colorScheme == .dark ? "#DC7D70" : "#9A3C31")
+        }
+    }
+}
+
+/// Reusable Song porcelain notched inner frame (`海棠委角`) + branching ice-crackle veins.
+struct CeladonFiligreeOverlay: View {
+    let color: Color
+    var lineOpacity: Double = 0.42
+    var notch: CGFloat = 6.5
+
+    var body: some View {
+        Canvas { context, size in
+            let w = size.width
+            let h = size.height
+            guard w > 64, h > 40 else { return }
+            let pad: CGFloat = 5
+            let c = min(notch, min(w, h) * 0.12)
+
+            var frame = Path()
+            frame.move(to: CGPoint(x: pad + c, y: pad))
+            frame.addLine(to: CGPoint(x: w - pad - c, y: pad))
+            frame.addLine(to: CGPoint(x: w - pad - c, y: pad + c))
+            frame.addLine(to: CGPoint(x: w - pad, y: pad + c))
+            frame.addLine(to: CGPoint(x: w - pad, y: h - pad - c))
+            frame.addLine(to: CGPoint(x: w - pad - c, y: h - pad - c))
+            frame.addLine(to: CGPoint(x: w - pad - c, y: h - pad))
+            frame.addLine(to: CGPoint(x: pad + c, y: h - pad))
+            frame.addLine(to: CGPoint(x: pad + c, y: h - pad - c))
+            frame.addLine(to: CGPoint(x: pad, y: h - pad - c))
+            frame.addLine(to: CGPoint(x: pad, y: pad + c))
+            frame.addLine(to: CGPoint(x: pad + c, y: pad + c))
+            frame.closeSubpath()
+            context.stroke(frame, with: .color(color.opacity(lineOpacity)), lineWidth: 0.75)
+
+            var crackle = Path()
+            crackle.move(to: CGPoint(x: w - 6, y: h - 40))
+            crackle.addLine(to: CGPoint(x: w - 23, y: h - 26))
+            crackle.addLine(to: CGPoint(x: w - 15, y: h - 6))
+            crackle.move(to: CGPoint(x: w - 23, y: h - 26))
+            crackle.addLine(to: CGPoint(x: w - 42, y: h - 17))
+            crackle.move(to: CGPoint(x: 6, y: 28))
+            crackle.addLine(to: CGPoint(x: 18, y: 16))
+            crackle.addLine(to: CGPoint(x: 13, y: 6))
+            context.stroke(
+                crackle,
+                with: .color(color.opacity(lineOpacity * 0.88)),
+                style: StrokeStyle(lineWidth: 0.75, lineCap: .round, lineJoin: .round)
+            )
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+private struct CeladonKilnPlaqueModifier: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    let glaze: CeladonKilnGlaze
+    let cornerRadius: CGFloat
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let colors = glaze.gradientColors(for: colorScheme)
+        let rim = glaze.rimColor(for: colorScheme)
+        let filigree = glaze.filigreeColor(for: colorScheme)
+
+        content
+            .background {
+                ZStack {
+                    LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
+                    RadialGradient(
+                        colors: [
+                            rim.opacity(glaze.usesLightInk ? 0.18 : 0.22),
+                            Color.clear
+                        ],
+                        center: .topTrailing,
+                        startRadius: 4,
+                        endRadius: 210
+                    )
+                }
+            }
+            .clipShape(shape)
+            .overlay {
+                shape.strokeBorder(rim.opacity(glaze.usesLightInk ? 0.65 : 0.55), lineWidth: 1.05)
+                    .allowsHitTesting(false)
+            }
+            .overlay {
+                CeladonFiligreeOverlay(color: filigree, lineOpacity: glaze.usesLightInk ? 0.45 : 0.44)
+                    .allowsHitTesting(false)
+            }
+            .shadow(
+                color: Color(hex: colorScheme == .dark ? "#52000000" : "#2212383A"),
+                radius: 14,
+                x: 0,
+                y: 5
+            )
+    }
+}
+
+extension View {
+    /// Applies a saturated Song Dynasty ceramic plaque surface for hero and section cards in `.celadon`.
+    func celadonKilnPlaque(_ glaze: CeladonKilnGlaze, cornerRadius: CGFloat = 16) -> some View {
+        modifier(CeladonKilnPlaqueModifier(glaze: glaze, cornerRadius: cornerRadius))
     }
 }

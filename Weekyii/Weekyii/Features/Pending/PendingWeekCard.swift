@@ -35,7 +35,7 @@ struct PendingWeekCard: View {
     }()
     
     var body: some View {
-        WeekCard {
+        WeekCard(accentColor: isCeladon ? celadonCardGlazeColor : nil) {
             VStack(alignment: .leading, spacing: WeekSpacing.md) {
                 // Navigation and the segmented control are siblings, not nested buttons.
                 NavigationLink {
@@ -191,6 +191,17 @@ struct PendingWeekCard: View {
                     .padding(.horizontal, 7)
                     .padding(.vertical, 2)
                     .background(quenyaSealColor, in: Capsule())
+            } else if isCeladon {
+                HStack(spacing: 4) {
+                    CeladonGlyphView(glyph: celadonToneGlyph)
+                        .frame(width: 11, height: 11)
+                    Text(outlook.tone.displayName)
+                        .font(.caption2.weight(.bold))
+                }
+                .foregroundStyle(Color(hex: "#F4FAF8"))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 2.5)
+                .background(celadonCardGlazeColor, in: Capsule())
             } else {
                 Text(outlook.tone.displayName)
                     .font(.caption2.weight(.bold))
@@ -331,21 +342,50 @@ struct PendingWeekCard: View {
         }
     }
 
-    // 面板背景：极低透明度，仅用于区域感知，不传递情绪色
+    // 面板背景：Celadon 下按窑色轻染，保留区域层次感
     private var forecastPanelFill: Color {
-        colorScheme == .dark
+        if isCeladon {
+            return celadonCardGlazeColor.opacity(colorScheme == .dark ? 0.16 : 0.10)
+        }
+        return colorScheme == .dark
             ? Color.backgroundTertiary.opacity(0.6)
             : Color.backgroundTertiary.opacity(0.5)
     }
 
     // 面板边框：中性，不带 tone 色；方角皮肤对齐卡片描边语言
     private var forecastPanelBorder: Color {
+        if isCeladon {
+            return celadonCardGlazeColor.opacity(colorScheme == .dark ? 0.36 : 0.28)
+        }
         if isAngularSkin, let card = skin.card {
             return card.border.color.opacity(0.55)
         }
         return colorScheme == .dark
             ? Color.textTertiary.opacity(0.18)
             : Color.textTertiary.opacity(0.12)
+    }
+
+    private var isCeladon: Bool { skin.glyphs == .celadon }
+
+    private var celadonCardGlazeColor: Color {
+        switch outlook.tone {
+        case .relaxed:
+            return Color(hex: colorScheme == .dark ? "#54AE8D" : "#226F58")
+        case .steady:
+            return Color(hex: colorScheme == .dark ? "#57B2AA" : "#1F6D6E")
+        case .frontLooseBackTight, .midweekCongestion:
+            return Color(hex: colorScheme == .dark ? "#D6A856" : "#A97527")
+        case .deadlineRush, .overloadWarning:
+            return Color(hex: colorScheme == .dark ? "#CF6F62" : "#AE4338")
+        }
+    }
+
+    private var celadonToneGlyph: CeladonGlyph {
+        switch outlook.tone {
+        case .relaxed, .steady: return .lotusBowl
+        case .frontLooseBackTight, .midweekCongestion: return .crackleLeaf
+        case .deadlineRush, .overloadWarning: return .kilnEmber
+        }
     }
 
     private var forecastPanelBorderWidth: CGFloat {

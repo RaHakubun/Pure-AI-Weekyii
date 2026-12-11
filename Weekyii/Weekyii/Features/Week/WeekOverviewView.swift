@@ -670,7 +670,11 @@ private struct WeekOverviewStripRow: View {
         Group {
             if let card = skin.card {
                 content
-                    .themedSurface(card)
+                    .themedSurface(
+                        card,
+                        tint: skin.glyphs == .celadon ? day.status.color.weekPaperDye : nil,
+                        tintOpacity: 0.16
+                    )
                     .overlay(
                         RoundedRectangle(cornerRadius: card.cornerRadius, style: .continuous)
                             .stroke(isSelected ? day.status.color : Color.clear, lineWidth: 2)

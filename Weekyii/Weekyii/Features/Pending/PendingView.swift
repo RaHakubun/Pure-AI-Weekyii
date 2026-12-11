@@ -305,7 +305,7 @@ struct PendingView: View {
     }
 
     private var monthCalendarSurface: some View {
-        pendingMonthSurface {
+        pendingMonthSurface(tint: skin.glyphs == .celadon ? Color(hex: "#2A7771") : nil) {
             PendingMonthCalendarView(
                 selectedDate: $selectedDate,
                 selectedMonth: $selectedMonth,
@@ -325,7 +325,16 @@ struct PendingView: View {
     }
 
     private var selectedDaySurface: some View {
-        pendingMonthSurface {
+        let day = viewModel?.dayRecord(on: selectedDate)
+        let celadonTint: Color? = {
+            guard skin.glyphs == .celadon else { return nil }
+            let hasDDL = (day?.tasks.contains { $0.taskType == .ddl } ?? false)
+            if hasDDL { return Color(hex: "#B54A3E") }
+            if let day, !day.tasks.isEmpty { return Color(hex: "#1E6B6E") }
+            return Color(hex: "#B07C2E")
+        }()
+
+        return pendingMonthSurface(tint: celadonTint) {
             selectedDayDetailCard
         }
         .overlay {
@@ -336,10 +345,13 @@ struct PendingView: View {
     }
 
     /// 与「过去」月视图保持相同的独立卡片排版，仅承载「未来」自己的内容和交互。
-    private func pendingMonthSurface<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+    private func pendingMonthSurface<Content: View>(
+        tint: Color? = nil,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
         content()
             .padding(WeekSpacing.base)
-            .weekPageSurface()
+            .weekPageSurface(tint: tint)
     }
 
     private var selectedDayDetailCard: some View {
@@ -397,31 +409,39 @@ struct PendingView: View {
     @ViewBuilder
     private func pendingMonthHeaderCard(weekCount: Int) -> some View {
         let isQuenya = skin.isQuenya
-        let gold = Color(hex: "#E9CA8D")
-        let ivory = Color(hex: "#F8EEDB")
-        let muted = Color(hex: "#C5D4C8")
+        let isCeladon = skin.glyphs == .celadon
+        let hasDarkPlaque = isQuenya || isCeladon
+        let gold = Color(hex: isCeladon ? "#E8C37B" : "#E9CA8D")
+        let ivory = Color(hex: isCeladon ? "#F0F7F5" : "#F8EEDB")
+        let muted = Color(hex: isCeladon ? "#B2D2CD" : "#C5D4C8")
 
         let headerContent = VStack(alignment: .leading, spacing: WeekSpacing.sm) {
             MonthPickerView(
                 month: $selectedMonth,
                 restriction: .futureOnly,
                 presentation: .integrated,
-                titleColor: isQuenya ? gold : nil,
-                controlColor: isQuenya ? gold : nil,
-                showsButtonBackground: !isQuenya
+                titleColor: hasDarkPlaque ? gold : nil,
+                controlColor: hasDarkPlaque ? gold : nil,
+                showsButtonBackground: !hasDarkPlaque
             )
 
             HStack(spacing: WeekSpacing.sm) {
                 Text(String(localized: "pending.total_weeks"))
                     .font(.caption)
-                    .foregroundStyle(isQuenya ? muted : Color.textSecondary)
+                    .foregroundStyle(hasDarkPlaque ? muted : Color.textSecondary)
 
                 Text("\(weekCount)")
                     .font(.titleSmall.weight(.bold))
                     .monospacedDigit()
-                    .foregroundStyle(isQuenya ? ivory : Color.accentOrange)
+                    .foregroundStyle(hasDarkPlaque ? ivory : Color.accentOrange)
 
                 Spacer(minLength: 0)
+
+                if isCeladon {
+                    CeladonGlyphView(glyph: .yuhuchunVase)
+                        .frame(width: 22, height: 22)
+                        .foregroundStyle(gold.opacity(0.75))
+                }
             }
         }
 
@@ -429,6 +449,10 @@ struct PendingView: View {
             headerContent
                 .padding(WeekSpacing.base)
                 .quenyaRealmSurface(.lothlorien, cornerRadius: skin.card?.cornerRadius ?? 16)
+        } else if isCeladon {
+            headerContent
+                .padding(WeekSpacing.base)
+                .celadonKilnPlaque(.imperialTeal, cornerRadius: skin.card?.cornerRadius ?? 16)
         } else {
             WeekCard(accentColor: .accentOrange) {
                 headerContent

@@ -3178,6 +3178,7 @@ private struct ProjectMetroTileView: View {
     let isCompactBoard: Bool
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.themeSkin) private var skin
 
     /// 项目主题强调色（用于淡彩玻璃纸底的柔光浸染、图标章与描边）。
     private var accentColor: Color { Color.weekyiiEmphasis(hex: snapshot.colorHex) }
@@ -3241,8 +3242,12 @@ private struct ProjectMetroTileView: View {
         .overlay(
             RoundedRectangle(cornerRadius: WeekRadius.medium, style: .continuous)
                 .strokeBorder(
-                    accentColor.opacity(isEditing ? 0.52 : (colorScheme == .dark ? 0.34 : 0.26)),
-                    lineWidth: isEditing ? 1.5 : 1
+                    accentColor.opacity(
+                        skin.glyphs == .celadon
+                            ? (isEditing ? 0.70 : 0.48)
+                            : (isEditing ? 0.52 : (colorScheme == .dark ? 0.34 : 0.26))
+                    ),
+                    lineWidth: isEditing ? 1.5 : (skin.glyphs == .celadon ? 1.1 : 1)
                 )
         )
         .weekSoftShadow(
@@ -3268,43 +3273,76 @@ private struct ProjectMetroTileView: View {
         }
     }
 
+    @ViewBuilder
     private var tileBackground: some View {
-        ZStack {
-            // Option B: 暖纸玻璃底 + 淡彩项目色柔和浸染 + 顶光径向玻璃光泽
-            Color.backgroundSecondary
+        if skin.glyphs == .celadon {
+            ZStack {
+                Color.backgroundSecondary
 
-            LinearGradient(
-                colors: [
-                    accentColor.opacity(colorScheme == .dark ? 0.24 : 0.15),
-                    accentColor.opacity(colorScheme == .dark ? 0.10 : 0.06)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-
-            RadialGradient(
-                colors: [
-                    .white.opacity(colorScheme == .dark ? 0.08 : 0.48),
-                    .white.opacity(0.0)
-                ],
-                center: .topLeading,
-                startRadius: 4,
-                endRadius: 150
-            )
-
-            RoundedRectangle(cornerRadius: WeekRadius.medium, style: .continuous)
-                .strokeBorder(
-                    LinearGradient(
-                        colors: [
-                            .white.opacity(colorScheme == .dark ? 0.16 : 0.72),
-                            .clear
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 1
+                // Saturated Song porcelain enamel glaze tinted with project hue
+                LinearGradient(
+                    colors: [
+                        accentColor.opacity(colorScheme == .dark ? 0.32 : 0.24),
+                        accentColor.opacity(colorScheme == .dark ? 0.18 : 0.38)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
                 )
-                .padding(0.5)
+
+                RadialGradient(
+                    colors: [
+                        Color.white.opacity(colorScheme == .dark ? 0.10 : 0.26),
+                        Color.clear
+                    ],
+                    center: .topLeading,
+                    startRadius: 2,
+                    endRadius: 110
+                )
+
+                CeladonFiligreeOverlay(
+                    color: accentColor,
+                    lineOpacity: colorScheme == .dark ? 0.50 : 0.46,
+                    notch: tileSize == .mini ? 4.5 : 6.0
+                )
+            }
+        } else {
+            ZStack {
+                // Option B: 暖纸玻璃底 + 淡彩项目色柔和浸染 + 顶光径向玻璃光泽
+                Color.backgroundSecondary
+
+                LinearGradient(
+                    colors: [
+                        accentColor.opacity(colorScheme == .dark ? 0.24 : 0.15),
+                        accentColor.opacity(colorScheme == .dark ? 0.10 : 0.06)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+
+                RadialGradient(
+                    colors: [
+                        .white.opacity(colorScheme == .dark ? 0.08 : 0.48),
+                        .white.opacity(0.0)
+                    ],
+                    center: .topLeading,
+                    startRadius: 4,
+                    endRadius: 150
+                )
+
+                RoundedRectangle(cornerRadius: WeekRadius.medium, style: .continuous)
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [
+                                .white.opacity(colorScheme == .dark ? 0.16 : 0.72),
+                                .clear
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1
+                    )
+                    .padding(0.5)
+            }
         }
     }
 

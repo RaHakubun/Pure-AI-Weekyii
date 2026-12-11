@@ -340,8 +340,9 @@ struct PastView: View {
     }
 
     private var monthOverview: some View {
-        VStack(spacing: WeekSpacing.md) {
-            pastSurface {
+        let isCeladon = skin.glyphs == .celadon
+        return VStack(spacing: WeekSpacing.md) {
+            pastSurface(tint: isCeladon ? Color(hex: "#2A7771") : nil) {
                 PastMonthCalendarView(
                     selectedDate: $selectedDate,
                     selectedMonth: $selectedMonth,
@@ -364,8 +365,17 @@ struct PastView: View {
         let completedCount = selectedDaySummary?.completedCount ?? 0
         let expiredCount = selectedDaySummary?.expiredCount ?? 0
         let tasks = selectedDay?.completedTasks ?? []
+        let celadonTint: Color? = {
+            guard skin.glyphs == .celadon else { return nil }
+            switch selectedDay?.status {
+            case .completed: return Color(hex: "#216E57")
+            case .expired: return Color(hex: "#B64A3E")
+            case .execute: return Color(hex: "#1E6B6E")
+            default: return Color(hex: "#B07D2E")
+            }
+        }()
 
-        return pastSurface {
+        return pastSurface(tint: celadonTint) {
             VStack(alignment: .leading, spacing: WeekSpacing.md) {
                 HStack(alignment: .center) {
                     VStack(alignment: .leading, spacing: WeekSpacing.xs) {
@@ -434,11 +444,12 @@ struct PastView: View {
 
     private var analyticsHeaderButton: some View {
         let isQuenya = skin.isQuenya
+        let isCeladon = skin.glyphs == .celadon
         let titleColor = isQuenya ? Color(hex: "#F8EEDB") : Color.textPrimary
-        let subtitleColor = isQuenya ? Color(hex: "#D9C8AE") : Color.textSecondary
+        let subtitleColor = isQuenya ? Color(hex: "#D9C8AE") : (isCeladon ? Color(hex: "#584829") : Color.textSecondary)
         let chevronColor: AnyShapeStyle = isQuenya
             ? AnyShapeStyle(Color(hex: "#E2BD74"))
-            : AnyShapeStyle(Color.weekyiiGradient)
+            : (isCeladon ? AnyShapeStyle(Color(hex: "#9E6E22")) : AnyShapeStyle(Color.weekyiiGradient))
 
         let inner = VStack(alignment: .leading, spacing: WeekSpacing.xs) {
             HStack {
@@ -447,6 +458,15 @@ struct PastView: View {
                         Text("趋势与洞察")
                             .font(.titleSmall)
                             .foregroundStyle(titleColor)
+                    } else if isCeladon {
+                        HStack(spacing: 6) {
+                            CeladonGlyphView(glyph: .crackleLeaf)
+                                .frame(width: 16, height: 16)
+                                .foregroundStyle(Color(hex: "#9E6E22"))
+                            Text("趋势与洞察")
+                                .font(.titleSmall.weight(.semibold))
+                                .foregroundStyle(Color(hex: "#2B2214"))
+                        }
                     } else {
                         ThemedSectionTitle(title: "趋势与洞察")
                     }
@@ -485,6 +505,10 @@ struct PastView: View {
                 inner
                     .padding(WeekSpacing.base)
                     .quenyaRealmSurface(.bronzeArchive, cornerRadius: skin.card?.cornerRadius ?? 16)
+            } else if isCeladon {
+                inner
+                    .padding(WeekSpacing.base)
+                    .celadonKilnPlaque(.geWareRice, cornerRadius: skin.card?.cornerRadius ?? 16)
             } else {
                 pastSurface(tint: .accentOrange) {
                     inner
@@ -519,18 +543,20 @@ struct PastView: View {
     @ViewBuilder
     private var monthReviewCard: some View {
         let isQuenya = skin.isQuenya
-        let ivory = Color(hex: "#F8EEDB")
-        let gold = Color(hex: "#E9CA8D")
-        let muted = Color(hex: "#DFC8A6")
+        let isCeladon = skin.glyphs == .celadon
+        let hasDarkPlaque = isQuenya || isCeladon
+        let ivory = Color(hex: isCeladon ? "#F0F7F5" : "#F8EEDB")
+        let gold = Color(hex: isCeladon ? "#E8C37B" : "#E9CA8D")
+        let muted = Color(hex: isCeladon ? "#B2D2CD" : "#DFC8A6")
 
         let cardBody = VStack(alignment: .leading, spacing: WeekSpacing.md) {
             MonthPickerView(
                 month: $selectedMonth,
                 restriction: .pastOnly,
                 presentation: .integrated,
-                titleColor: isQuenya ? gold : nil,
-                controlColor: isQuenya ? gold : nil,
-                showsButtonBackground: !isQuenya
+                titleColor: hasDarkPlaque ? gold : nil,
+                controlColor: hasDarkPlaque ? gold : nil,
+                showsButtonBackground: !hasDarkPlaque
             )
 
             if let stats = monthStats {
@@ -538,38 +564,38 @@ struct PastView: View {
                     reviewMetric(
                         "完成",
                         value: "\(stats.totalCompletedTasks)",
-                        valueColor: isQuenya ? ivory : .accentGreen,
-                        labelColor: isQuenya ? muted : .textSecondary
+                        valueColor: isCeladon ? Color(hex: "#7EE0BE") : (isQuenya ? ivory : .accentGreen),
+                        labelColor: hasDarkPlaque ? muted : .textSecondary
                     )
                     reviewMetric(
                         "完成率",
                         value: stats.completionRate.formatted(.percent.precision(.fractionLength(0))),
-                        valueColor: isQuenya ? gold : .weekyiiPrimary,
-                        labelColor: isQuenya ? muted : .textSecondary
+                        valueColor: hasDarkPlaque ? gold : .weekyiiPrimary,
+                        labelColor: hasDarkPlaque ? muted : .textSecondary
                     )
                     reviewMetric(
                         "专注",
                         value: String(format: "%.1fh", stats.totalFocusHours),
-                        valueColor: isQuenya ? ivory : .textPrimary,
-                        labelColor: isQuenya ? muted : .textSecondary
+                        valueColor: hasDarkPlaque ? ivory : .textPrimary,
+                        labelColor: hasDarkPlaque ? muted : .textSecondary
                     )
                     reviewMetric(
                         "活跃",
                         value: "\(stats.totalStartedDays)天",
-                        valueColor: isQuenya ? ivory : .weekyiiPrimary,
-                        labelColor: isQuenya ? muted : .textSecondary
+                        valueColor: hasDarkPlaque ? ivory : .weekyiiPrimary,
+                        labelColor: hasDarkPlaque ? muted : .textSecondary
                     )
                 }
 
                 if let monthComparisonText {
                     Label(monthComparisonText, systemImage: "arrow.left.arrow.right")
                         .font(.caption)
-                        .foregroundStyle(isQuenya ? muted : Color.textSecondary)
+                        .foregroundStyle(hasDarkPlaque ? muted : Color.textSecondary)
                 }
             } else {
                 Text("这个月还没有可以回顾的记录。")
                     .font(.bodyMedium)
-                    .foregroundStyle(isQuenya ? muted : Color.textSecondary)
+                    .foregroundStyle(hasDarkPlaque ? muted : Color.textSecondary)
             }
         }
 
@@ -577,6 +603,10 @@ struct PastView: View {
             cardBody
                 .padding(WeekSpacing.base)
                 .quenyaRealmSurface(.redBook, cornerRadius: skin.card?.cornerRadius ?? 16)
+        } else if isCeladon {
+            cardBody
+                .padding(WeekSpacing.base)
+                .celadonKilnPlaque(.imperialTeal, cornerRadius: skin.card?.cornerRadius ?? 16)
         } else {
             pastSurface(tint: .accentGreen) {
                 cardBody

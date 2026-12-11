@@ -280,6 +280,8 @@ private struct ProjectInlineCard: View {
     private let maxVisibleTasks = 4
     @State private var appeared = false
     @Environment(\.taskTypePresentationCatalog) private var taskTypeCatalog
+    @Environment(\.themeSkin) private var skin
+    @Environment(\.colorScheme) private var colorScheme
 
     /// 卡片在浅色背景上，项目色只作前景/描边，亮色系需压暗到可读档位。
     private var projectColor: Color { Color.weekyiiEmphasis(hex: project.color) }
@@ -305,11 +307,34 @@ private struct ProjectInlineCard: View {
             }
             .padding(WeekSpacing.md)
         }
-        .background(Color.backgroundSecondary)
+        .background {
+            if skin.glyphs == .celadon {
+                ZStack {
+                    Color.backgroundSecondary
+                    LinearGradient(
+                        colors: [
+                            projectColor.opacity(colorScheme == .dark ? 0.30 : 0.22),
+                            projectColor.opacity(colorScheme == .dark ? 0.16 : 0.34)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                    CeladonFiligreeOverlay(
+                        color: projectColor,
+                        lineOpacity: colorScheme == .dark ? 0.46 : 0.42
+                    )
+                }
+            } else {
+                Color.backgroundSecondary
+            }
+        }
         .clipShape(RoundedRectangle(cornerRadius: WeekRadius.medium, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: WeekRadius.medium, style: .continuous)
-                .stroke(projectColor.opacity(0.15), lineWidth: 1)
+                .stroke(
+                    projectColor.opacity(skin.glyphs == .celadon ? 0.45 : 0.15),
+                    lineWidth: skin.glyphs == .celadon ? 1.1 : 1
+                )
         )
         // Completed overlay
         .overlay {
