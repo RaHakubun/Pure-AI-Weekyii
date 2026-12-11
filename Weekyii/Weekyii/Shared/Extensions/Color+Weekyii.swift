@@ -910,49 +910,49 @@ extension ThemeSkin {
 
     static let brutalist: ThemeSkin = {
         let ink = ThemeHexPair("#111111", "#F2F2F2")
-        let cobalt = ThemeHexPair("#2B50FF", "#7B96FF")
-        let hardShadow = ThemeShadowSkin(color: ThemeHexPair("#111111", "#2B50FF"), radius: 0, x: 4, y: 4)
+        let cobalt = ThemeHexPair("#233C75", "#89A3DC")
+        let hardShadow = ThemeShadowSkin(color: ThemeHexPair("#14161D", "#2D3954"), radius: 0, x: 3.5, y: 3.5)
         return ThemeSkin(
             typography: ThemeTypography(titleDesign: .default, titleWeight: .black, bodyDesign: .default),
             radii: ThemeRadii(small: 2, medium: 3, large: 4, xlarge: 4),
-            card: ThemeSurfaceSkin(cornerRadius: 4, borderWidth: 2.5, border: ink, shadow: hardShadow, tintsWithAccent: true),
+            card: ThemeSurfaceSkin(cornerRadius: 4, borderWidth: 2, border: ink, shadow: hardShadow, tintsWithAccent: true),
             row: ThemeRowSkin(
                 surface: ThemeSurfaceSkin(
                     cornerRadius: 2,
-                    borderWidth: 2,
+                    borderWidth: 1.75,
                     border: ink,
-                    shadow: ThemeShadowSkin(color: ThemeHexPair("#111111", "#2B50FF"), radius: 0, x: 3, y: 3)
+                    shadow: ThemeShadowSkin(color: ThemeHexPair("#14161D", "#2D3954"), radius: 0, x: 2.5, y: 2.5)
                 ),
-                barWidth: 8,
+                barWidth: 6,
                 barCornerRadius: 0,
                 barFlush: true
             ),
             feature: ThemeFeatureSkin(
                 surface: ThemeSurfaceSkin(
                     cornerRadius: 4,
-                    borderWidth: 2.5,
+                    borderWidth: 2,
                     border: ink,
-                    fill: ThemeHexPair("#F5F0E1", "#181A24"),
+                    fill: ThemeHexPair("#F3EFE6", "#181A20"),
                     shadow: hardShadow
                 ),
                 ink: ink,
-                secondaryInk: ThemeHexPair("#434343", "#C4C4CC"),
+                secondaryInk: ThemeHexPair("#4A4A4A", "#C4C4C9"),
                 label: ThemeLabelSkin(kind: .block, ink: ThemeHexPair("#FFFFFF", "#111111"), fill: cobalt),
                 action: ThemeActionLook(
                     kind: .rect,
                     ink: ink,
-                    fill: ThemeHexPair("#FFFFFF", "#232634"),
+                    fill: ThemeHexPair("#FFFFFF", "#232630"),
                     border: ink,
-                    borderWidth: 2,
-                    hardShadow: ThemeHexPair("#111111", "#2B50FF")
+                    borderWidth: 1.75,
+                    hardShadow: ThemeHexPair("#14161D", "#2D3954")
                 ),
                 primaryAction: ThemeActionLook(
                     kind: .rect,
                     ink: ThemeHexPair("#FFFFFF", "#111111"),
                     fill: cobalt,
                     border: ink,
-                    borderWidth: 2,
-                    hardShadow: ThemeHexPair("#111111", "#2B50FF")
+                    borderWidth: 1.75,
+                    hardShadow: ThemeHexPair("#14161D", "#2D3954")
                 )
             ),
             badge: ThemeBadgeSkin(kind: .block, border: ink),
@@ -962,18 +962,18 @@ extension ThemeSkin {
             softShadows: false,
             icon: ThemeIconSkin(
                 cornerRadius: 2,
-                borderWidth: 2,
+                borderWidth: 1.75,
                 border: ink,
-                fill: ThemeHexPair("#EAE4D3", "#232634"),
+                fill: ThemeHexPair("#E7E3DA", "#232630"),
                 ink: ink,
-                hardShadow: ThemeHexPair("#111111", "#2B50FF")
+                hardShadow: ThemeHexPair("#14161D", "#2D3954")
             ),
             sceneBackdrop: .brutal
         )
     }()
 
     static let neon: ThemeSkin = {
-        let line = ThemeHexPair("#84C2CE", "#1D7F91")
+        let line = ThemeHexPair("#7AB6C7", "#18889E")
         return ThemeSkin(
             typography: ThemeTypography(titleDesign: .default, titleWeight: .bold, bodyDesign: .default),
             radii: ThemeRadii(small: 8, medium: 10, large: 14, xlarge: 18),
@@ -981,11 +981,22 @@ extension ThemeSkin {
                 cornerRadius: 14,
                 borderWidth: 1,
                 border: line,
+                fill: ThemeHexPair("#F5FAFC", "#121B2B"),
                 shadow: nil,
+                innerGlow: ThemeHexPair("#FFFFFF", "#154B5C"),
+                material: .gradient(
+                    top: ThemeHexPair("#FAFDFF", "#162438"),
+                    bottom: ThemeHexPair("#EAF4F8", "#0E1624")
+                ),
                 tintsWithAccent: true
             ),
             row: ThemeRowSkin(
-                surface: ThemeSurfaceSkin(cornerRadius: 10, borderWidth: 1, border: ThemeHexPair("#C4E2E9", "#1B2A3E")),
+                surface: ThemeSurfaceSkin(
+                    cornerRadius: 10,
+                    borderWidth: 1,
+                    border: ThemeHexPair("#C7E1EB", "#1E3048"),
+                    fill: ThemeHexPair("#FFFFFF", "#152134")
+                ),
                 barWidth: 3,
                 barCornerRadius: 1.5,
                 barGlows: false
@@ -993,39 +1004,57 @@ extension ThemeSkin {
             feature: ThemeFeatureSkin(
                 surface: ThemeSurfaceSkin(
                     cornerRadius: 14,
-                    borderWidth: 1,
-                    border: ThemeHexPair("#007488", "#00C8D7"),
-                    fill: ThemeHexPair("#0E1C26", "#0D1524"),
-                    shadow: nil
+                    borderWidth: 1.2,
+                    border: ThemeHexPair("#0F7B8F", "#00D8EB"),
+                    fill: ThemeHexPair("#0B1624", "#0A1320"),
+                    shadow: nil,
+                    innerGlow: ThemeHexPair("#1A6B82", "#165C73"),
+                    material: .gradient(
+                        top: ThemeHexPair("#102338", "#0E1D30"),
+                        bottom: ThemeHexPair("#07101C", "#060C16")
+                    ),
+                    tooling: ThemeHexPair("#4AD8E8", "#00D8EB")
                 ),
-                ink: ThemeHexPair("#E8FDFF"),
-                secondaryInk: ThemeHexPair("#A8C4CC"),
-                label: ThemeLabelSkin(kind: .spaced, ink: ThemeHexPair("#5CE8F5")),
+                ink: ThemeHexPair("#ECF9FC"),
+                secondaryInk: ThemeHexPair("#A5C5CF"),
+                label: ThemeLabelSkin(kind: .spaced, ink: ThemeHexPair("#68E5F2")),
                 action: ThemeActionLook(
                     kind: .capsule,
-                    ink: ThemeHexPair("#88F4FF"),
-                    border: ThemeHexPair("#2E99A8"),
+                    ink: ThemeHexPair("#D8F6FA"),
+                    fill: ThemeHexPair("#152A42"),
+                    border: ThemeHexPair("#2E8DA1"),
                     borderWidth: 1
                 ),
                 primaryAction: ThemeActionLook(
                     kind: .capsule,
                     ink: ThemeHexPair("#04121A"),
                     fill: ThemeHexPair("#00E5F5"),
-                    border: ThemeHexPair("#00E5F5"),
+                    border: ThemeHexPair("#6AF0FC"),
                     borderWidth: 1
                 )
             ),
             badge: ThemeBadgeSkin(kind: .outline),
-            section: ThemeSectionSkin(),
+            section: ThemeSectionSkin(
+                count: .capsule,
+                showsIcon: true,
+                iconInk: ThemeHexPair("#00697D", "#00E5F5"),
+                countInk: ThemeHexPair("#00697D", "#00E5F5")
+            ),
             onPrimary: ThemeHexPair("#FFFFFF", "#04121A"),
             onSuccess: ThemeHexPair("#FFFFFF", "#04121A"),
             softShadows: false,
             icon: ThemeIconSkin(
                 cornerRadius: 8,
                 borderWidth: 1,
-                border: ThemeHexPair("#007488", "#00C8D7"),
-                fill: ThemeHexPair("#E2F3F7", "#101E2E"),
+                border: ThemeHexPair("#00697D", "#00D8EB"),
+                fill: ThemeHexPair("#E0F2F7", "#112033"),
                 tintsBorder: true
+            ),
+            gildedFill: ThemeGildedFill(
+                top: ThemeHexPair("#0E7B91", "#00E5F5"),
+                bottom: ThemeHexPair("#085464", "#00B6C7"),
+                ink: ThemeHexPair("#FFFFFF", "#04121A"),
+                hairline: ThemeHexPair("#5096EAFA", "#60FFFFFF")
             ),
             sceneBackdrop: .neon
         )
@@ -2057,95 +2086,95 @@ private struct WeekThemePalettePair {
         case .brutal:
             return WeekThemePalettePair(
                 light: WeekThemePalette(
-                    primary: "#2B50FF",
-                    primaryLight: "#5C7BFF",
-                    primaryDark: "#1A34CC",
-                    accentOrange: "#FF5C39",
-                    accentOrangeLight: "#FF8A70",
-                    accentGreen: "#00A86B",
-                    accentGreenLight: "#3FC98D",
-                    accentPink: "#FF3D7F",
-                    backgroundPrimary: "#EAE4D3",
-                    backgroundSecondary: "#FFFFFF",
-                    backgroundTertiary: "#DDD6C4",
+                    primary: "#233C75",
+                    primaryLight: "#4D66A0",
+                    primaryDark: "#162852",
+                    accentOrange: "#B84930",
+                    accentOrangeLight: "#D67761",
+                    accentGreen: "#236B4E",
+                    accentGreenLight: "#4F9B7B",
+                    accentPink: "#8F405B",
+                    backgroundPrimary: "#E7E3DA",
+                    backgroundSecondary: "#F9F7F3",
+                    backgroundTertiary: "#DAD5CA",
                     textPrimary: "#111111",
                     textSecondary: "#4A4A4A",
-                    textTertiary: "#666666",
-                    taskRegular: "#2B50FF",
-                    taskRegularBg: "#DCE3FF",
-                    taskDDL: "#E23E1D",
-                    taskDDLBg: "#FFE0D9",
-                    taskLeisure: "#7B4DCC",
-                    taskLeisureBg: "#EDE4FA"
+                    textTertiary: "#616161",
+                    taskRegular: "#233C75",
+                    taskRegularBg: "#DFE5F0",
+                    taskDDL: "#B03B25",
+                    taskDDLBg: "#F3E0DB",
+                    taskLeisure: "#5D4F85",
+                    taskLeisureBg: "#E6E3F0"
                 ),
                 dark: WeekThemePalette(
-                    primary: "#7B96FF",
-                    primaryLight: "#A3B5FF",
-                    primaryDark: "#2B50FF",
-                    accentOrange: "#FF7A5C",
-                    accentOrangeLight: "#FF9E88",
-                    accentGreen: "#3FC98D",
-                    accentGreenLight: "#6FDCA8",
-                    accentPink: "#FF6B9D",
-                    backgroundPrimary: "#0A0A0D",
-                    backgroundSecondary: "#1A1A20",
-                    backgroundTertiary: "#282830",
-                    textPrimary: "#FFFDF5",
-                    textSecondary: "#C4C4C4",
-                    textTertiary: "#8F8F99",
-                    taskRegular: "#7B96FF",
-                    taskRegularBg: "#1E2A5C",
-                    taskDDL: "#FF7A5C",
-                    taskDDLBg: "#4A2018",
-                    taskLeisure: "#C9A6FF",
-                    taskLeisureBg: "#2E2440"
+                    primary: "#89A3DC",
+                    primaryLight: "#AFC2EB",
+                    primaryDark: "#3F5994",
+                    accentOrange: "#D8765E",
+                    accentOrangeLight: "#E89984",
+                    accentGreen: "#55B38D",
+                    accentGreenLight: "#80CFAF",
+                    accentPink: "#CF7B97",
+                    backgroundPrimary: "#090A0D",
+                    backgroundSecondary: "#1B1E26",
+                    backgroundTertiary: "#272B36",
+                    textPrimary: "#F5F4F0",
+                    textSecondary: "#C4C4C9",
+                    textTertiary: "#8F939E",
+                    taskRegular: "#89A3DC",
+                    taskRegularBg: "#1B243A",
+                    taskDDL: "#D8765E",
+                    taskDDLBg: "#381D18",
+                    taskLeisure: "#B4A3DF",
+                    taskLeisureBg: "#272238"
                 )
             )
         case .neon:
             return WeekThemePalettePair(
                 light: WeekThemePalette(
-                    primary: "#007488",
-                    primaryLight: "#009EB8",
-                    primaryDark: "#005566",
-                    accentOrange: "#D10070",
-                    accentOrangeLight: "#F53D9A",
-                    accentGreen: "#008256",
-                    accentGreenLight: "#2FC78F",
-                    accentPink: "#D10070",
-                    backgroundPrimary: "#DCEEF3",
-                    backgroundSecondary: "#FFFFFF",
-                    backgroundTertiary: "#CAE2E9",
+                    primary: "#00697D",
+                    primaryLight: "#268FA3",
+                    primaryDark: "#004C5B",
+                    accentOrange: "#0E7A8E",
+                    accentOrangeLight: "#3EA3B5",
+                    accentGreen: "#167A5C",
+                    accentGreenLight: "#42A688",
+                    accentPink: "#B83B66",
+                    backgroundPrimary: "#D7E6EE",
+                    backgroundSecondary: "#F5FAFC",
+                    backgroundTertiary: "#C5DBE6",
                     textPrimary: "#0A1A20",
                     textSecondary: "#3E5A63",
-                    textTertiary: "#526F78",
-                    taskRegular: "#007488",
-                    taskRegularBg: "#D6F2F7",
-                    taskDDL: "#B80063",
-                    taskDDLBg: "#FFDCEF",
-                    taskLeisure: "#6B3FD4",
-                    taskLeisureBg: "#E9E0FA"
+                    textTertiary: "#516E78",
+                    taskRegular: "#00697D",
+                    taskRegularBg: "#D6ECF2",
+                    taskDDL: "#A6335A",
+                    taskDDLBg: "#F6DFE7",
+                    taskLeisure: "#4E4CA8",
+                    taskLeisureBg: "#E3E3F5"
                 ),
                 dark: WeekThemePalette(
                     primary: "#00E5F5",
                     primaryLight: "#7DF5FF",
                     primaryDark: "#00A8B8",
-                    accentOrange: "#FF4DA6",
-                    accentOrangeLight: "#FF85C2",
-                    accentGreen: "#00E5A0",
-                    accentGreenLight: "#5CFFCB",
-                    accentPink: "#FF4DA6",
-                    backgroundPrimary: "#050811",
-                    backgroundSecondary: "#111827",
-                    backgroundTertiary: "#1B253A",
+                    accentOrange: "#3CE8B5",
+                    accentOrangeLight: "#7BF2CE",
+                    accentGreen: "#2BE0A5",
+                    accentGreenLight: "#78F0C8",
+                    accentPink: "#F2638E",
+                    backgroundPrimary: "#050911",
+                    backgroundSecondary: "#121B2B",
+                    backgroundTertiary: "#1B273E",
                     textPrimary: "#E8FDFF",
                     textSecondary: "#A8C4CC",
-                    textTertiary: "#77939D",
+                    textTertiary: "#75929C",
                     taskRegular: "#00E5F5",
                     taskRegularBg: "#0E2A33",
-                    taskDDL: "#FF4DA6",
-                    taskDDLBg: "#33102A",
-                    taskLeisure: "#B08CFF",
-                    taskLeisureBg: "#221A3D"
+                    taskDDL: "#F2638E",
+                    taskDDLBg: "#331424",
+                    taskLeisure: "#A29BFF",
+                    taskLeisureBg: "#201E3F"
                 )
             )
         case .paper:

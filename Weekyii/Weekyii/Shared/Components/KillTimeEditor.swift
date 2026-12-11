@@ -670,17 +670,29 @@ struct KillTimeFirePalette {
     let opacity: Double
 
     init(theme: WeekTheme, isDark: Bool) {
-        // 火焰是「时间压力」的状态色，不属于任何一套纸张配色：所有主题用同一组
-        // 温度梯度，换主题时它不该跟着变成土褐或墨绿。
-        glow      = Color(hex: isDark ? "C03010" : "CC3A10")
-        outer     = Color(hex: isDark ? "F04010" : "F25220")
-        body      = Color(hex: isDark ? "FF8018" : "FF8C22")
-        core      = Color(hex: isDark ? "FFD060" : "FFDC78")
-        outerBase = Color(hex: isDark ? "FF6020" : "FF6828")
-        bodyBase  = Color(hex: isDark ? "FFB030" : "FFBA40")
-        coreBase  = Color(hex: isDark ? "FFF0B0" : "FFF4C0")
-        ember     = Color(hex: isDark ? "FFB840" : "FFC048")
-        opacity   = isDark ? 0.96 : 1.00
+        if theme == .terminal {
+            // 终端：CRT 荧光绿热压脉冲色带，拒绝与绿字白底相冲的橘黄火焰
+            glow      = Color(hex: isDark ? "0A4A20" : "146E32")
+            outer     = Color(hex: isDark ? "188A3C" : "1A7D3B")
+            body      = Color(hex: isDark ? "2BE066" : "249E4B")
+            core      = Color(hex: isDark ? "A8FFC4" : "66CC88")
+            outerBase = Color(hex: isDark ? "1FA84A" : "1E8A42")
+            bodyBase  = Color(hex: isDark ? "33FF66" : "2BB85E")
+            coreBase  = Color(hex: isDark ? "D6FFE1" : "B6F2C8")
+            ember     = Color(hex: isDark ? "33FF66" : "1F8E44")
+            opacity   = isDark ? 0.86 : 0.72
+        } else {
+            // 火焰是「时间压力」的状态色，其余主题保留暖橙热力梯度
+            glow      = Color(hex: isDark ? "C03010" : "CC3A10")
+            outer     = Color(hex: isDark ? "F04010" : "F25220")
+            body      = Color(hex: isDark ? "FF8018" : "FF8C22")
+            core      = Color(hex: isDark ? "FFD060" : "FFDC78")
+            outerBase = Color(hex: isDark ? "FF6020" : "FF6828")
+            bodyBase  = Color(hex: isDark ? "FFB030" : "FFBA40")
+            coreBase  = Color(hex: isDark ? "FFF0B0" : "FFF4C0")
+            ember     = Color(hex: isDark ? "FFB840" : "FFC048")
+            opacity   = isDark ? 0.96 : 1.00
+        }
     }
 }
 
@@ -696,6 +708,7 @@ private struct KillTimeFlameLayer: View {
     let ceiling: KillTimeFlameCeiling?
     let selectableRange: ClosedRange<Date>?
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.themePaletteIdentity) private var paletteIdentity
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.weekyiiReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -718,6 +731,7 @@ private struct KillTimeFlameLayer: View {
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !shouldAnimate)) { context in
+            let _ = paletteIdentity
             let pressure = KillTimeFlameBackground.visualIntensity(deadline: deadline, at: context.date, selectableRange: selectableRange)
             let animationTime = clock.time(at: context.date)
             KillTimeFireCanvas(

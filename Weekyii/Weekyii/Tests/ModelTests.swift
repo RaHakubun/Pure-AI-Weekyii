@@ -4909,11 +4909,16 @@ final class ModelTests: XCTestCase {
     }
 
     func test_killTimeFirePalette_doesNotFollowTheTheme() {
-        // 火焰是「时间压力」的状态色，不是纸张配色的一部分：换主题时它必须
-        // 保持同一组温度梯度，只有深浅色模式可以变。
+        // 火焰是「时间压力」的状态色：除终端（CRT 荧光绿，避免与绿色字符界面产生黄橙冲突）外，
+        // 其余主题保持同一组温度梯度，仅深浅模式区分。
         for isDark in [false, true] {
             let reference = flamePaletteComponents(KillTimeFirePalette(theme: .lotr, isDark: isDark))
-            for theme in WeekTheme.allCases {
+            XCTAssertNotEqual(
+                flamePaletteComponents(KillTimeFirePalette(theme: .terminal, isDark: isDark)),
+                reference,
+                "terminal must use CRT phosphor green deadline flames"
+            )
+            for theme in WeekTheme.allCases where theme != .terminal {
                 XCTAssertEqual(
                     flamePaletteComponents(KillTimeFirePalette(theme: theme, isDark: isDark)),
                     reference,

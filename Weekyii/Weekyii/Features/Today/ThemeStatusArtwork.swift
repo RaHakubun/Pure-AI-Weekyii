@@ -238,8 +238,7 @@ private struct ArtworkGrid {
     var bounds: CGRect { CGRect(origin: .zero, size: size) }
 }
 
-/// Neo-brutalist poster: flat primaries with heavy ink outlines and a print
-/// registration wobble.
+/// Architectural Swiss/Bauhaus monoliths: restrained stone/bone/ultramarine inks with subtle modular ticks.
 private struct BrutalStatusScene: View {
     let size: CGSize
     let time: TimeInterval
@@ -248,115 +247,119 @@ private struct BrutalStatusScene: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let ink = Color(hex: colorScheme == .dark ? "#F2F2F2" : "#111111")
-        let shift = CGFloat(sin(time * 0.72)) * 1.5
+        let ink = Color(hex: colorScheme == .dark ? "#ECEAE4" : "#14161D")
+        let ultramarine = Color(hex: colorScheme == .dark ? "#89A3DC" : "#233C75")
+        let bone = Color(hex: colorScheme == .dark ? "#2E323D" : "#DDD7CA")
+        let rust = Color(hex: colorScheme == .dark ? "#D8765E" : "#B84930")
+        let gridInk = ink.opacity(colorScheme == .dark ? 0.12 : 0.08)
+        let shift = CGFloat(sin(time * 0.55)) * 1.2
 
         Canvas { context, canvas in
             let grid = ArtworkGrid(size: canvas)
-            let line = 3 * grid.s
+            let line = max(1.5, 2.0 * grid.s)
 
             context.fill(Path(grid.bounds), with: .color(palette.backgroundSecondary))
 
-            let block = Path(grid.rect(18, 14, 74, 56).offsetBy(dx: shift, dy: 0))
-            context.fill(block, with: .color(palette.primary))
+            // Faint architectural grid rules
+            var rules = Path()
+            for x in stride(from: CGFloat(32), to: 250, by: 32) {
+                rules.move(to: grid.point(x, 0))
+                rules.addLine(to: grid.point(x, 88))
+            }
+            rules.move(to: grid.point(0, 44))
+            rules.addLine(to: grid.point(260, 44))
+            context.stroke(rules, with: .color(gridInk), lineWidth: 0.75)
+
+            let block = Path(grid.rect(20, 16, 78, 52).offsetBy(dx: shift, dy: 0))
+            context.fill(block, with: .color(ultramarine))
             context.stroke(block, with: .color(ink), lineWidth: line)
 
-            let sun = grid.circle(132, 38, radius: 22)
-            context.fill(sun, with: .color(Color(hex: "#FFD43B")))
-            context.stroke(sun, with: .color(ink), lineWidth: line)
+            let disc = grid.circle(136, 42, radius: 19)
+            context.fill(disc, with: .color(bone))
+            context.stroke(disc, with: .color(ink), lineWidth: line)
 
-            let side = 44 * grid.s
-            let center = grid.point(192, 52)
-            let square = Path(CGRect(x: -side / 2, y: -side / 2, width: side, height: side))
-                .applying(
-                    CGAffineTransform(rotationAngle: 8 * .pi / 180)
-                        .concatenating(CGAffineTransform(translationX: center.x, y: center.y - shift))
-                )
-            context.fill(square, with: .color(palette.accent))
-            context.stroke(square, with: .color(ink), lineWidth: line)
+            let bar = Path(grid.rect(178, 22, 56, 20).offsetBy(dx: -shift * 0.6, dy: 0))
+            context.fill(bar, with: .color(rust))
+            context.stroke(bar, with: .color(ink), lineWidth: line)
 
-            context.fill(Path(grid.rect(18, 76, 224, 5)), with: .color(ink))
+            // Crisp architectural baseline + right-angle datum
+            context.fill(Path(grid.rect(20, 74, 214, 3)), with: .color(ink))
 
-            var corner = Path()
-            corner.move(to: grid.point(228, 12))
-            corner.addLine(to: grid.point(244, 12))
-            corner.addLine(to: CGPoint(x: 244 * grid.sx, y: 12 * grid.sy + 16 * grid.s))
-            context.stroke(corner, with: .color(ink), style: StrokeStyle(lineWidth: line, lineCap: .square, lineJoin: .miter))
+            var datum = Path()
+            datum.move(to: grid.point(224, 14))
+            datum.addLine(to: grid.point(238, 14))
+            datum.addLine(to: CGPoint(x: 238 * grid.sx, y: 14 * grid.sy + 14 * grid.s))
+            context.stroke(datum, with: .color(ink), style: StrokeStyle(lineWidth: line, lineCap: .square, lineJoin: .miter))
         }
         .frame(width: size.width, height: size.height)
     }
 }
 
-/// Synthwave horizon: a striped sun sinking behind a glowing horizon, with a
-/// perspective grid rolling towards the viewer. Always a night sky, like a
-/// lit sign, in both appearances.
+/// Precision Electro-Optical Lidar / Horizon Instrument for the Neon VIP theme.
 private struct NeonStatusScene: View {
     let size: CGSize
     let time: TimeInterval
     let palette: ThemeArtworkPalette
 
     var body: some View {
-        let night = Color(hex: "#0A0E1A")
-        let magenta = Color(hex: "#FF4DA6")
-        let cyan = Color(hex: "#00F0FF")
-        let roll = CGFloat((time * 0.35).truncatingRemainder(dividingBy: 1))
+        let obsidian = Color(hex: "#060D17")
+        let cyan = Color(hex: "#00E5F5")
+        let mint = Color(hex: "#3CE8B5")
+        let rail = Color(hex: "#1C354D")
+        let phase = time * 1.15
 
         Canvas { context, canvas in
             let grid = ArtworkGrid(size: canvas)
-            let horizon = 58 * grid.sy
+            let horizonY = 56 * grid.sy
 
-            context.fill(Path(grid.bounds), with: .color(night))
+            context.fill(Path(grid.bounds), with: .color(obsidian))
 
-            let sun = grid.circle(130, 44, radius: 30)
-            context.opacity = 0.9
+            // Fine calibrated optical reticle ticks
+            var mesh = Path()
+            for x in stride(from: CGFloat(20), to: 260, by: 24) {
+                mesh.move(to: grid.point(x, 10))
+                mesh.addLine(to: grid.point(x, 78))
+            }
+            for y in [22.0, 39.0, 72.0] {
+                mesh.move(to: grid.point(12, CGFloat(y)))
+                mesh.addLine(to: grid.point(248, CGFloat(y)))
+            }
+            context.stroke(mesh, with: .color(rail.opacity(0.65)), lineWidth: 0.6)
+
+            // Dual calibrated optical waveforms
+            var primaryWave = Path()
+            var harmonicWave = Path()
+            for step in 0...64 {
+                let u = CGFloat(step) / 64.0
+                let x = 14 * grid.sx + u * (232 * grid.sx)
+                let env = sin(u * .pi)
+                let y1 = (38 - sin(u * .pi * 3.0 + CGFloat(phase)) * 13 * env) * grid.sy
+                let y2 = (44 - cos(u * .pi * 2.2 - CGFloat(phase * 0.7)) * 8 * env) * grid.sy
+                if step == 0 {
+                    primaryWave.move(to: CGPoint(x: x, y: y1))
+                    harmonicWave.move(to: CGPoint(x: x, y: y2))
+                } else {
+                    primaryWave.addLine(to: CGPoint(x: x, y: y1))
+                    harmonicWave.addLine(to: CGPoint(x: x, y: y2))
+                }
+            }
+            context.stroke(harmonicWave, with: .color(mint.opacity(0.65)), lineWidth: 1.0)
+            context.stroke(primaryWave, with: .color(cyan), lineWidth: 1.5)
+
+            // Calibrated horizon datum + reticle target
+            var datum = Path()
+            datum.move(to: CGPoint(x: 12 * grid.sx, y: horizonY))
+            datum.addLine(to: CGPoint(x: 248 * grid.sx, y: horizonY))
+            context.stroke(datum, with: .color(cyan.opacity(0.55)), lineWidth: 0.9)
+
+            let reticleCenter = grid.point(212, 26)
+            let r = 8 * grid.s
+            let ring = Path(ellipseIn: CGRect(x: reticleCenter.x - r, y: reticleCenter.y - r, width: r * 2, height: r * 2))
+            context.stroke(ring, with: .color(cyan.opacity(0.85)), lineWidth: 1.0)
             context.fill(
-                sun,
-                with: .linearGradient(
-                    Gradient(colors: [Color(hex: "#FFE45C"), magenta]),
-                    startPoint: grid.point(130, 44 - 30 * grid.s / grid.sy),
-                    endPoint: grid.point(130, 44 + 30 * grid.s / grid.sy)
-                )
+                Path(ellipseIn: CGRect(x: reticleCenter.x - 2, y: reticleCenter.y - 2, width: 4, height: 4)),
+                with: .color(Color(hex: "#E8FDFF"))
             )
-            context.opacity = 1
-
-            // Bands cut out of the lower half of the sun.
-            let sunCenter = grid.point(130, 44)
-            for band in 0..<4 {
-                let y = (40 + CGFloat(band) * 5) * grid.sy
-                let height = (1.6 + CGFloat(band) * 0.5) * grid.sy
-                let halfWidth = 34 * grid.s
-                context.fill(
-                    Path(CGRect(x: sunCenter.x - halfWidth, y: y, width: halfWidth * 2, height: height)),
-                    with: .color(night)
-                )
-            }
-
-            context.fill(Path(CGRect(x: 0, y: horizon, width: canvas.width, height: canvas.height - horizon)), with: .color(night))
-
-            // Horizontal grid lines spread out quadratically and roll forward.
-            for index in 0..<6 {
-                let depth = CGFloat(index) + roll
-                let y = horizon + depth * depth * 2.2 * grid.sy
-                guard y <= canvas.height else { continue }
-                var gridLine = Path()
-                gridLine.move(to: CGPoint(x: 0, y: y))
-                gridLine.addLine(to: CGPoint(x: canvas.width, y: y))
-                let opacity = min(0.65, 0.25 + Double(depth) * 0.1)
-                context.stroke(gridLine, with: .color(magenta.opacity(opacity)), lineWidth: 1)
-            }
-
-            for ray in -4...4 {
-                var rayPath = Path()
-                rayPath.move(to: grid.point(130, 58))
-                rayPath.addLine(to: CGPoint(x: (130 + CGFloat(ray) * 46) * grid.sx, y: canvas.height))
-                context.stroke(rayPath, with: .color(magenta.opacity(0.45)), lineWidth: 1)
-            }
-
-            var horizonLine = Path()
-            horizonLine.move(to: CGPoint(x: 0, y: horizon))
-            horizonLine.addLine(to: CGPoint(x: canvas.width, y: horizon))
-            context.stroke(horizonLine, with: .color(cyan), lineWidth: 1.5)
-            context.stroke(horizonLine, with: .color(Color(hex: "#E8FDFF").opacity(0.85)), lineWidth: 0.75)
         }
         .frame(width: size.width, height: size.height)
     }

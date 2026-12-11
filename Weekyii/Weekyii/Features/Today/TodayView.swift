@@ -529,9 +529,30 @@ struct TodayView: View {
             .foregroundColor(.textSecondary)
     }
     
+    private var usesCrispTechnicalWash: Bool {
+        switch todaySkin.sceneBackdrop {
+        case .astrolabe, .brutal, .neon, .paper, .terminal:
+            return true
+        case .quenya, .cat, .celadon, .none:
+            return false
+        }
+    }
+
+    private func todayStatusCardAccent(for day: DayModel) -> Color? {
+        guard usesCrispTechnicalWash else { return day.status.color }
+        return day.status == .expired ? .taskDDL : .weekyiiPrimary
+    }
+
+    private var todayKillTimeCardAccent: Color {
+        usesCrispTechnicalWash ? .weekyiiPrimary : .accentOrange
+    }
+
     @ViewBuilder
     private func statusCard(for day: DayModel) -> some View {
-        WeekCard(accentColor: day.status.color, quenyaStatus: day.status == .execute && day.focusTask != nil) {
+        WeekCard(
+            accentColor: todayStatusCardAccent(for: day),
+            quenyaStatus: day.status == .execute && day.focusTask != nil
+        ) {
             VStack(alignment: .leading, spacing: WeekSpacing.md) {
                 HStack {
                     VStack(alignment: .leading, spacing: WeekSpacing.xs) {
@@ -618,7 +639,7 @@ struct TodayView: View {
 
     private func killTimeTitleRow(deadline: Date?, isEditable: Bool) -> some View {
         HStack(spacing: WeekSpacing.xs) {
-            ThemedSectionIcon(systemName: "clock.fill", tint: .accentOrange)
+            ThemedSectionIcon(systemName: "clock.fill", tint: todayKillTimeCardAccent)
             ThemedSectionTitle(title: String(localized: "killtime.title"))
             if todaySkin.isQuenya {
                 Text("· lúmë").font(.caption).italic().foregroundColor(.weekyiiPrimary)
@@ -731,7 +752,7 @@ struct TodayView: View {
 
         let isEditable = day.status == .draft || day.status == .execute
 
-        WeekCard(accentColor: .accentOrange) {
+        WeekCard(accentColor: todayKillTimeCardAccent) {
             VStack(alignment: .leading, spacing: WeekSpacing.sm) {
                 // The header row turns into the confirm bar while a change is
                 // pending, so the card never changes height mid-drag.

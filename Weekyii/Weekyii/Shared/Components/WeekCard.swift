@@ -55,18 +55,23 @@ struct WeekCard<Content: View>: View {
     /// cards on one page stop looking like one flat sheet.
     private var cardTint: Color? {
         guard let card = skin.card, card.tintsWithAccent else { return nil }
-        // A cushion takes the accent as it is; paper takes it as a dye.
-        return card.hidesAccentBar ? accentColor : accentColor?.weekPaperDye
+        // Heritage / warm glaze skins take bright paper dye; crisp technical skins stay true to accent hue.
+        if card.hidesAccentBar || skin.glyphs == .celadon || skin.isQuenya || skin.glyphs == .cat {
+            return card.hidesAccentBar ? accentColor : accentColor?.weekPaperDye
+        }
+        return accentColor
     }
 
-    /// Dark paper needs a heavier wash to read at all; light paper turns muddy
-    /// past about a quarter.
+    /// Dark paper needs a heavier wash to read at all; technical crisp skins take a restrained wash
+    /// so cards never turn into garish pastel yellow/pink sheets.
     private var cardTintOpacity: Double {
         if skin.card?.hidesAccentBar == true {
-            // A soft wash on a cushion, not a dyed sheet.
             return colorScheme == .dark ? 0.11 : 0.10
         }
-        return colorScheme == .dark ? 0.14 : 0.16
+        if skin.glyphs == .celadon || skin.isQuenya || skin.glyphs == .cat {
+            return colorScheme == .dark ? 0.14 : 0.16
+        }
+        return colorScheme == .dark ? 0.09 : 0.055
     }
 
     private var stack: some View {

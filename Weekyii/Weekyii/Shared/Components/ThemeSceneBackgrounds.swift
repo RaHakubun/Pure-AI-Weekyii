@@ -13,13 +13,13 @@ struct BrutalSceneBackground: View {
 
     var body: some View {
         let isDark = colorScheme == .dark
-        let ink = isDark ? Color(hex: "#F2F2F2") : Color(hex: "#111111")
-        let shadowInk = isDark ? Color(hex: "#2B50FF") : Color(hex: "#111111")
-        let yellow = Color(hex: "#FFD43B")
-        let cobalt = isDark ? Color(hex: "#7B96FF") : Color(hex: "#2B50FF")
-        let vermilion = isDark ? Color(hex: "#FF7A5C") : Color(hex: "#FF5C39")
-        let posterGreen = isDark ? Color(hex: "#3FC98D") : Color(hex: "#00A86B")
-        let baseWash = isDark ? Color(hex: "#181818") : Color(hex: "#F6F1E2")
+        let ink = isDark ? Color(hex: "#F2F2F2") : Color(hex: "#14161D")
+        let shadowInk = isDark ? Color(hex: "#2D3954") : Color(hex: "#14161D")
+        let yellow = isDark ? Color(hex: "#4C566A") : Color(hex: "#D5CFC0")
+        let cobalt = isDark ? Color(hex: "#89A3DC") : Color(hex: "#233C75")
+        let vermilion = isDark ? Color(hex: "#D8765E") : Color(hex: "#B84930")
+        let posterGreen = isDark ? Color(hex: "#55B38D") : Color(hex: "#236B4E")
+        let baseWash = isDark ? Color(hex: "#14161C") : Color(hex: "#EAE5DA")
 
         ZStack {
             // Subtle architectural poster paper split tint
@@ -104,24 +104,24 @@ struct BrutalSceneBackground: View {
         drawRegistrationCross(in: &context, center: CGPoint(x: w * 0.05, y: h * 0.48), size: 9, color: ink.opacity(isDark ? 0.22 : 0.28))
         drawRegistrationCross(in: &context, center: CGPoint(x: w * 0.95, y: h * 0.54), size: 9, color: ink.opacity(isDark ? 0.22 : 0.28))
 
-        // Bottom-left: stepped cobalt architectural block
+        // Bottom-left: subtle matte ultramarine corner (low saturation under floating tab bar)
         drawHardBlock(
             in: &context,
-            rect: CGRect(x: -8, y: h * 0.865, width: w * 0.34, height: h * 0.15),
-            fill: cobalt.opacity(isDark ? 0.30 : 0.22),
-            border: ink.opacity(isDark ? 0.35 : 0.45),
-            shadow: shadow.opacity(isDark ? 0.35 : 0.30),
-            offset: CGPoint(x: 4, y: -4)
+            rect: CGRect(x: -8, y: h * 0.895, width: w * 0.30, height: h * 0.12),
+            fill: cobalt.opacity(isDark ? 0.14 : 0.10),
+            border: ink.opacity(isDark ? 0.20 : 0.24),
+            shadow: shadow.opacity(isDark ? 0.18 : 0.18),
+            offset: CGPoint(x: 3, y: -3)
         )
 
-        // Bottom-right: vermilion corner block + poster ruler ticks
+        // Bottom-right: subtle rust registration tab + poster ruler ticks
         drawHardBlock(
             in: &context,
-            rect: CGRect(x: w * 0.74, y: h * 0.895, width: w * 0.30, height: h * 0.12),
-            fill: vermilion.opacity(isDark ? 0.34 : 0.30),
-            border: ink.opacity(isDark ? 0.35 : 0.48),
-            shadow: shadow.opacity(isDark ? 0.35 : 0.32),
-            offset: CGPoint(x: -4, y: -4)
+            rect: CGRect(x: w * 0.76, y: h * 0.905, width: w * 0.28, height: h * 0.11),
+            fill: vermilion.opacity(isDark ? 0.14 : 0.11),
+            border: ink.opacity(isDark ? 0.20 : 0.24),
+            shadow: shadow.opacity(isDark ? 0.18 : 0.18),
+            offset: CGPoint(x: -3, y: -3)
         )
         drawRulerStrip(
             in: &context,
