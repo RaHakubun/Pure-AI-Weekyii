@@ -355,11 +355,8 @@ private struct NeonStatusScene: View {
             var horizonLine = Path()
             horizonLine.move(to: CGPoint(x: 0, y: horizon))
             horizonLine.addLine(to: CGPoint(x: canvas.width, y: horizon))
-            context.drawLayer { glow in
-                glow.addFilter(.blur(radius: 2.2 * grid.s))
-                glow.stroke(horizonLine, with: .color(cyan), lineWidth: 3 * grid.s)
-            }
-            context.stroke(horizonLine, with: .color(Color(hex: "#E8FDFF")), lineWidth: 1)
+            context.stroke(horizonLine, with: .color(cyan), lineWidth: 1.5)
+            context.stroke(horizonLine, with: .color(Color(hex: "#E8FDFF").opacity(0.85)), lineWidth: 0.75)
         }
         .frame(width: size.width, height: size.height)
     }
@@ -409,65 +406,48 @@ private struct PaperStatusScene: View {
     }
 }
 
-/// Phosphor console: a boot banner, an indeterminate progress sweep and a
-/// blinking block cursor on a black screen with CRT scanlines. It shows no
-/// numbers on purpose: the artwork has no access to the day's real progress.
+/// Phosphor console: clean CRT scanlines and a steady prompt cursor without fabricated progress meters.
 private struct TerminalStatusScene: View {
     let size: CGSize
     let time: TimeInterval
     let palette: ThemeArtworkPalette
 
-    private static let cells = 16
-    private static let sweep = 5
-
     var body: some View {
         let grid = ArtworkGrid(size: size)
         let phosphor = Color(hex: "#33FF66")
         let text = Color(hex: "#8CFFA8")
-        let dim = Color(hex: "#4E7A5C")
-        let fontSize = max(9, 10.5 * grid.s)
-        let step = Int(time * 6)
-        let head = step % (Self.cells + Self.sweep) - Self.sweep
+        let dim = Color(hex: "#699C7A")
+        let fontSize = max(9.5, 11 * grid.s)
         let cursorOn = (Int(time / 0.6) % 2) == 0
 
         ZStack(alignment: .topLeading) {
             Color(hex: "#05100A")
 
-            VStack(alignment: .leading, spacing: fontSize * 0.55) {
-                Text(verbatim: "WEEKYII") + Text(verbatim: " · ").foregroundColor(dim) + Text(verbatim: "TODAY")
-                progressLine(head: head, bright: phosphor, dim: dim)
-                HStack(spacing: 3) {
-                    Text(verbatim: "> ready")
+            VStack(alignment: .leading, spacing: fontSize * 0.75) {
+                Text(verbatim: "> session.active")
+                    .foregroundColor(dim)
+                HStack(spacing: 4) {
+                    Text(verbatim: "> _ready")
                     Rectangle()
                         .fill(phosphor)
-                        .frame(width: fontSize * 0.66, height: fontSize * 1.2)
-                        .shadow(color: phosphor.opacity(0.8), radius: 3)
+                        .frame(width: fontSize * 0.62, height: fontSize * 1.15)
                         .opacity(cursorOn ? 1 : 0)
                 }
             }
             .font(.system(size: fontSize, weight: .medium, design: .monospaced))
             .foregroundColor(text)
-            .padding(.horizontal, 10 * grid.s)
-            .padding(.vertical, 8 * grid.s)
+            .padding(.horizontal, 12 * grid.s)
+            .padding(.vertical, 12 * grid.s)
 
             Canvas { context, canvas in
                 var y: CGFloat = 0
                 while y < canvas.height {
-                    context.fill(Path(CGRect(x: 0, y: y, width: canvas.width, height: 1)), with: .color(phosphor.opacity(0.05)))
+                    context.fill(Path(CGRect(x: 0, y: y, width: canvas.width, height: 1)), with: .color(phosphor.opacity(0.035)))
                     y += 3
                 }
             }
         }
         .frame(width: size.width, height: size.height)
-    }
-
-    private func progressLine(head: Int, bright: Color, dim: Color) -> Text {
-        var line = Text(verbatim: "[")
-        for cell in 0..<Self.cells {
-            let isLit = cell >= head && cell < head + Self.sweep
-            line = line + Text(verbatim: isLit ? "█" : "░").foregroundColor(isLit ? bright : dim)
-        }
-        return line + Text(verbatim: "]")
     }
 }
 

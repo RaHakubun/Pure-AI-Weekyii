@@ -5202,6 +5202,42 @@ final class ModelTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(contrast(WeekTheme.celadon.skin.onPrimary!.light, celadonLight.primary), 7.0)
         XCTAssertGreaterThanOrEqual(contrast(WeekTheme.celadon.skin.onPrimary!.dark, celadonDark.primary), 7.0)
         XCTAssertEqual(WeekTheme.celadon.skin.sceneBackdrop, .celadon)
+
+        // All 8 VIP themes must satisfy WCAG AA legibility & Canvas/Surface separation in both appearances
+        for theme in WeekTheme.vipThemes {
+            let light = theme.palette(for: .light, systemIsDark: false)
+            let dark = theme.palette(for: .dark, systemIsDark: true)
+            let skin = theme.skin
+            for (label, palette, onPrimaryHex) in [
+                ("light", light, skin.onPrimary!.light),
+                ("dark", dark, skin.onPrimary!.dark)
+            ] {
+                XCTAssertGreaterThanOrEqual(
+                    contrast(palette.textPrimary, palette.backgroundSecondary), 7.0,
+                    "\(theme.rawValue)/\(label) textPrimary contrast"
+                )
+                XCTAssertGreaterThanOrEqual(
+                    contrast(palette.textSecondary, palette.backgroundSecondary), 4.5,
+                    "\(theme.rawValue)/\(label) textSecondary contrast"
+                )
+                XCTAssertGreaterThanOrEqual(
+                    contrast(palette.textTertiary, palette.backgroundSecondary), 4.5,
+                    "\(theme.rawValue)/\(label) textTertiary contrast"
+                )
+                XCTAssertGreaterThanOrEqual(
+                    contrast(palette.primary, palette.backgroundSecondary), 4.5,
+                    "\(theme.rawValue)/\(label) primary contrast"
+                )
+                XCTAssertGreaterThanOrEqual(
+                    contrast(onPrimaryHex, palette.primary), 4.5,
+                    "\(theme.rawValue)/\(label) onPrimary contrast"
+                )
+                XCTAssertGreaterThanOrEqual(
+                    contrast(palette.backgroundPrimary, palette.backgroundSecondary), 1.12,
+                    "\(theme.rawValue)/\(label) canvas vs surface tonal separation"
+                )
+            }
+        }
     }
 
     func test_weekThemeRuntimeOverrideWinsOverDefaults() {

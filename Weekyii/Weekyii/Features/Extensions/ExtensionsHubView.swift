@@ -3222,6 +3222,17 @@ private struct ProjectMetroTileView: View {
         return lastHistory + 1
     }
 
+    private var tileCornerRadius: CGFloat {
+        guard let radius = skin.card?.cornerRadius else { return WeekRadius.medium }
+        return skin.glyphs == .cat ? min(radius, 18) : radius
+    }
+
+    private var tileBorderWidth: CGFloat {
+        if isEditing { return max(skin.card?.borderWidth ?? 1.5, 1.5) }
+        if skin.glyphs == .celadon { return 1.1 }
+        return skin.card?.borderWidth ?? 1
+    }
+
     var body: some View {
         let presentation = ProjectTilePresentation(
             snapshot: snapshot,
@@ -3230,6 +3241,7 @@ private struct ProjectMetroTileView: View {
             liveTick: 0,
             isCompactBoard: isCompactBoard
         )
+        let shape = RoundedRectangle(cornerRadius: tileCornerRadius, style: .continuous)
 
         tileContent(presentation: presentation)
         .padding(.top, presentation.contentInsets.top)
@@ -3238,25 +3250,36 @@ private struct ProjectMetroTileView: View {
         .padding(.trailing, presentation.contentInsets.trailing)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(tileBackground)
-        .clipShape(RoundedRectangle(cornerRadius: WeekRadius.medium, style: .continuous))
+        .clipShape(shape)
         .overlay(
-            RoundedRectangle(cornerRadius: WeekRadius.medium, style: .continuous)
-                .strokeBorder(
-                    accentColor.opacity(
-                        skin.glyphs == .celadon
-                            ? (isEditing ? 0.70 : 0.48)
-                            : (isEditing ? 0.52 : (colorScheme == .dark ? 0.34 : 0.26))
-                    ),
-                    lineWidth: isEditing ? 1.5 : (skin.glyphs == .celadon ? 1.1 : 1)
-                )
+            shape.strokeBorder(tileBorderColor, lineWidth: tileBorderWidth)
         )
+        .background {
+            if let hard = skin.card?.shadow, hard.radius == 0 {
+                shape
+                    .fill(hard.color.color)
+                    .offset(x: isDragging ? hard.x + 1 : hard.x, y: isDragging ? hard.y + 1 : hard.y)
+            }
+        }
         .weekSoftShadow(
-            color: accentColor.opacity(isDragging ? 0.22 : (colorScheme == .dark ? 0.18 : 0.10)),
+            color: (skin.softShadows || skin.card == nil)
+                ? accentColor.opacity(isDragging ? 0.22 : (colorScheme == .dark ? 0.18 : 0.10))
+                : .clear,
             radius: isDragging ? 12 : 8,
             x: 0,
             y: isDragging ? 5 : 3
         )
         .scaleEffect(scaleValue)
+    }
+
+    private var tileBorderColor: Color {
+        if skin.glyphs == .celadon {
+            return accentColor.opacity(isEditing ? 0.70 : 0.48)
+        }
+        if let card = skin.card, !skin.softShadows {
+            return isEditing ? accentColor : card.border.color.opacity(0.85)
+        }
+        return accentColor.opacity(isEditing ? 0.52 : (colorScheme == .dark ? 0.34 : 0.26))
     }
 
     @ViewBuilder
@@ -3305,9 +3328,16 @@ private struct ProjectMetroTileView: View {
                     notch: tileSize == .mini ? 4.5 : 6.0
                 )
             }
+        } else if skin.card != nil, !skin.softShadows {
+            // Flat / sharp-edged VIP skins (brutal, neon, paper, terminal, quenya):
+            // clean crisp surface fill + restrained accent tint, honoring skin radii with no fuzzy highlight.
+            ZStack {
+                Color.backgroundSecondary
+                accentColor.opacity(colorScheme == .dark ? 0.16 : 0.08)
+            }
         } else {
             ZStack {
-                // Option B: 暖纸玻璃底 + 淡彩项目色柔和浸染 + 顶光径向玻璃光泽
+                // Classic / soft skins (cat, astrolabe, classic): 暖纸玻璃底 + 淡彩项目色柔和浸染
                 Color.backgroundSecondary
 
                 LinearGradient(
@@ -3319,21 +3349,11 @@ private struct ProjectMetroTileView: View {
                     endPoint: .bottomTrailing
                 )
 
-                RadialGradient(
-                    colors: [
-                        .white.opacity(colorScheme == .dark ? 0.08 : 0.48),
-                        .white.opacity(0.0)
-                    ],
-                    center: .topLeading,
-                    startRadius: 4,
-                    endRadius: 150
-                )
-
-                RoundedRectangle(cornerRadius: WeekRadius.medium, style: .continuous)
+                RoundedRectangle(cornerRadius: tileCornerRadius, style: .continuous)
                     .strokeBorder(
                         LinearGradient(
                             colors: [
-                                .white.opacity(colorScheme == .dark ? 0.16 : 0.72),
+                                .white.opacity(colorScheme == .dark ? 0.14 : 0.58),
                                 .clear
                             ],
                             startPoint: .topLeading,

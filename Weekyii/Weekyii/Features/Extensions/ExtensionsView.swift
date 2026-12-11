@@ -328,18 +328,20 @@ private struct ProjectInlineCard: View {
                 Color.backgroundSecondary
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: WeekRadius.medium, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: skin.card?.cornerRadius ?? WeekRadius.medium, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: WeekRadius.medium, style: .continuous)
+            RoundedRectangle(cornerRadius: skin.card?.cornerRadius ?? WeekRadius.medium, style: .continuous)
                 .stroke(
-                    projectColor.opacity(skin.glyphs == .celadon ? 0.45 : 0.15),
-                    lineWidth: skin.glyphs == .celadon ? 1.1 : 1
+                    skin.glyphs == .celadon
+                        ? projectColor.opacity(0.45)
+                        : (skin.card?.border.color ?? projectColor.opacity(0.15)),
+                    lineWidth: skin.glyphs == .celadon ? 1.1 : (skin.card?.borderWidth ?? 1)
                 )
         )
         // Completed overlay
         .overlay {
             if isFinished {
-                RoundedRectangle(cornerRadius: WeekRadius.medium, style: .continuous)
+                RoundedRectangle(cornerRadius: skin.card?.cornerRadius ?? WeekRadius.medium, style: .continuous)
                     .fill(Color.backgroundSecondary.opacity(0.5))
                     .overlay {
                         VStack(spacing: WeekSpacing.xs) {
@@ -353,7 +355,19 @@ private struct ProjectInlineCard: View {
                     }
             }
         }
-        .weekSoftShadow(color: Color.black.opacity(0.06), radius: 6, x: 0, y: 3)
+        .background {
+            if let hard = skin.card?.shadow, hard.radius == 0 {
+                RoundedRectangle(cornerRadius: skin.card?.cornerRadius ?? WeekRadius.medium, style: .continuous)
+                    .fill(hard.color.color)
+                    .offset(x: hard.x, y: hard.y)
+            }
+        }
+        .weekSoftShadow(
+            color: (skin.softShadows || skin.card == nil) ? Color.black.opacity(0.06) : .clear,
+            radius: 6,
+            x: 0,
+            y: 3
+        )
         // Entry animation
         .opacity(appeared ? 1 : 0)
         .offset(y: appeared ? 0 : 12)

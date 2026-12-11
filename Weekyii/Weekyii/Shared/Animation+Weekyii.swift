@@ -23,19 +23,24 @@ extension EnvironmentValues {
 /// native iOS 18 `.zoom`) so every screen switch shares one consistent feel without
 /// triggering layout churn or offscreen blur/shadow re-renders.
 enum WeekMotion {
-    /// Crisp transition for segmented switches and browse-mode flips (week list ↔ month).
-    static func snappy(reduceMotion: Bool) -> Animation? {
-        reduceMotion ? nil : .snappy(duration: 0.28, extraBounce: 0.04)
+    /// Apple HIG / Rams restrained deceleration curve (`cubic-bezier(0.22, 1, 0.36, 1)`).
+    static func easeOutExpo(duration: Double) -> Animation {
+        .timingCurve(0.22, 1, 0.36, 1, duration: duration)
     }
 
-    /// Settled spring for major state transitions (draft → execute → completed, focus promotion).
+    /// Crisp transition for segmented switches and browse-mode flips (week list ↔ month).
+    static func snappy(reduceMotion: Bool) -> Animation? {
+        reduceMotion ? nil : easeOutExpo(duration: 0.24)
+    }
+
+    /// Settled deceleration for major state transitions (draft → execute → completed, focus promotion).
     static func gentle(reduceMotion: Bool) -> Animation? {
-        reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.86)
+        reduceMotion ? nil : easeOutExpo(duration: 0.32)
     }
 
     /// Fast cross-fade / micro-scale for in-place card swaps (highlights ↔ trend).
     static func micro(reduceMotion: Bool) -> Animation? {
-        reduceMotion ? nil : .easeInOut(duration: 0.20)
+        reduceMotion ? nil : easeOutExpo(duration: 0.18)
     }
 
     /// GPU-only transition for mode switches (week list ↔ month, tiles ↔ track).
@@ -73,17 +78,17 @@ enum WeekMotion {
 // MARK: - Animation Extensions
 
 extension Animation {
-    /// 弹簧动画 - 用于按钮和卡片
-    static let weekSpring = Animation.spring(response: 0.3, dampingFraction: 0.7)
+    /// 阻尼减速曲线 - 用于按钮和卡片
+    static let weekSpring = WeekMotion.easeOutExpo(duration: 0.28)
     
     /// 平滑动画 - 用于过渡
-    static let weekSmooth = Animation.easeInOut(duration: 0.3)
+    static let weekSmooth = WeekMotion.easeOutExpo(duration: 0.28)
     
     /// 快速动画 - 用于小元素
-    static let weekQuick = Animation.easeOut(duration: 0.2)
+    static let weekQuick = WeekMotion.easeOutExpo(duration: 0.18)
     
-    /// 庆祝动画 - 用于完成任务
-    static let weekCelebration = Animation.spring(response: 0.5, dampingFraction: 0.6)
+    /// 克制收敛动画 - 用于完成任务
+    static let weekCelebration = WeekMotion.easeOutExpo(duration: 0.36)
 }
 
 // MARK: - View Modifiers

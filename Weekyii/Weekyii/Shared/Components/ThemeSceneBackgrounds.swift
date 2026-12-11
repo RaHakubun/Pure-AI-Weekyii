@@ -82,32 +82,22 @@ struct BrutalSceneBackground: View {
     ) {
         let posterAlpha: Double = isDark ? 0.42 : 0.72
 
-        // Upper-right: 12-point starburst sticker with hard offset shadow
-        drawStarburst(
+        // Upper-right: crisp architectural registration square + cobalt offset rule
+        drawHardBlock(
             in: &context,
-            center: CGPoint(x: w * 0.90, y: h * 0.115),
-            outerR: w * 0.135,
-            innerR: w * 0.088,
-            points: 12,
-            fill: yellow.opacity(isDark ? 0.55 : 0.88),
-            stroke: ink.opacity(posterAlpha),
-            shadow: shadow.opacity(isDark ? 0.50 : 0.65)
+            rect: CGRect(x: w * 0.84, y: h * 0.08, width: 28, height: 28),
+            fill: cobalt.opacity(isDark ? 0.30 : 0.16),
+            border: ink.opacity(posterAlpha * 0.72),
+            shadow: shadow.opacity(isDark ? 0.36 : 0.42),
+            offset: CGPoint(x: 4, y: 4)
         )
 
-        // Upper-left: angled hazard stripe tab + cobalt halftone matrix
+        // Upper-left: clean Swiss halftone dot grid
         drawHalftoneGrid(
             in: &context,
             origin: CGPoint(x: w * 0.03, y: h * 0.085),
-            cols: 6, rows: 4, spacing: 9, dotRadius: 2.1,
-            color: cobalt.opacity(isDark ? 0.45 : 0.42)
-        )
-        drawHazardBlock(
-            in: &context,
-            rect: CGRect(x: -10, y: h * 0.132, width: w * 0.24, height: 18),
-            fill: yellow.opacity(isDark ? 0.48 : 0.85),
-            stripe: ink.opacity(isDark ? 0.55 : 0.75),
-            border: ink.opacity(posterAlpha),
-            shadow: shadow.opacity(isDark ? 0.42 : 0.55)
+            cols: 5, rows: 3, spacing: 9, dotRadius: 1.8,
+            color: cobalt.opacity(isDark ? 0.34 : 0.28)
         )
 
         // Mid-edge registration marks (subtle Swiss print guides)
@@ -526,27 +516,13 @@ struct NeonSceneBackground: View {
         let emerald = isDark ? Color(hex: "#00E5A0") : Color(hex: "#008256")
 
         ZStack {
-            // Base atmospheric neon gradient
+            // Crisp dark architectural slate / cool ice-cyan canvas without radial glow blobs
             LinearGradient(
                 colors: isDark
-                    ? [Color(hex: "#070B16"), Color(hex: "#0D1226"), Color(hex: "#160D24")]
-                    : [Color(hex: "#ECF8FB"), Color(hex: "#F5F2FB"), Color(hex: "#FCEEF6")],
+                    ? [Color(hex: "#050811"), Color(hex: "#080E1A"), Color(hex: "#0B1322")]
+                    : [Color(hex: "#DCEEF3"), Color(hex: "#E4F2F6"), Color(hex: "#DCEEF3")],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
-            )
-
-            // Ambient dual-tone corner glows
-            RadialGradient(
-                colors: [cyan.opacity(isDark ? 0.24 : 0.14), .clear],
-                center: UnitPoint(x: 0.88, y: 0.08),
-                startRadius: 10,
-                endRadius: 290
-            )
-            RadialGradient(
-                colors: [magenta.opacity(isDark ? 0.20 : 0.11), .clear],
-                center: UnitPoint(x: 0.12, y: 0.92),
-                startRadius: 10,
-                endRadius: 280
             )
 
             Canvas(opaque: false, rendersAsynchronously: true) { context, size in

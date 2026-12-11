@@ -103,4 +103,9 @@ extension Text {
             .font(.caption)
             .foregroundColor(.textTertiary)
     }
+
+    /// 强制等宽数字排版（tabular-nums），消除数值、倒计时、百分比抖动
+    func tabularNumericStyle() -> some View {
+        self.monospacedDigit()
+    }
 }
