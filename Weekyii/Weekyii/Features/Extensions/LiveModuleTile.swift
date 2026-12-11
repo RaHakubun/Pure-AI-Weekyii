@@ -96,6 +96,9 @@ struct LiveModuleTile<Item: Identifiable, Content: View, EmptyContent: View>: Vi
         } else if skin.glyphs == .cat, let card = skin.card {
             // 猫猫：阳光软垫材质，三段暖调渐变 + 左上日光高光 + 柔化斜切描边。
             catPlushTileSurface(card: card)
+        } else if skin.glyphs == .celadon, let card = skin.card {
+            // 青瓷：宋代四大名窑釉色（哥窑米黄 / 钧窑玫瑰 / 龙泉梅青 / 汝窑天青）+ 冰裂开片 + 委角金丝。
+            celadonKilnTileSurface(card: card)
         } else if skin.glyphs == .lotr, let card = skin.card {
             // The selected basalt design uses one quiet surface across modules.
             shapedFaces.themedSurface(card)
@@ -215,6 +218,191 @@ struct LiveModuleTile<Item: Identifiable, Content: View, EmptyContent: View>: Vi
                 x: 0,
                 y: 1
             )
+    }
+
+    @ViewBuilder
+    private func celadonKilnTileSurface(card: ThemeSurfaceSkin) -> some View {
+        let isDark = colorScheme == .dark
+        let spec = celadonTileMaterialSpec(isDark: isDark)
+        let cornerRadius = max(card.cornerRadius, 18)
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+
+        shapedFaces
+            .background {
+                ZStack {
+                    LinearGradient(
+                        colors: spec.fills,
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+
+                    // Porcelain glaze luster from upper-left
+                    RadialGradient(
+                        colors: [
+                            spec.sheen.opacity(isDark ? 0.14 : 0.62),
+                            .clear
+                        ],
+                        center: .topLeading,
+                        startRadius: 4,
+                        endRadius: 220
+                    )
+
+                    // Song ceramic crackle & kiln emblem watermark
+                    CeladonHubDecoration(
+                        motif: quenyaMotif ?? .tree,
+                        crackleInk: spec.crackleInk,
+                        kintsugiGold: spec.kintsugiGold
+                    )
+                }
+            }
+            .clipShape(shape)
+            .overlay {
+                // Glazed porcelain beveled rim
+                shape.strokeBorder(
+                    LinearGradient(
+                        colors: [
+                            spec.borderHighlight.opacity(isDark ? 0.72 : 0.90),
+                            spec.border.opacity(isDark ? 0.56 : 0.64),
+                            spec.kintsugiGold.opacity(isDark ? 0.42 : 0.44)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1.0
+                )
+                .allowsHitTesting(false)
+            }
+            .overlay {
+                // Song indented-corner inner hairline (海棠委角线)
+                Canvas { context, size in
+                    let w = size.width
+                    let h = size.height
+                    guard w > 64, h > 44 else { return }
+                    let pad: CGFloat = 5.0
+                    let notch: CGFloat = 5.0
+                    var frame = Path()
+                    frame.move(to: CGPoint(x: pad + notch, y: pad))
+                    frame.addLine(to: CGPoint(x: w - pad - notch, y: pad))
+                    frame.addLine(to: CGPoint(x: w - pad - notch, y: pad + notch))
+                    frame.addLine(to: CGPoint(x: w - pad, y: pad + notch))
+                    frame.addLine(to: CGPoint(x: w - pad, y: h - pad - notch))
+                    frame.addLine(to: CGPoint(x: w - pad - notch, y: h - pad - notch))
+                    frame.addLine(to: CGPoint(x: w - pad - notch, y: h - pad))
+                    frame.addLine(to: CGPoint(x: pad + notch, y: h - pad))
+                    frame.addLine(to: CGPoint(x: pad + notch, y: h - pad - notch))
+                    frame.addLine(to: CGPoint(x: pad, y: h - pad - notch))
+                    frame.addLine(to: CGPoint(x: pad, y: pad + notch))
+                    frame.addLine(to: CGPoint(x: pad + notch, y: pad + notch))
+                    frame.closeSubpath()
+                    context.stroke(frame, with: .color(spec.innerRule), lineWidth: 0.65)
+                }
+                .allowsHitTesting(false)
+            }
+            .shadow(
+                color: Color(hex: isDark ? "#000000" : "#15393C").opacity(isDark ? 0.44 : 0.09),
+                radius: isDark ? 12 : 10,
+                x: 0,
+                y: 5
+            )
+    }
+
+    private struct CeladonTileMaterialSpec {
+        let fills: [Color]
+        let sheen: Color
+        let borderHighlight: Color
+        let border: Color
+        let crackleInk: Color
+        let kintsugiGold: Color
+        let innerRule: Color
+    }
+
+    private func celadonTileMaterialSpec(isDark: Bool) -> CeladonTileMaterialSpec {
+        switch quenyaMotif {
+        case .rings:
+            // 哥窑米黄 · 悬置箱（金丝铁线暖米瓷釉）
+            return isDark
+                ? CeladonTileMaterialSpec(
+                    fills: [Color(hex: "#2D2518"), Color(hex: "#211B11"), Color(hex: "#16110A")],
+                    sheen: Color(hex: "#E8C589"),
+                    borderHighlight: Color(hex: "#DFB874"),
+                    border: Color(hex: "#8A6D3F"),
+                    crackleInk: Color(hex: "#9B7B47"),
+                    kintsugiGold: Color(hex: "#DFB36B"),
+                    innerRule: Color(hex: "#DFB36B").opacity(0.22)
+                )
+                : CeladonTileMaterialSpec(
+                    fills: [Color(hex: "#FCF6E8"), Color(hex: "#F5E7C9"), Color(hex: "#ECD6AD")],
+                    sheen: Color(hex: "#FFFFFF"),
+                    borderHighlight: Color(hex: "#FFFFFF"),
+                    border: Color(hex: "#C5A16A"),
+                    crackleInk: Color(hex: "#9E7A45"),
+                    kintsugiGold: Color(hex: "#B8893A"),
+                    innerRule: Color(hex: "#B8893A").opacity(0.22)
+                )
+        case .star:
+            // 钧窑玫瑰紫 · 呆胶布（釉里红微霞暖瓷）
+            return isDark
+                ? CeladonTileMaterialSpec(
+                    fills: [Color(hex: "#311C24"), Color(hex: "#23131A"), Color(hex: "#170B10")],
+                    sheen: Color(hex: "#E69AA5"),
+                    borderHighlight: Color(hex: "#D68592"),
+                    border: Color(hex: "#7D4652"),
+                    crackleInk: Color(hex: "#9B5C6A"),
+                    kintsugiGold: Color(hex: "#DFB36B"),
+                    innerRule: Color(hex: "#D88996").opacity(0.22)
+                )
+                : CeladonTileMaterialSpec(
+                    fills: [Color(hex: "#FDF2F4"), Color(hex: "#F5E0E4"), Color(hex: "#EBCDD3")],
+                    sheen: Color(hex: "#FFFFFF"),
+                    borderHighlight: Color(hex: "#FFFFFF"),
+                    border: Color(hex: "#C48A95"),
+                    crackleInk: Color(hex: "#9D606C"),
+                    kintsugiGold: Color(hex: "#B8893A"),
+                    innerRule: Color(hex: "#AE6472").opacity(0.20)
+                )
+        case .inscription:
+            // 龙泉梅子青 · 习惯追踪（翠润粉青釉）
+            return isDark
+                ? CeladonTileMaterialSpec(
+                    fills: [Color(hex: "#143027"), Color(hex: "#0E221C"), Color(hex: "#081612")],
+                    sheen: Color(hex: "#79CAA9"),
+                    borderHighlight: Color(hex: "#6BBFA0"),
+                    border: Color(hex: "#2E6A56"),
+                    crackleInk: Color(hex: "#458A72"),
+                    kintsugiGold: Color(hex: "#DFB36B"),
+                    innerRule: Color(hex: "#6AC2A5").opacity(0.22)
+                )
+                : CeladonTileMaterialSpec(
+                    fills: [Color(hex: "#EFF8F2"), Color(hex: "#DBEFE2"), Color(hex: "#C6E3D1")],
+                    sheen: Color(hex: "#FFFFFF"),
+                    borderHighlight: Color(hex: "#FFFFFF"),
+                    border: Color(hex: "#7AB399"),
+                    crackleInk: Color(hex: "#4E8A70"),
+                    kintsugiGold: Color(hex: "#B8893A"),
+                    innerRule: Color(hex: "#2C6D5B").opacity(0.20)
+                )
+        case .tree, .none:
+            // 汝窑雨过天青 · 项目推进（御用天青正釉 + 金缮）
+            return isDark
+                ? CeladonTileMaterialSpec(
+                    fills: [Color(hex: "#143035"), Color(hex: "#0D2226"), Color(hex: "#081619")],
+                    sheen: Color(hex: "#7EC9C3"),
+                    borderHighlight: Color(hex: "#74C0B9"),
+                    border: Color(hex: "#2D6166"),
+                    crackleInk: Color(hex: "#4A868B"),
+                    kintsugiGold: Color(hex: "#DFB36B"),
+                    innerRule: Color(hex: "#DFB36B").opacity(0.24)
+                )
+                : CeladonTileMaterialSpec(
+                    fills: [Color(hex: "#ECF6F4"), Color(hex: "#D4EAE5"), Color(hex: "#BEDCD6")],
+                    sheen: Color(hex: "#FFFFFF"),
+                    borderHighlight: Color(hex: "#FFFFFF"),
+                    border: Color(hex: "#72A8A1"),
+                    crackleInk: Color(hex: "#467B75"),
+                    kintsugiGold: Color(hex: "#B8893A"),
+                    innerRule: Color(hex: "#1E5054").opacity(0.22)
+                )
+        }
     }
 
     @ViewBuilder
@@ -594,6 +782,74 @@ private struct QuenyaHubDecoration: View {
                     .opacity(colorScheme == .dark ? 0.14 : 0.12)
                     .frame(width: min(proxy.size.width * 0.18, 56), height: 68)
                     .position(x: proxy.size.width - 35, y: min(proxy.size.height * 0.56, 150))
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct CeladonHubDecoration: View {
+    let motif: QuenyaHubMotif
+    let crackleInk: Color
+    let kintsugiGold: Color
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let isDark = colorScheme == .dark
+        let glyphAlpha = isDark ? 0.16 : 0.13
+        GeometryReader { proxy in
+            let w = proxy.size.width
+            let h = proxy.size.height
+
+            Canvas { context, size in
+                // Delicate porcelain ice-crackle facets in lower-right corner
+                let ox = size.width
+                let oy = size.height
+                var crackle = Path()
+                crackle.move(to: CGPoint(x: ox - 6, y: oy - 54))
+                crackle.addLine(to: CGPoint(x: ox - 28, y: oy - 36))
+                crackle.addLine(to: CGPoint(x: ox - 20, y: oy - 8))
+                crackle.move(to: CGPoint(x: ox - 28, y: oy - 36))
+                crackle.addLine(to: CGPoint(x: ox - 56, y: oy - 24))
+                context.stroke(crackle, with: .color(crackleInk.opacity(isDark ? 0.28 : 0.24)), lineWidth: 0.75)
+
+                if motif == .tree {
+                    // Ru-ware centerpiece gets a delicate diagonal Kintsugi gold vein
+                    var kintsugi = Path()
+                    kintsugi.move(to: CGPoint(x: ox - 4, y: oy - 78))
+                    kintsugi.addLine(to: CGPoint(x: ox - 32, y: oy - 54))
+                    kintsugi.addLine(to: CGPoint(x: ox - 52, y: oy - 62))
+                    kintsugi.addLine(to: CGPoint(x: ox - 76, y: oy - 34))
+                    context.stroke(
+                        kintsugi,
+                        with: .color(kintsugiGold.opacity(isDark ? 0.45 : 0.40)),
+                        style: StrokeStyle(lineWidth: 1.0, lineCap: .round, lineJoin: .round)
+                    )
+                }
+            }
+
+            switch motif {
+            case .rings:
+                CeladonGlyphView(glyph: .jadeBi)
+                    .foregroundStyle(crackleInk.opacity(glyphAlpha))
+                    .frame(width: 40, height: 40)
+                    .position(x: w - 28, y: h - 30)
+            case .star:
+                CeladonGlyphView(glyph: .kilnSeal)
+                    .foregroundStyle(crackleInk.opacity(glyphAlpha))
+                    .frame(width: 38, height: 38)
+                    .position(x: w - 28, y: h - 30)
+            case .inscription:
+                CeladonGlyphView(glyph: .celadonMoon)
+                    .foregroundStyle(crackleInk.opacity(glyphAlpha))
+                    .frame(width: 40, height: 40)
+                    .position(x: w - 34, y: h * 0.56)
+            case .tree:
+                CeladonGlyphView(glyph: .lotusBowl)
+                    .foregroundStyle(crackleInk.opacity(glyphAlpha * 1.05))
+                    .frame(width: min(w * 0.22, 68), height: min(w * 0.22, 68))
+                    .position(x: w - 40, y: min(h * 0.62, 146))
             }
         }
         .allowsHitTesting(false)

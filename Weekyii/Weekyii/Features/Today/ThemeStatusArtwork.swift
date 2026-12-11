@@ -2042,7 +2042,7 @@ private struct AstrolabeStatusIllustration: View {
     }
 }
 
-// MARK: - Celadon Status Illustration (Museum-Grade Song Shanshui & Ru-Ware Glaze Minimalism)
+// MARK: - Celadon Status Illustration (Museum-Grade Song Yuhuchun Vase, Plum Twig, Shanshui & Kintsugi Gold)
 
 private struct CeladonStatusIllustration: View {
     let renderingMode: ThemeStatusArtworkRenderingMode
@@ -2062,150 +2062,326 @@ private struct CeladonStatusIllustration: View {
 
     private func canvas(time: TimeInterval) -> some View {
         let isDark = colorScheme == .dark
-        let breathe = sin(time * 0.65) * 0.5 + 0.5
-        let drift = sin(time * 0.4)
+        let breathe = sin(time * 0.7) * 0.5 + 0.5
+        let sway = CGFloat(sin(time * 0.55)) * 1.4
+        let glintT = CGFloat((time * 0.20).truncatingRemainder(dividingBy: 1.0))
 
         return Canvas { context, size in
-            let w = size.width
-            let h = size.height
-            let waterY = h * 0.66
+            let grid = ArtworkGrid(size: size)
+            let s = grid.s
+            let waterY = size.height * 0.68
 
-            // 1. Generous Song celadon sky glaze (留白)
+            // 1. Saturated Song Ru-ware porcelain backdrop (rich teal-jade glow in Light, deep kiln obsidian-jade in Dark)
             let skyColors: [Color] = isDark
-                ? [Color(hex: "#081417"), Color(hex: "#10272C"), Color(hex: "#1A3C41")]
-                : [Color(hex: "#C5DFD7"), Color(hex: "#DCECE6"), Color(hex: "#EFF6F3")]
+                ? [Color(hex: "#071518"), Color(hex: "#102C31"), Color(hex: "#1C454B")]
+                : [Color(hex: "#8BC1B8"), Color(hex: "#BCE0D7"), Color(hex: "#E5F2EE")]
             context.fill(
-                Path(CGRect(origin: .zero, size: size)),
+                Path(grid.bounds),
                 with: .linearGradient(
                     Gradient(colors: skyColors),
-                    startPoint: CGPoint(x: 0, y: 0),
-                    endPoint: CGPoint(x: 0, y: waterY)
+                    startPoint: .zero,
+                    endPoint: CGPoint(x: size.width, y: waterY)
                 )
             )
 
-            // 2. Luminous porcelain moon (with soft atmospheric halo)
-            let moonCenter = CGPoint(x: w * 0.74, y: h * 0.30)
-            let moonR = min(w, h) * 0.135
-            let haloColor = isDark ? Color(hex: "#DFB36B") : Color(hex: "#FFFDF8")
+            // Subtle upper porcelain ice-crackle glaze filigree (蝉翼开片)
+            let crackleColor = isDark ? Color(hex: "#4C878B").opacity(0.32) : Color(hex: "#3E716D").opacity(0.24)
+            var skyCrackle = Path()
+            let crackSegments: [(CGPoint, CGPoint)] = [
+                (grid.point(212, 0), grid.point(224, 16)),
+                (grid.point(224, 16), grid.point(205, 29)),
+                (grid.point(224, 16), grid.point(244, 14)),
+                (grid.point(244, 14), grid.point(260, 26)),
+                (grid.point(12, 0), grid.point(24, 14)),
+                (grid.point(24, 14), grid.point(4, 28))
+            ]
+            for (a, b) in crackSegments {
+                skyCrackle.move(to: a)
+                skyCrackle.addLine(to: b)
+            }
+            context.stroke(skyCrackle, with: .color(crackleColor), lineWidth: 0.7 * s)
+
+            // 2. Moon / Sun Halo Orb in upper-right sky
+            let moonCenter = grid.point(206, 25)
+            let moonR: CGFloat = 11.5 * s
+            let orbHalo = isDark ? Color(hex: "#DFB36B") : Color(hex: "#FFF9E4")
             context.fill(
                 Path(ellipseIn: CGRect(
-                    x: moonCenter.x - moonR * 2.8,
-                    y: moonCenter.y - moonR * 2.8,
-                    width: moonR * 5.6,
-                    height: moonR * 5.6
+                    x: moonCenter.x - moonR * 2.5,
+                    y: moonCenter.y - moonR * 2.5,
+                    width: moonR * 5.0,
+                    height: moonR * 5.0
                 )),
                 with: .radialGradient(
-                    Gradient(colors: [haloColor.opacity(isDark ? 0.26 + breathe * 0.08 : 0.78), .clear]),
+                    Gradient(colors: [orbHalo.opacity(isDark ? 0.30 + breathe * 0.10 : 0.85), .clear]),
                     center: moonCenter,
                     startRadius: moonR * 0.3,
-                    endRadius: moonR * 2.8
+                    endRadius: moonR * 2.5
                 )
             )
             if isDark {
                 context.fill(
                     Path(ellipseIn: CGRect(x: moonCenter.x - moonR, y: moonCenter.y - moonR, width: moonR * 2, height: moonR * 2)),
-                    with: .color(Color(hex: "#F3D79B"))
+                    with: .color(Color(hex: "#F5D99E"))
                 )
-                let cutC = CGPoint(x: moonCenter.x - moonR * 0.42, y: moonCenter.y - moonR * 0.14)
-                let cutR = moonR * 0.90
+                let cutC = CGPoint(x: moonCenter.x - moonR * 0.42, y: moonCenter.y - moonR * 0.16)
                 context.fill(
-                    Path(ellipseIn: CGRect(x: cutC.x - cutR, y: cutC.y - cutR, width: cutR * 2, height: cutR * 2)),
-                    with: .color(Color(hex: "#0D2227"))
+                    Path(ellipseIn: CGRect(x: cutC.x - moonR * 0.88, y: cutC.y - moonR * 0.88, width: moonR * 1.76, height: moonR * 1.76)),
+                    with: .color(Color(hex: "#0D2429"))
                 )
             } else {
-                context.fill(
-                    Path(ellipseIn: CGRect(x: moonCenter.x - moonR, y: moonCenter.y - moonR, width: moonR * 2, height: moonR * 2)),
-                    with: .color(Color(hex: "#FFFDF9"))
-                )
+                let orbRect = CGRect(x: moonCenter.x - moonR, y: moonCenter.y - moonR, width: moonR * 2, height: moonR * 2)
+                context.fill(Path(ellipseIn: orbRect), with: .color(Color(hex: "#FFFDF6")))
+                context.stroke(Path(ellipseIn: orbRect), with: .color(Color(hex: "#CFA04E").opacity(0.60)), lineWidth: 0.9 * s)
             }
 
-            // 3. Painterly Song ink-wash mountains (two restrained, atmospheric layers)
-            drawSilkyRange(
+            // 3. Layered Song ink-wash mountains across right & center-back
+            drawMountainLayer(
                 in: &context,
-                w: w,
-                h: h,
+                grid: grid,
                 baseY: waterY,
-                peaks: [(0.00, 0.56), (0.18, 0.30), (0.36, 0.48), (0.56, 0.42), (0.82, 0.34), (1.00, 0.52)],
-                topColor: isDark ? Color(hex: "#214B50").opacity(0.85) : Color(hex: "#7DA7A0").opacity(0.62),
-                bottomColor: isDark ? Color(hex: "#0E2529").opacity(0.35) : Color(hex: "#DCECE6").opacity(0.20)
+                peaks: [(0, 56), (92, 46), (138, 25), (168, 42), (196, 34), (226, 22), (246, 38), (260, 44)],
+                topColor: isDark ? Color(hex: "#234F54") : Color(hex: "#5D928D"),
+                bottomColor: isDark ? Color(hex: "#10282C").opacity(0.4) : Color(hex: "#C5E2DA").opacity(0.35)
             )
-
-            drawSilkyRange(
+            drawMountainLayer(
                 in: &context,
-                w: w,
-                h: h,
+                grid: grid,
                 baseY: waterY,
-                peaks: [(0.00, 0.62), (0.14, 0.44), (0.28, 0.58), (0.62, 0.65), (0.86, 0.46), (1.00, 0.58)],
-                topColor: isDark ? Color(hex: "#133236") : Color(hex: "#386A6C").opacity(0.82),
-                bottomColor: isDark ? Color(hex: "#0A1B1E") : Color(hex: "#78A49E").opacity(0.55)
+                peaks: [(0, 62), (108, 56), (154, 41), (186, 54), (218, 46), (244, 34), (260, 48)],
+                topColor: isDark ? Color(hex: "#123035") : Color(hex: "#295C5F"),
+                bottomColor: isDark ? Color(hex: "#081719") : Color(hex: "#588D88").opacity(0.75)
             )
 
-            // Soft horizontal cloud mist drifting gently across mountain feet
-            let mistBand = CGRect(x: 0, y: waterY - h * 0.14, width: w, height: h * 0.24)
-            context.fill(
-                Path(mistBand),
-                with: .linearGradient(
-                    Gradient(colors: [.clear, (isDark ? Color(hex: "#234C51") : Color.white).opacity(isDark ? 0.24 : 0.48), .clear]),
-                    startPoint: CGPoint(x: 0, y: mistBand.minY),
-                    endPoint: CGPoint(x: 0, y: mistBand.maxY)
-                )
-            )
-
-            // 4. Serene mirror water + moon reflection
-            let waterRect = CGRect(x: 0, y: waterY, width: w, height: h - waterY)
+            // 4. Mirror Water + Golden Horizon Reflection
+            let waterRect = CGRect(x: 0, y: waterY, width: size.width, height: size.height - waterY)
             context.fill(
                 Path(waterRect),
                 with: .linearGradient(
                     Gradient(colors: isDark
-                        ? [Color(hex: "#0F262A"), Color(hex: "#071316")]
-                        : [Color(hex: "#A8C9C1").opacity(0.58), Color(hex: "#DCECE6")]),
+                        ? [Color(hex: "#0F272B"), Color(hex: "#061114")]
+                        : [Color(hex: "#86B8B0").opacity(0.78), Color(hex: "#CDE5DD")]),
                     startPoint: CGPoint(x: 0, y: waterY),
-                    endPoint: CGPoint(x: 0, y: h)
+                    endPoint: CGPoint(x: 0, y: size.height)
                 )
             )
 
-            let shimmerColor = isDark ? Color(hex: "#E6BC72") : Color.white
+            let shimmer = isDark ? Color(hex: "#DFB36B") : Color(hex: "#FFFDF7")
             for idx in 0..<4 {
-                let rowY = waterY + (h - waterY) * (0.20 + CGFloat(idx) * 0.22)
-                let halfW = (moonR * (1.4 - CGFloat(idx) * 0.24)) + CGFloat(drift * 2.4)
-                let seg = Path(roundedRect: CGRect(x: moonCenter.x - halfW, y: rowY, width: halfW * 2, height: 1.5), cornerRadius: 0.75)
-                context.fill(seg, with: .color(shimmerColor.opacity(isDark ? (0.52 - Double(idx) * 0.10) : (0.68 - Double(idx) * 0.13))))
+                let ry = waterY + (size.height - waterY) * (0.20 + CGFloat(idx) * 0.22)
+                let halfW = (moonR * (1.45 - CGFloat(idx) * 0.24)) + CGFloat(sin(time * 0.6)) * 2.0 * s
+                let bar = Path(roundedRect: CGRect(x: moonCenter.x - halfW, y: ry, width: halfW * 2, height: 1.5 * s), cornerRadius: 0.75 * s)
+                context.fill(bar, with: .color(shimmer.opacity(isDark ? (0.55 - Double(idx) * 0.11) : (0.76 - Double(idx) * 0.15))))
             }
 
-            // 5. One whisper-fine Kintsugi gold horizon ripple catching light
-            var goldHorizon = Path()
-            goldHorizon.move(to: CGPoint(x: w * 0.12, y: waterY + 0.5))
-            goldHorizon.addLine(to: CGPoint(x: w * 0.88, y: waterY + 0.5))
-            context.stroke(
-                goldHorizon,
+            // 5. Left Hero Still Life: Scholar's Rosewood Plinth (几案) + Sculpted Celadon Vase + Gnarled Plum Twig
+            // Warm dark zitan wood plinth grounding the left-third composition
+            let plinthRect = CGRect(
+                x: 18 * grid.sx,
+                y: 74 * grid.sy,
+                width: 66 * grid.sx,
+                height: 7 * grid.sy
+            )
+            context.fill(
+                Path(roundedRect: plinthRect, cornerRadius: 2 * s),
                 with: .linearGradient(
-                    Gradient(colors: [
-                        .clear,
-                        Color(hex: isDark ? "#DFB36B" : "#C59342").opacity(0.32 + breathe * 0.18),
-                        .clear
-                    ]),
-                    startPoint: CGPoint(x: w * 0.12, y: waterY),
-                    endPoint: CGPoint(x: w * 0.88, y: waterY)
-                ),
-                lineWidth: 0.9
+                    Gradient(colors: isDark
+                        ? [Color(hex: "#38251C"), Color(hex: "#1E120D")]
+                        : [Color(hex: "#4C3328"), Color(hex: "#2B1B14")]),
+                    startPoint: CGPoint(x: plinthRect.minX, y: plinthRect.minY),
+                    endPoint: CGPoint(x: plinthRect.minX, y: plinthRect.maxY)
+                )
+            )
+            context.stroke(
+                Path(roundedRect: plinthRect, cornerRadius: 2 * s),
+                with: .color(Color(hex: "#DFB36B").opacity(isDark ? 0.50 : 0.42)),
+                lineWidth: 0.75 * s
             )
 
-            // 6. Quiet Song vermilion kiln seal (汝) tucked cleanly in lower-left
-            let sealSize: CGFloat = 14
-            let sealRect = CGRect(x: 10, y: h - sealSize - 8, width: sealSize, height: sealSize)
-            let sealColor = isDark ? Color(hex: "#C95E52") : Color(hex: "#B54336")
-            context.fill(Path(roundedRect: sealRect, cornerRadius: 2.5), with: .color(sealColor.opacity(0.86)))
-            let sealText = Text("汝")
-                .font(.system(size: 8.5, weight: .bold, design: .serif))
+            // Plum blossom twig curving gracefully out of the vase mouth (drawn behind lip highlight)
+            var twig = Path()
+            let mouthCenter = grid.point(51, 27)
+            twig.move(to: CGPoint(x: mouthCenter.x - 1 * s, y: mouthCenter.y + 4 * s))
+            twig.addQuadCurve(
+                to: grid.point(76 + sway * 0.4, 17),
+                control: grid.point(60, 15)
+            )
+            twig.addQuadCurve(
+                to: grid.point(104 + sway, 22),
+                control: grid.point(92, 13)
+            )
+            twig.move(to: grid.point(76 + sway * 0.4, 17))
+            twig.addQuadCurve(
+                to: grid.point(92 + sway * 0.7, 9),
+                control: grid.point(82, 10)
+            )
+            context.stroke(
+                twig,
+                with: .color(isDark ? Color(hex: "#1A2524") : Color(hex: "#2C2824")),
+                style: StrokeStyle(lineWidth: 2.0 * s, lineCap: .round, lineJoin: .round)
+            )
+
+            // Crisp cinnabar & pale porcelain plum blossoms (宋画点梅)
+            let blossoms: [(CGPoint, CGFloat, Bool)] = [
+                (grid.point(78 + sway * 0.4, 16), 3.6 * s, true),
+                (grid.point(93 + sway * 0.7, 10), 4.0 * s, false),
+                (grid.point(105 + sway, 22), 3.4 * s, true),
+                (grid.point(65 + sway * 0.2, 19), 2.8 * s, false),
+                (grid.point(88 + sway * 0.6, 20), 2.6 * s, true)
+            ]
+            for (center, radius, deepRed) in blossoms {
+                let petalColor = deepRed
+                    ? Color(hex: isDark ? "#DE6B5E" : "#C44538")
+                    : Color(hex: isDark ? "#F0ABA2" : "#E67E73")
+                for pIdx in 0..<5 {
+                    let a = CGFloat(pIdx) * (.pi * 2 / 5) - .pi / 2
+                    let px = center.x + cos(a) * radius * 0.58
+                    let py = center.y + sin(a) * radius * 0.58
+                    let pr = radius * 0.48
+                    context.fill(
+                        Path(ellipseIn: CGRect(x: px - pr, y: py - pr, width: pr * 2, height: pr * 2)),
+                        with: .color(petalColor)
+                    )
+                }
+                context.fill(
+                    Path(ellipseIn: CGRect(x: center.x - radius * 0.26, y: center.y - radius * 0.26, width: radius * 0.52, height: radius * 0.52)),
+                    with: .color(Color(hex: "#F6D98F"))
+                )
+            }
+
+            // Sculpted Song Yuhuchun Porcelain Vase Silhouette (玉壶春瓶)
+            var vase = Path()
+            let vBaseY = 74 * grid.sy
+            let vTopY = 26 * grid.sy
+            let vMidX = 51 * grid.sx
+            vase.move(to: CGPoint(x: vMidX - 7.5 * grid.sx, y: vTopY))
+            vase.addLine(to: CGPoint(x: vMidX + 7.5 * grid.sx, y: vTopY))
+            vase.addCurve(
+                to: CGPoint(x: vMidX + 16.5 * grid.sx, y: 54 * grid.sy),
+                control1: CGPoint(x: vMidX + 4.5 * grid.sx, y: 36 * grid.sy),
+                control2: CGPoint(x: vMidX + 17.5 * grid.sx, y: 42 * grid.sy)
+            )
+            vase.addCurve(
+                to: CGPoint(x: vMidX + 9.5 * grid.sx, y: vBaseY),
+                control1: CGPoint(x: vMidX + 15.5 * grid.sx, y: 65 * grid.sy),
+                control2: CGPoint(x: vMidX + 11 * grid.sx, y: 71 * grid.sy)
+            )
+            vase.addLine(to: CGPoint(x: vMidX - 9.5 * grid.sx, y: vBaseY))
+            vase.addCurve(
+                to: CGPoint(x: vMidX - 16.5 * grid.sx, y: 54 * grid.sy),
+                control1: CGPoint(x: vMidX - 11 * grid.sx, y: 71 * grid.sy),
+                control2: CGPoint(x: vMidX - 15.5 * grid.sx, y: 65 * grid.sy)
+            )
+            vase.addCurve(
+                to: CGPoint(x: vMidX - 7.5 * grid.sx, y: vTopY),
+                control1: CGPoint(x: vMidX - 17.5 * grid.sx, y: 42 * grid.sy),
+                control2: CGPoint(x: vMidX - 4.5 * grid.sx, y: 36 * grid.sy)
+            )
+            vase.closeSubpath()
+
+            // Volumetric porcelain glaze shading across vase width
+            context.fill(
+                vase,
+                with: .linearGradient(
+                    Gradient(colors: isDark
+                        ? [Color(hex: "#6BB8B1"), Color(hex: "#276468"), Color(hex: "#0F2C30")]
+                        : [Color(hex: "#DCEEE8"), Color(hex: "#589A97"), Color(hex: "#19484C")]),
+                    startPoint: CGPoint(x: vMidX - 15 * grid.sx, y: 42 * grid.sy),
+                    endPoint: CGPoint(x: vMidX + 16 * grid.sx, y: 66 * grid.sy)
+                )
+            )
+
+            // Clip inner glaze specular highlight, crackle, and golden Kintsugi vein inside the vase body
+            var vaseInner = context
+            vaseInner.clip(to: vase)
+
+            // Vertical wet porcelain glaze reflection streak
+            var sheenBand = Path()
+            sheenBand.move(to: CGPoint(x: vMidX - 5 * grid.sx, y: vTopY + 3 * s))
+            sheenBand.addCurve(
+                to: CGPoint(x: vMidX - 6 * grid.sx, y: vBaseY - 4 * s),
+                control1: CGPoint(x: vMidX - 11 * grid.sx, y: 48 * grid.sy),
+                control2: CGPoint(x: vMidX - 10 * grid.sx, y: 64 * grid.sy)
+            )
+            vaseInner.stroke(
+                sheenBand,
+                with: .color(Color.white.opacity(isDark ? 0.28 : 0.55)),
+                style: StrokeStyle(lineWidth: 2.4 * s, lineCap: .round)
+            )
+
+            // Subtle porcelain ice-crackle & glowing Kintsugi gold seam across the vase belly!
+            let kPts: [CGPoint] = [
+                CGPoint(x: vMidX + 11 * grid.sx, y: 44 * grid.sy),
+                CGPoint(x: vMidX + 3 * grid.sx, y: 52 * grid.sy),
+                CGPoint(x: vMidX - 3 * grid.sx, y: 56 * grid.sy),
+                CGPoint(x: vMidX + 2 * grid.sx, y: 67 * grid.sy),
+                CGPoint(x: vMidX - 5 * grid.sx, y: 74 * grid.sy)
+            ]
+            var kSeam = Path()
+            kSeam.move(to: kPts[0])
+            for pt in kPts.dropFirst() { kSeam.addLine(to: pt) }
+            kSeam.move(to: kPts[1])
+            kSeam.addLine(to: CGPoint(x: vMidX + 12 * grid.sx, y: 58 * grid.sy))
+
+            let kGold = Color(hex: "#F2CE7E")
+            vaseInner.stroke(
+                kSeam,
+                with: .color(kGold.opacity(0.32)),
+                style: StrokeStyle(lineWidth: 2.8 * s, lineCap: .round, lineJoin: .round)
+            )
+            vaseInner.stroke(
+                kSeam,
+                with: .color(kGold.opacity(0.75 + breathe * 0.20)),
+                style: StrokeStyle(lineWidth: 1.05 * s, lineCap: .round, lineJoin: .round)
+            )
+
+            // Travelling golden glint bead along the vase's Kintsugi seam
+            let segIdx = min(Int(glintT * CGFloat(kPts.count - 1)), kPts.count - 2)
+            let localT = glintT * CGFloat(kPts.count - 1) - CGFloat(segIdx)
+            let gx = kPts[segIdx].x + (kPts[segIdx + 1].x - kPts[segIdx].x) * localT
+            let gy = kPts[segIdx].y + (kPts[segIdx + 1].y - kPts[segIdx].y) * localT
+            vaseInner.fill(
+                Path(ellipseIn: CGRect(x: gx - 4 * s, y: gy - 4 * s, width: 8 * s, height: 8 * s)),
+                with: .radialGradient(
+                    Gradient(colors: [Color(hex: "#FFF9E2"), .clear]),
+                    center: CGPoint(x: gx, y: gy),
+                    startRadius: 0.4 * s,
+                    endRadius: 4 * s
+                )
+            )
+
+            // Porcelain rim outline
+            context.stroke(
+                vase,
+                with: .color((isDark ? Color(hex: "#DFB36B") : Color(hex: "#18464A")).opacity(isDark ? 0.58 : 0.48)),
+                lineWidth: 0.85 * s
+            )
+
+            // 6. Signature Cinnabar Potter's Seal (朱红窑印) in lower-right
+            let sealSide = 14.5 * s
+            let sealRect = CGRect(
+                x: size.width - sealSide - 10 * s,
+                y: size.height - sealSide - 8 * s,
+                width: sealSide,
+                height: sealSide
+            )
+            let sealColor = Color(hex: isDark ? "#D26255" : "#B83E30")
+            context.fill(Path(roundedRect: sealRect, cornerRadius: 2.5 * s), with: .color(sealColor.opacity(0.92)))
+            context.stroke(
+                Path(roundedRect: sealRect.insetBy(dx: 2.0 * s, dy: 2.0 * s), cornerRadius: 1.2 * s),
+                with: .color(Color(hex: "#FBF4E9").opacity(0.85)),
+                lineWidth: 0.75 * s
+            )
+            let sealGlyph = Text("汝")
+                .font(.system(size: 8.5 * s, weight: .bold, design: .serif))
                 .foregroundColor(Color(hex: "#FBF4E9"))
-            context.draw(sealText, at: CGPoint(x: sealRect.midX, y: sealRect.midY))
+            context.draw(sealGlyph, at: CGPoint(x: sealRect.midX, y: sealRect.midY))
         }
     }
 
-    private func drawSilkyRange(
+    private func drawMountainLayer(
         in context: inout GraphicsContext,
-        w: CGFloat,
-        h: CGFloat,
+        grid: ArtworkGrid,
         baseY: CGFloat,
         peaks: [(CGFloat, CGFloat)],
         topColor: Color,
@@ -2213,28 +2389,24 @@ private struct CeladonStatusIllustration: View {
     ) {
         guard let first = peaks.first else { return }
         var path = Path()
-        path.move(to: CGPoint(x: first.0 * w, y: baseY))
-        path.addLine(to: CGPoint(x: first.0 * w, y: first.1 * h))
+        path.move(to: CGPoint(x: first.0 * grid.sx, y: baseY))
+        path.addLine(to: grid.point(first.0, first.1))
         for i in 1..<peaks.count {
             let prev = peaks[i - 1]
             let curr = peaks[i]
-            let midX = ((prev.0 + curr.0) * 0.5) * w
-            let midY = ((prev.1 + curr.1) * 0.5) * h
-            path.addQuadCurve(
-                to: CGPoint(x: midX, y: midY),
-                control: CGPoint(x: prev.0 * w, y: prev.1 * h)
-            )
+            let mid = grid.point((prev.0 + curr.0) * 0.5, (prev.1 + curr.1) * 0.5)
+            path.addQuadCurve(to: mid, control: grid.point(prev.0, prev.1))
             if i == peaks.count - 1 {
-                path.addLine(to: CGPoint(x: curr.0 * w, y: curr.1 * h))
+                path.addLine(to: grid.point(curr.0, curr.1))
             }
         }
-        path.addLine(to: CGPoint(x: w, y: baseY))
+        path.addLine(to: CGPoint(x: 260 * grid.sx, y: baseY))
         path.closeSubpath()
         context.fill(
             path,
             with: .linearGradient(
                 Gradient(colors: [topColor, bottomColor]),
-                startPoint: CGPoint(x: 0, y: h * 0.24),
+                startPoint: CGPoint(x: 0, y: 20 * grid.sy),
                 endPoint: CGPoint(x: 0, y: baseY)
             )
         )

@@ -482,8 +482,10 @@ struct ThemeSurfaceSkin: Equatable {
     var material: ThemeSurfaceMaterial? = nil
     /// A double gilt rule tooled just inside the edge, as on a bound cover.
     var tooling: ThemeHexPair? = nil
-    /// Organic branching Kintsugi gold-leaf crackle vein etched at the top-right corner (青瓷).
+    /// Organic branching Kintsugi gold-leaf crackle vein + notched frame etched on Focus hero (青瓷).
     var kintsugiCrackle: ThemeHexPair? = nil
+    /// Song porcelain stepped notched-corner inner hairline & faint corner ice-crackle filigree (青瓷普通卡).
+    var celadonFiligree: ThemeHexPair? = nil
     /// The card's accent colour hangs from the top edge as a silk bookmark
     /// ribbon instead of the short 40 × 4 bar.
     var ribbonAccent: Bool = false
@@ -1424,11 +1426,10 @@ extension ThemeSkin {
         )
     }()
 
-    /// 青瓷 · 宋代汝窑天青 × 金缮：遵循 Apple Design 视觉克制与层级分化——
-    /// 仅专注主卡独享「深窑影青 + 金缮断纹」主器待遇；状态卡与队列卡保持素面温润白青瓷，
-    /// 以衬线标题配利落无衬线正文与 12 枚手绘宋瓷器物字形呈现静谧高级感。
+    /// 青瓷 · 宋代汝窑天青 × 金缮：每张瓷卡均带温润釉面渐变、轻薄开片冰裂角纹与宋式海棠委角线；
+    /// 专注主卡独享深窑曜变孔雀青与金缮断金脉，与名窑四色扩展看板共同构成高记忆点宋瓷美学。
     static let celadon: ThemeSkin = {
-        let glazeBorder = ThemeHexPair("#B8D0C8", "#274448")
+        let glazeBorder = ThemeHexPair("#9EC1B7", "#2B4D52")
         let kintsugi = ThemeHexPair("#B8893A", "#DFB36B")
         let primaryInk = ThemeHexPair("#1E5054", "#74C0B9")
         return ThemeSkin(
@@ -1436,17 +1437,24 @@ extension ThemeSkin {
             radii: ThemeRadii(small: 8, medium: 12, large: 16, xlarge: 20),
             card: ThemeSurfaceSkin(
                 cornerRadius: 16,
-                borderWidth: 0.65,
+                borderWidth: 0.9,
                 border: glazeBorder,
-                fill: ThemeHexPair("#F9FCFA", "#132427"),
-                shadow: ThemeShadowSkin(color: ThemeHexPair("#12173B3E", "#4D000000"), radius: 14, x: 0, y: 5)
+                fill: ThemeHexPair("#F6FBF9", "#132427"),
+                shadow: ThemeShadowSkin(color: ThemeHexPair("#1815393C", "#52000000"), radius: 14, x: 0, y: 5),
+                innerGlow: ThemeHexPair("#FFFFFF", "#26555A"),
+                material: .gradient(
+                    top: ThemeHexPair("#FFFFFF", "#183135"),
+                    bottom: ThemeHexPair("#EAF4F0", "#0F2024")
+                ),
+                celadonFiligree: ThemeHexPair("#84B2A6", "#42777B"),
+                tintsWithAccent: true
             ),
             row: ThemeRowSkin(
                 surface: ThemeSurfaceSkin(
                     cornerRadius: 12,
-                    borderWidth: 0.65,
-                    border: ThemeHexPair("#D6E5E0", "#223C40"),
-                    fill: ThemeHexPair("#FFFFFF", "#172B2E")
+                    borderWidth: 0.8,
+                    border: ThemeHexPair("#CBE0DA", "#244045"),
+                    fill: ThemeHexPair("#FFFFFF", "#172D31")
                 ),
                 barWidth: 0,
                 barCornerRadius: 0,
@@ -1454,9 +1462,9 @@ extension ThemeSkin {
                 typeChip: true,
                 chipSize: 30,
                 chipCornerRadius: 9,
-                chipFillOpacity: 0.12,
-                chipBorderOpacity: 0.22,
-                rowWashOpacity: 0
+                chipFillOpacity: 0.14,
+                chipBorderOpacity: 0.26,
+                rowWashOpacity: 0.05
             ),
             feature: ThemeFeatureSkin(
                 surface: ThemeSurfaceSkin(

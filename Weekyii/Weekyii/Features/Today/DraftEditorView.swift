@@ -658,6 +658,11 @@ struct QueueGroupedSectionList: View {
     /// Surface fill for the recessed task well inside a sub-zone:
     /// contrasts cleanly against the parent `WeekCard` in both Light and Dark themes.
     private func zoneWellFill(tint: Color) -> Color {
+        if skin.glyphs == .celadon {
+            return colorScheme == .dark
+                ? Color(hex: "#0D1E21").opacity(0.65)
+                : Color(hex: "#EAF4F0").opacity(0.85)
+        }
         if colorScheme == .dark {
             return tint.opacity(0.11)
         }
@@ -665,6 +670,9 @@ struct QueueGroupedSectionList: View {
     }
 
     private func zoneWellBorder(tint: Color) -> Color {
+        if skin.glyphs == .celadon {
+            return Color.dynamic(lightHex: "#A4C4BB", darkHex: "#2E5257")
+        }
         if isAngularSkin, let card = skin.card {
             return card.border.color.opacity(colorScheme == .dark ? 0.55 : 0.45)
         }
@@ -687,12 +695,18 @@ struct QueueGroupedSectionList: View {
                         }
                     } label: {
                         HStack(spacing: 7) {
-                            Image(systemName: zone.icon)
-                                .font(.system(size: 12, weight: .bold))
-                                .foregroundStyle(zone.tint)
+                            if skin.glyphs == .celadon {
+                                CeladonGlyphView(glyph: celadonZoneGlyph(for: zone.id))
+                                    .frame(width: 13.5, height: 13.5)
+                                    .foregroundStyle(zone.tint)
+                            } else {
+                                Image(systemName: zone.icon)
+                                    .font(.system(size: 12, weight: .bold))
+                                    .foregroundStyle(zone.tint)
+                            }
                             Text(zone.title)
-                                .font(.system(size: 13.5, weight: .bold, design: .rounded))
-                                .foregroundStyle(Color.textPrimary.opacity(0.86))
+                                .font(.system(size: 13.5, weight: .bold, design: skin.glyphs == .celadon ? .serif : .rounded))
+                                .foregroundStyle(Color.textPrimary.opacity(0.88))
                             Text("\(zone.items.count)")
                                 .font(.system(size: 11.5, weight: .bold, design: .rounded).monospacedDigit())
                                 .foregroundStyle(zone.tint)
@@ -854,6 +868,15 @@ struct QueueGroupedSectionList: View {
                     onMoveToSuspendedBox(task)
                 }
             }
+        }
+    }
+
+    private func celadonZoneGlyph(for zoneID: String) -> CeladonGlyph {
+        switch zoneID {
+        case "quadrant-0", "type-ddl": return .kilnEmber
+        case "quadrant-1", "source-project": return .lotusBowl
+        case "quadrant-3", "type-leisure", "source-habit": return .celadonMoon
+        default: return .crackleLeaf
         }
     }
 }

@@ -2158,6 +2158,7 @@ private struct ProjectHubRhythmChart: View {
 private struct ProjectEmptyLiveTile: View {
     /// 可选固定高度；单屏 Bento 模式下传 `nil` 以填满剩余高度。
     let height: CGFloat?
+    @Environment(\.themeSkin) private var skin
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -2173,10 +2174,17 @@ private struct ProjectEmptyLiveTile: View {
             // 没有项目时，整张卡下半部分是空的；用一枚安静的占位图标占住中间，
             // 比让一行文字孤零零贴在顶上更像「这页还等着你写」。
             VStack(spacing: WeekSpacing.sm) {
-                ThemedSymbol(systemName: "folder", size: 56)
-                    .font(.system(size: 56, weight: .ultraLight))
-                    .foregroundStyle(Color.weekyiiPrimary.opacity(0.22))
-                    .accessibilityHidden(true)
+                if skin.glyphs == .celadon {
+                    CeladonGlyphView(glyph: .lotusBowl)
+                        .frame(width: 56, height: 56)
+                        .foregroundStyle(Color.weekyiiPrimary.opacity(0.32))
+                        .accessibilityHidden(true)
+                } else {
+                    ThemedSymbol(systemName: "folder", size: 56)
+                        .font(.system(size: 56, weight: .ultraLight))
+                        .foregroundStyle(Color.weekyiiPrimary.opacity(0.22))
+                        .accessibilityHidden(true)
+                }
 
                 VStack(spacing: 3) {
                     Text(String(localized: "extensions.hub.projects.empty"))
@@ -2292,6 +2300,9 @@ private struct HubModuleLabel: View {
                     if skin.glyphs == .cat, let glyph = CatGlyph(systemName: icon) {
                         CatGlyphView(glyph: glyph)
                             .frame(width: 13, height: 13)
+                    } else if skin.glyphs == .celadon, let glyph = CeladonGlyph(systemName: icon) {
+                        CeladonGlyphView(glyph: glyph)
+                            .frame(width: 13.5, height: 13.5)
                     } else {
                         Image(systemName: icon)
                             .font(.system(size: 11, weight: .bold))
@@ -2303,10 +2314,16 @@ private struct HubModuleLabel: View {
                     tint.opacity(colorScheme == .dark ? 0.22 : 0.14),
                     in: RoundedRectangle(cornerRadius: skin.glyphs == .cat ? 12 : max(WeekRadius.small, 7), style: .continuous)
                 )
+                .overlay {
+                    if skin.glyphs == .celadon {
+                        RoundedRectangle(cornerRadius: max(WeekRadius.small, 7), style: .continuous)
+                            .strokeBorder(tint.opacity(0.32), lineWidth: 0.75)
+                    }
+                }
                 .accessibilityHidden(true)
             }
             Text(title)
-                .font(.subheadline.weight(.semibold))
+                .font(.system(size: 15, weight: .semibold, design: skin.typography.titleDesign))
                 .foregroundStyle(textColor)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                 .fixedSize(horizontal: false, vertical: true)

@@ -1247,9 +1247,19 @@ struct VIPThemePreviewCard: View {
 
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(Date.now.formatted(.dateTime.weekday(.wide)))
-                    .font(previewFont(size: 10, weight: .regular, theme: theme))
-                    .foregroundStyle(Color(hex: colors.textTertiary))
+                HStack(spacing: 4) {
+                    Text(Date.now.formatted(.dateTime.weekday(.wide)))
+                        .font(previewFont(size: 10, weight: .regular, theme: theme))
+                        .foregroundStyle(Color(hex: colors.textTertiary))
+                    if theme == .celadon {
+                        Spacer(minLength: 0)
+                        Text("汝")
+                            .font(.system(size: 7.5, weight: .bold, design: .serif))
+                            .foregroundStyle(Color(hex: "#FBF4E9"))
+                            .frame(width: 12, height: 12)
+                            .background(Color(hex: isDark ? "#D16254" : "#B54336"), in: RoundedRectangle(cornerRadius: 2.5, style: .continuous))
+                    }
+                }
                 Text(String(localized: "vip.preview.today", defaultValue: "今日"))
                     .font(previewTitleFont(size: 17, theme: theme))
                     .foregroundStyle(Color(hex: colors.textPrimary))

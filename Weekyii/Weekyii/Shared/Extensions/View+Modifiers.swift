@@ -181,6 +181,49 @@ struct ThemedSurfaceModifier: ViewModifier {
                 }
                 .allowsHitTesting(false)
             }
+            if let filigree = skin.celadonFiligree {
+                // Song Dynasty porcelain signature on every Celadon card:
+                // subtle indented-corner inner hairline + fine corner ice-crackle facets
+                // that create instant porcelain object memory without cluttering text.
+                Canvas { context, size in
+                    let w = size.width
+                    let h = size.height
+                    guard w > 72, h > 44 else { return }
+                    let ink = filigree.color
+                    let pad: CGFloat = 5
+                    let notch: CGFloat = 5.5
+
+                    var frame = Path()
+                    frame.move(to: CGPoint(x: pad + notch, y: pad))
+                    frame.addLine(to: CGPoint(x: w - pad - notch, y: pad))
+                    frame.addLine(to: CGPoint(x: w - pad - notch, y: pad + notch))
+                    frame.addLine(to: CGPoint(x: w - pad, y: pad + notch))
+                    frame.addLine(to: CGPoint(x: w - pad, y: h - pad - notch))
+                    frame.addLine(to: CGPoint(x: w - pad - notch, y: h - pad - notch))
+                    frame.addLine(to: CGPoint(x: w - pad - notch, y: h - pad))
+                    frame.addLine(to: CGPoint(x: pad + notch, y: h - pad))
+                    frame.addLine(to: CGPoint(x: pad + notch, y: h - pad - notch))
+                    frame.addLine(to: CGPoint(x: pad, y: h - pad - notch))
+                    frame.addLine(to: CGPoint(x: pad, y: pad + notch))
+                    frame.addLine(to: CGPoint(x: pad + notch, y: pad + notch))
+                    frame.closeSubpath()
+                    context.stroke(frame, with: .color(ink.opacity(0.28)), lineWidth: 0.65)
+
+                    // Subtle ice-crackle facets tucked in bottom-trailing margin
+                    var crackle = Path()
+                    crackle.move(to: CGPoint(x: w - 6, y: h - 38))
+                    crackle.addLine(to: CGPoint(x: w - 22, y: h - 26))
+                    crackle.addLine(to: CGPoint(x: w - 16, y: h - 6))
+                    crackle.move(to: CGPoint(x: w - 22, y: h - 26))
+                    crackle.addLine(to: CGPoint(x: w - 40, y: h - 18))
+                    context.stroke(
+                        crackle,
+                        with: .color(ink.opacity(0.24)),
+                        style: StrokeStyle(lineWidth: 0.7, lineCap: .round, lineJoin: .round)
+                    )
+                }
+                .allowsHitTesting(false)
+            }
         }
     }
 
