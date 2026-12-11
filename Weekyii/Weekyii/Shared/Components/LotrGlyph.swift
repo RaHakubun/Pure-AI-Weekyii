@@ -876,15 +876,15 @@ struct QuenyaSceneBackground: View {
 
             switch variant {
             case .meridianDome:
-                drawRivendellArch(context: &context, size: size, gold: gold, sepia: sepia, time: time)
+                drawRivendellArch(context: &context, size: size, gold: gold, forest: forest, sepia: sepia, crimson: crimson, time: time)
             case .armillaryArchive:
-                drawRedBookChronicle(context: &context, size: size, gold: gold, crimson: crimson)
+                drawRedBookChronicle(context: &context, size: size, gold: gold, sepia: sepia, crimson: crimson)
             case .navigationChart:
-                drawLothlorienMap(context: &context, size: size, gold: gold, forest: forest, sepia: sepia)
+                drawLothlorienMap(context: &context, size: size, gold: gold, forest: forest, sepia: sepia, crimson: crimson)
             case .nebulaConstellations:
                 drawGaladrielStarlight(context: &context, size: size, gold: gold, forest: forest, sepia: sepia, time: time)
             case .horologyVault:
-                drawShireBookbinding(context: &context, size: size, gold: gold, sepia: sepia)
+                drawShireBookbinding(context: &context, size: size, gold: gold, forest: forest, sepia: sepia)
             }
         }
     }
@@ -898,126 +898,216 @@ struct QuenyaSceneBackground: View {
     ) {
         let w = size.width
         let h = size.height
-        let lineAlpha: Double = isDark ? 0.16 : 0.20
+        let railAlpha: Double = isDark ? 0.30 : 0.34
+        let arcAlpha: Double = isDark ? 0.22 : 0.24
 
-        // Quiet single-hairline manuscript margin rules that fade softly through the
-        // central reading zone so peripheral edges never pull focus from the cards.
-        let verticalFade = Gradient(stops: [
-            .init(color: gold.opacity(0), location: 0.0),
-            .init(color: gold.opacity(lineAlpha), location: 0.12),
-            .init(color: gold.opacity(lineAlpha * 0.35), location: 0.45),
-            .init(color: gold.opacity(lineAlpha * 0.35), location: 0.78),
-            .init(color: gold.opacity(0), location: 1.0)
-        ])
-        for x in [CGFloat(6.5), w - 6.5] {
-            var rail = Path()
-            rail.move(to: CGPoint(x: x, y: 48))
-            rail.addLine(to: CGPoint(x: x, y: h - 84))
+        // Continuous Elven gutter rails along both 16pt margins with rhythmic diamond notches
+        // matching the precision edge density of Astrolabe while staying purely calligraphic.
+        for (idx, x) in [CGFloat(7), w - 7].enumerated() {
+            let dir: CGFloat = idx == 0 ? 1 : -1
+            var mainRail = Path()
+            mainRail.move(to: CGPoint(x: x, y: 48))
+            mainRail.addLine(to: CGPoint(x: x, y: h - 84))
+            context.stroke(mainRail, with: .color(gold.opacity(railAlpha)), lineWidth: 0.75)
+
+            var innerRail = Path()
+            innerRail.move(to: CGPoint(x: x + dir * 3, y: 64))
+            innerRail.addLine(to: CGPoint(x: x + dir * 3, y: h - 100))
             context.stroke(
-                rail,
-                with: .linearGradient(
-                    verticalFade,
-                    startPoint: CGPoint(x: x, y: 48),
-                    endPoint: CGPoint(x: x, y: h - 84)
-                ),
-                lineWidth: 0.65
+                innerRail,
+                with: .color(sepia.opacity(railAlpha * 0.72)),
+                style: StrokeStyle(lineWidth: 0.5, dash: [2, 5])
             )
+
+            var tickPath = Path()
+            var diamondPath = Path()
+            var stepIndex = 0
+            var yPos: CGFloat = 66
+            while yPos < h - 94 {
+                if stepIndex.isMultiple(of: 4) {
+                    diamondPath.move(to: CGPoint(x: x, y: yPos))
+                    diamondPath.addLine(to: CGPoint(x: x + dir * 5.5, y: yPos - 2))
+                    diamondPath.addLine(to: CGPoint(x: x + dir * 8.0, y: yPos))
+                    diamondPath.addLine(to: CGPoint(x: x + dir * 5.5, y: yPos + 2))
+                    diamondPath.closeSubpath()
+                } else {
+                    tickPath.move(to: CGPoint(x: x, y: yPos))
+                    tickPath.addLine(to: CGPoint(x: x + dir * 4.0, y: yPos))
+                }
+                yPos += 16
+                stepIndex += 1
+            }
+            context.stroke(tickPath, with: .color(sepia.opacity(railAlpha * 0.85)), lineWidth: 0.65)
+            context.stroke(diamondPath, with: .color(gold.opacity(railAlpha * 1.25)), lineWidth: 0.75)
         }
 
-        // Subtle cartographic river / trade-route curve across upper parchment
-        var route = Path()
-        route.move(to: CGPoint(x: -16, y: h * 0.30))
-        route.addCurve(
-            to: CGPoint(x: w + 16, y: h * 0.22),
-            control1: CGPoint(x: w * 0.32, y: h * 0.38),
-            control2: CGPoint(x: w * 0.68, y: h * 0.16)
+        // Sweeping great-circle cartographic arcs across inter-card gaps
+        var upperArc = Path()
+        upperArc.move(to: CGPoint(x: -16, y: h * 0.27))
+        upperArc.addQuadCurve(to: CGPoint(x: w + 16, y: h * 0.19), control: CGPoint(x: w * 0.52, y: h * 0.35))
+        context.stroke(upperArc, with: .color(gold.opacity(arcAlpha)), lineWidth: 0.9)
+
+        var lowerArc = Path()
+        lowerArc.move(to: CGPoint(x: -16, y: h * 0.65))
+        lowerArc.addQuadCurve(to: CGPoint(x: w + 16, y: h * 0.56), control: CGPoint(x: w * 0.46, y: h * 0.72))
+        context.stroke(
+            lowerArc,
+            with: .color(sepia.opacity(arcAlpha)),
+            style: StrokeStyle(lineWidth: 0.85, dash: [4, 6])
         )
-        context.stroke(route, with: .color(sepia.opacity(lineAlpha * 0.55)), style: StrokeStyle(lineWidth: 0.75, dash: [4, 6]))
     }
 
     private func drawRivendellArch(
         context: inout GraphicsContext,
         size: CGSize,
         gold: Color,
+        forest: Color,
         sepia: Color,
+        crimson: Color,
         time: TimeInterval
     ) {
         let w = size.width
         let h = size.height
-        let center = CGPoint(x: w * 0.5, y: 78)
-        let outerR: CGFloat = min(w * 0.44, 184)
-        let breath = CGFloat(sin(time * 0.35)) * 1.5
+        let cx = w * 0.5
+        let breath = CGFloat(sin(time * 0.35)) * 1.2
 
-        // Concentric Elven Ring & filigree halo behind WeekLogo
-        context.stroke(circlePath(center, outerR + breath), with: .color(gold.opacity(0.36)), lineWidth: 1.25)
-        context.stroke(circlePath(center, outerR - 6 + breath), with: .color(gold.opacity(0.22)), style: StrokeStyle(lineWidth: 0.8, dash: [2.5, 4.5]))
-        context.stroke(circlePath(center, outerR * 0.68), with: .color(sepia.opacity(0.22)), lineWidth: 0.85)
+        // Symmetric Doors of Durin archway framing header & vertical edges
+        let colL: CGFloat = 22
+        let colR: CGFloat = w - 22
+        let shoulderY: CGFloat = 132
+        var outerArch = Path()
+        outerArch.move(to: CGPoint(x: colL, y: h - 84))
+        outerArch.addLine(to: CGPoint(x: colL, y: shoulderY))
+        outerArch.addQuadCurve(to: CGPoint(x: cx, y: 26), control: CGPoint(x: colL, y: 34))
+        outerArch.addQuadCurve(to: CGPoint(x: colR, y: shoulderY), control: CGPoint(x: colR, y: 34))
+        outerArch.addLine(to: CGPoint(x: colR, y: h - 84))
+        context.stroke(outerArch, with: .color(gold.opacity(0.38)), lineWidth: 1.15)
 
-        // Seven Stars of Elendil framing the Elven arch on both sides of WeekLogo
-        let starAngles: [CGFloat] = [-2.72, -2.42, -2.14, -1.57, -1.00, -0.72, -0.42]
-        let rx: CGFloat = min(w * 0.38, 152)
-        let ry: CGFloat = 64
-        for (idx, a) in starAngles.enumerated() {
-            // Keep the zenith star subtle above the wordmark; flank symmetrically around WeekLogo
-            let pt = CGPoint(x: center.x + cos(a) * rx, y: 124 + sin(a) * ry)
-            let size: CGFloat = (idx == 0 || idx == 6) ? 4.4 : (idx == 3 ? 3.8 : 5.0)
-            drawElvenStar(context: &context, center: pt, outer: size, color: gold.opacity(0.62))
+        var innerArch = Path()
+        innerArch.move(to: CGPoint(x: colL + 5, y: h - 84))
+        innerArch.addLine(to: CGPoint(x: colL + 5, y: shoulderY + 2))
+        innerArch.addQuadCurve(to: CGPoint(x: cx, y: 33), control: CGPoint(x: colL + 5, y: 41))
+        innerArch.addQuadCurve(to: CGPoint(x: colR - 5, y: shoulderY + 2), control: CGPoint(x: colR - 5, y: 41))
+        innerArch.addLine(to: CGPoint(x: colR - 5, y: h - 84))
+        context.stroke(
+            innerArch,
+            with: .color(sepia.opacity(0.28)),
+            style: StrokeStyle(lineWidth: 0.7, dash: [3, 4])
+        )
+
+        // Pillar capitals + Mallorn vine spirals climbing both upper shoulders
+        for (idx, px) in [colL, colR].enumerated() {
+            let dir: CGFloat = idx == 0 ? 1 : -1
+            let cap = CGRect(x: px - 4, y: shoulderY - 6, width: 10, height: 5)
+            context.stroke(Path(cap), with: .color(gold.opacity(0.45)), lineWidth: 0.85)
+
+            var vine = Path()
+            vine.move(to: CGPoint(x: px + dir * 4, y: shoulderY - 8))
+            vine.addQuadCurve(
+                to: CGPoint(x: px + dir * 68, y: shoulderY - 72),
+                control: CGPoint(x: px + dir * 28, y: shoulderY - 46)
+            )
+            context.stroke(vine, with: .color(forest.opacity(0.42)), lineWidth: 1.05)
+
+            for k in stride(from: CGFloat(0.25), through: 0.85, by: 0.20) {
+                let lx = px + dir * (12 + k * 52)
+                let ly = shoulderY - 12 - k * 54
+                var leaf = Path()
+                leaf.move(to: CGPoint(x: lx, y: ly))
+                leaf.addQuadCurve(to: CGPoint(x: lx + dir * 13, y: ly - 1), control: CGPoint(x: lx + dir * 9, y: ly - 7))
+                leaf.addQuadCurve(to: CGPoint(x: lx, y: ly), control: CGPoint(x: lx + dir * 7, y: ly + 4))
+                context.stroke(leaf, with: .color(forest.opacity(0.42)), lineWidth: 0.75)
+            }
         }
 
-        // Pointed Rivendell twin shoulder arches flanking the top header
-        var arch = Path()
-        arch.move(to: CGPoint(x: 16, y: 170))
-        arch.addQuadCurve(to: CGPoint(x: w * 0.5, y: 20), control: CGPoint(x: w * 0.14, y: 42))
-        arch.addQuadCurve(to: CGPoint(x: w - 16, y: 170), control: CGPoint(x: w * 0.86, y: 42))
-        context.stroke(arch, with: .color(gold.opacity(0.30)), lineWidth: 1.0)
+        // Center Feanorian concentric reticle & Seven Stars of Durin around WeekLogo
+        let logoCenter = CGPoint(x: cx, y: 78)
+        context.stroke(circlePath(logoCenter, 54 + breath), with: .color(gold.opacity(0.36)), lineWidth: 1.0)
+        context.stroke(
+            circlePath(logoCenter, 46 + breath),
+            with: .color(sepia.opacity(0.26)),
+            style: StrokeStyle(lineWidth: 0.7, dash: [2.5, 3.5])
+        )
+        for i in -3...3 {
+            let a = -.pi / 2 + CGFloat(i) * 0.27
+            let pt = CGPoint(x: cx + cos(a) * 66, y: 84 + sin(a) * 42)
+            drawElvenStar(context: &context, center: pt, outer: i == 0 ? 4.6 : 3.4, color: gold.opacity(0.68))
+        }
 
-        // Misty Mountains hand-drawn ridge silhouette along bottom horizon
+        // Bottom Lonely Mountain & Misty Mountains dense Tolkien crosshatching + Smaug + Compass Rose
         drawTolkienMountains(
             context: &context,
-            originX: 18,
-            baseY: h - 34,
-            span: w - 36,
+            originX: 16,
+            baseY: h - 38,
+            span: w - 32,
             peaks: 7,
-            maxHeight: 42,
-            color: sepia.opacity(0.26)
+            maxHeight: 46,
+            color: sepia.opacity(0.38)
         )
+        drawCompassRose16(
+            context: &context,
+            center: CGPoint(x: w - 52, y: h - 94),
+            radius: 26,
+            gold: gold.opacity(0.46),
+            sepia: sepia.opacity(0.36)
+        )
+        // Winged Smaug silhouette sweeping above eastern Erebor peak
+        var dragon = Path()
+        dragon.move(to: CGPoint(x: w - 82, y: h - 102))
+        dragon.addQuadCurve(to: CGPoint(x: w - 66, y: h - 114), control: CGPoint(x: w - 76, y: h - 112))
+        dragon.addQuadCurve(to: CGPoint(x: w - 54, y: h - 106), control: CGPoint(x: w - 59, y: h - 111))
+        dragon.addQuadCurve(to: CGPoint(x: w - 68, y: h - 98), control: CGPoint(x: w - 61, y: h - 104))
+        dragon.closeSubpath()
+        context.fill(dragon, with: .color(crimson.opacity(0.46)))
     }
 
     private func drawRedBookChronicle(
         context: inout GraphicsContext,
         size: CGSize,
         gold: Color,
+        sepia: Color,
         crimson: Color
     ) {
         let w = size.width
         let h = size.height
         let hub = CGPoint(x: w * 0.84, y: 102)
-        let r: CGFloat = 118
+        let r: CGFloat = 116
 
-        // Ornate medallion framing the White Tree of Gondor watermark
-        context.stroke(circlePath(hub, r), with: .color(gold.opacity(0.38)), lineWidth: 1.2)
-        context.stroke(circlePath(hub, r - 6), with: .color(crimson.opacity(0.26)), style: StrokeStyle(lineWidth: 0.85, dash: [3, 4]))
+        // Ornate medallion framing White Tree watermark + Seven Stars of Elendil
+        context.stroke(circlePath(hub, r), with: .color(gold.opacity(0.40)), lineWidth: 1.2)
+        context.stroke(circlePath(hub, r - 6), with: .color(crimson.opacity(0.28)), style: StrokeStyle(lineWidth: 0.85, dash: [3, 4]))
 
-        // Seven stars crowning the White Tree
         for i in -3...3 {
             let a = -.pi / 2 + CGFloat(i) * 0.28
             let pt = CGPoint(x: hub.x + cos(a) * (r * 0.62), y: hub.y + sin(a) * (r * 0.62))
-            drawElvenStar(context: &context, center: pt, outer: 3.6, color: gold.opacity(0.55))
+            drawElvenStar(context: &context, center: pt, outer: 3.8, color: gold.opacity(0.62))
         }
 
-        // Illuminated scroll rule at upper-left
-        var scroll = Path()
-        scroll.move(to: CGPoint(x: 24, y: 82))
-        scroll.addLine(to: CGPoint(x: w * 0.50, y: 82))
-        scroll.move(to: CGPoint(x: 24, y: 86))
-        scroll.addLine(to: CGPoint(x: w * 0.42, y: 86))
-        context.stroke(scroll, with: .color(crimson.opacity(0.30)), lineWidth: 0.9)
-        drawDiamond(context: &context, center: CGPoint(x: w * 0.52, y: 82), rx: 4, ry: 4, color: gold.opacity(0.45))
+        // Upper-left 16-ray Copperplate Compass Rose + curved chronicle link
+        let roseCenter = CGPoint(x: 56, y: 90)
+        drawCompassRose16(context: &context, center: roseCenter, radius: 34, gold: gold.opacity(0.44), sepia: sepia.opacity(0.36))
+        var link = Path()
+        link.move(to: CGPoint(x: 92, y: 90))
+        link.addQuadCurve(to: CGPoint(x: hub.x - 62, y: 94), control: CGPoint(x: w * 0.44, y: 112))
+        context.stroke(link, with: .color(crimson.opacity(0.28)), style: StrokeStyle(lineWidth: 0.85, dash: [3, 4]))
 
-        // Lower-left antique wax-seal crest ring
-        let lower = CGPoint(x: w * 0.14, y: h * 0.84)
-        context.stroke(circlePath(lower, 108), with: .color(crimson.opacity(0.24)), lineWidth: 1.0)
-        context.stroke(circlePath(lower, 92), with: .color(gold.opacity(0.28)), style: StrokeStyle(lineWidth: 0.8, dash: [4, 4]))
+        // Bottom: Seven-tiered Minas Tirith technical architectural elevation + White Mountains
+        drawMinasTirithEngraving(
+            context: &context,
+            originX: 18,
+            baseY: h - 42,
+            gold: gold.opacity(0.44),
+            sepia: sepia.opacity(0.36)
+        )
+        drawTolkienMountains(
+            context: &context,
+            originX: 112,
+            baseY: h - 42,
+            span: w - 128,
+            peaks: 5,
+            maxHeight: 42,
+            color: sepia.opacity(0.34)
+        )
     }
 
     private func drawLothlorienMap(
@@ -1025,27 +1115,22 @@ struct QuenyaSceneBackground: View {
         size: CGSize,
         gold: Color,
         forest: Color,
-        sepia: Color
+        sepia: Color,
+        crimson: Color
     ) {
         let w = size.width
         let h = size.height
 
-        // Vintage Middle-earth Compass Rose at upper-left
-        let roseRect = CGRect(x: w * 0.04, y: 24, width: 156, height: 156)
-        let rosePath = QuenyaCompassRose().path(in: roseRect)
-        context.stroke(rosePath, with: .color(gold.opacity(0.40)), lineWidth: 1.1)
+        // Upper-left 16-ray Compass Rose
+        drawCompassRose16(
+            context: &context,
+            center: CGPoint(x: 62, y: 94),
+            radius: 36,
+            gold: gold.opacity(0.48),
+            sepia: sepia.opacity(0.38)
+        )
 
-        // Radiating rhumb wind lines from compass center
-        let center = CGPoint(x: roseRect.midX, y: roseRect.midY)
-        for i in 0..<8 {
-            let a = CGFloat(i) * (.pi / 4)
-            var ray = Path()
-            ray.move(to: CGPoint(x: center.x + cos(a) * 68, y: center.y + sin(a) * 68))
-            ray.addLine(to: CGPoint(x: center.x + cos(a) * max(w, h) * 0.8, y: center.y + sin(a) * max(w, h) * 0.8))
-            context.stroke(ray, with: .color(forest.opacity(0.14)), lineWidth: 0.7)
-        }
-
-        // Tolkien-style hand-drawn mountain range at upper-right
+        // Upper-right Tolkien crosshatched mountain range + Fellowship dotted trail
         drawTolkienMountains(
             context: &context,
             originX: w * 0.48,
@@ -1053,10 +1138,9 @@ struct QuenyaSceneBackground: View {
             span: w * 0.48,
             peaks: 5,
             maxHeight: 34,
-            color: sepia.opacity(0.32)
+            color: sepia.opacity(0.36)
         )
 
-        // Dashed Fellowship expedition route with waystation diamonds
         let stops: [CGPoint] = [
             CGPoint(x: w * 0.50, y: 128),
             CGPoint(x: w * 0.65, y: 92),
@@ -1067,10 +1151,62 @@ struct QuenyaSceneBackground: View {
         for (idx, pt) in stops.enumerated() {
             if idx == 0 { trail.move(to: pt) } else { trail.addLine(to: pt) }
         }
-        context.stroke(trail, with: .color(forest.opacity(0.38)), style: StrokeStyle(lineWidth: 1.15, dash: [4, 4]))
+        context.stroke(trail, with: .color(forest.opacity(0.42)), style: StrokeStyle(lineWidth: 1.15, dash: [4, 4]))
         for pt in stops {
-            drawDiamond(context: &context, center: pt, rx: 3.6, ry: 3.6, color: gold.opacity(0.62))
+            drawDiamond(context: &context, center: pt, rx: 3.6, ry: 3.6, color: gold.opacity(0.65))
         }
+
+        // Right-margin winding River Anduin twin pen strokes
+        var riverMain = Path()
+        riverMain.move(to: CGPoint(x: w - 18, y: 124))
+        riverMain.addCurve(
+            to: CGPoint(x: w - 26, y: h * 0.52),
+            control1: CGPoint(x: w - 42, y: h * 0.28),
+            control2: CGPoint(x: w - 4, y: h * 0.39)
+        )
+        riverMain.addCurve(
+            to: CGPoint(x: w - 22, y: h - 78),
+            control1: CGPoint(x: w - 44, y: h * 0.65),
+            control2: CGPoint(x: w - 6, y: h * 0.77)
+        )
+        context.stroke(riverMain, with: .color(sepia.opacity(0.34)), lineWidth: 1.15)
+        context.stroke(riverMain.offsetBy(dx: 4, dy: 0), with: .color(gold.opacity(0.28)), lineWidth: 0.7)
+
+        // Left-margin Mirkwood pen-etched woodland canopy cluster
+        for i in 0..<12 {
+            let tx: CGFloat = 16 + CGFloat(i % 3) * 9
+            let ty: CGFloat = 250 + CGFloat(i / 3) * 14
+            context.stroke(circlePath(CGPoint(x: tx, y: ty), 4.5), with: .color(forest.opacity(0.32)), lineWidth: 0.85)
+            var trunk = Path()
+            trunk.move(to: CGPoint(x: tx, y: ty + 4.5))
+            trunk.addLine(to: CGPoint(x: tx, y: ty + 8))
+            context.stroke(trunk, with: .color(sepia.opacity(0.32)), lineWidth: 0.8)
+        }
+
+        // Mid-gap dashed red-ink expedition path
+        var midTrail = Path()
+        midTrail.move(to: CGPoint(x: 24, y: h * 0.48))
+        midTrail.addQuadCurve(to: CGPoint(x: w - 24, y: h * 0.50), control: CGPoint(x: w * 0.5, y: h * 0.46))
+        context.stroke(midTrail, with: .color(crimson.opacity(0.30)), style: StrokeStyle(lineWidth: 0.95, dash: [4, 4]))
+
+        // Lower horizon: Hobbiton Bag End copperplate line-engraving + eastern peaks
+        drawBagEndLineEngraving(
+            context: &context,
+            originX: 16,
+            baseY: h - 42,
+            width: w * 0.52,
+            gold: gold.opacity(0.42),
+            sepia: sepia.opacity(0.36)
+        )
+        drawTolkienMountains(
+            context: &context,
+            originX: w * 0.54,
+            baseY: h - 42,
+            span: w * 0.42,
+            peaks: 4,
+            maxHeight: 38,
+            color: sepia.opacity(0.36)
+        )
     }
 
     private func drawGaladrielStarlight(
@@ -1084,74 +1220,228 @@ struct QuenyaSceneBackground: View {
         let w = size.width
         let h = size.height
 
-        // Star of Eärendil burst at upper-right
-        let starHub = CGPoint(x: w * 0.82, y: 88)
-        let pulse: CGFloat = 1.0 + CGFloat(sin(time * 0.6)) * 0.04
-        context.stroke(circlePath(starHub, 82 * pulse), with: .color(gold.opacity(0.32)), lineWidth: 1.0)
-        context.stroke(circlePath(starHub, 56), with: .color(sepia.opacity(0.24)), style: StrokeStyle(lineWidth: 0.8, dash: [3, 4]))
-        drawElvenStar(context: &context, center: starHub, outer: 34 * pulse, color: gold.opacity(0.36))
+        // Star of Eärendil burst + compass precision reticle at upper-right
+        let starHub = CGPoint(x: w * 0.82, y: 90)
+        let pulse: CGFloat = 1.0 + CGFloat(sin(time * 0.6)) * 0.035
+        context.stroke(circlePath(starHub, 78 * pulse), with: .color(gold.opacity(0.36)), lineWidth: 1.0)
+        context.stroke(circlePath(starHub, 54), with: .color(sepia.opacity(0.28)), style: StrokeStyle(lineWidth: 0.8, dash: [3, 4]))
+        drawElvenStar(context: &context, center: starHub, outer: 32 * pulse, color: gold.opacity(0.40))
 
-        // Eight radiating starlight beams
-        for i in 0..<8 {
-            let a = CGFloat(i) * (.pi / 4)
-            let len: CGFloat = i.isMultiple(of: 2) ? 116 : 74
+        for i in 0..<16 {
+            let a = CGFloat(i) * (.pi / 8)
+            let len: CGFloat = i.isMultiple(of: 4) ? 114 : (i.isMultiple(of: 2) ? 78 : 54)
             var ray = Path()
             ray.move(to: CGPoint(x: starHub.x + cos(a) * 18, y: starHub.y + sin(a) * 18))
             ray.addLine(to: CGPoint(x: starHub.x + cos(a) * len, y: starHub.y + sin(a) * len))
-            context.stroke(ray, with: .color(gold.opacity(0.24)), lineWidth: 0.8)
+            context.stroke(ray, with: .color(gold.opacity(i.isMultiple(of: 2) ? 0.28 : 0.16)), lineWidth: 0.75)
         }
 
-        // Graceful Mallorn vine arch at upper-left
+        // Graceful Mallorn vine arch + leaves at upper-left
         var vine = Path()
         vine.move(to: CGPoint(x: 16, y: 158))
         vine.addCurve(to: CGPoint(x: w * 0.46, y: 42), control1: CGPoint(x: 24, y: 82), control2: CGPoint(x: w * 0.22, y: 46))
-        context.stroke(vine, with: .color(forest.opacity(0.34)), lineWidth: 1.15)
+        context.stroke(vine, with: .color(forest.opacity(0.38)), lineWidth: 1.15)
         for pt in [CGPoint(x: 34, y: 110), CGPoint(x: 78, y: 72), CGPoint(x: 132, y: 50)] {
-            drawDiamond(context: &context, center: pt, rx: 4.5, ry: 2.5, color: forest.opacity(0.42))
+            drawDiamond(context: &context, center: pt, rx: 4.5, ry: 2.5, color: forest.opacity(0.45))
         }
 
-        // Mid-page subtle Elven rosette peeking between Bento tiles
+        // Mid-page Elven rosette + bottom White Tree engraved vignette
         let mid = CGPoint(x: w * 0.5, y: h * 0.48)
-        context.stroke(circlePath(mid, w * 0.40), with: .color(gold.opacity(0.22)), lineWidth: 0.9)
+        context.stroke(circlePath(mid, w * 0.40), with: .color(gold.opacity(0.24)), lineWidth: 0.9)
+        drawEngravedWhiteTree(
+            context: &context,
+            center: CGPoint(x: w * 0.5, y: h - 98),
+            height: 76,
+            gold: gold.opacity(0.36),
+            sepia: sepia.opacity(0.32)
+        )
     }
 
     private func drawShireBookbinding(
         context: inout GraphicsContext,
         size: CGSize,
         gold: Color,
+        forest: Color,
         sepia: Color
     ) {
         let w = size.width
         let h = size.height
 
-        // Large engraved Leaf-of-Lórien medallion at upper-right
+        // Engraved Leaf-of-Lórien medallion at upper-right
         let hub = CGPoint(x: w * 0.84, y: 96)
-        context.stroke(circlePath(hub, 108), with: .color(gold.opacity(0.36)), lineWidth: 1.2)
-        context.stroke(circlePath(hub, 94), with: .color(gold.opacity(0.24)), style: StrokeStyle(lineWidth: 0.85, dash: [3, 4]))
-        context.stroke(circlePath(hub, 62), with: .color(sepia.opacity(0.22)), lineWidth: 0.85)
+        context.stroke(circlePath(hub, 108), with: .color(gold.opacity(0.38)), lineWidth: 1.2)
+        context.stroke(circlePath(hub, 94), with: .color(gold.opacity(0.26)), style: StrokeStyle(lineWidth: 0.85, dash: [3, 4]))
+        context.stroke(circlePath(hub, 62), with: .color(sepia.opacity(0.24)), lineWidth: 0.85)
 
-        // Veined leaf crest inside the medallion
         var leaf = Path()
         leaf.move(to: CGPoint(x: hub.x - 24, y: hub.y + 26))
         leaf.addQuadCurve(to: CGPoint(x: hub.x + 26, y: hub.y - 26), control: CGPoint(x: hub.x - 16, y: hub.y - 22))
         leaf.addQuadCurve(to: CGPoint(x: hub.x - 24, y: hub.y + 26), control: CGPoint(x: hub.x + 22, y: hub.y + 18))
-        context.stroke(leaf, with: .color(gold.opacity(0.42)), lineWidth: 1.15)
+        context.stroke(leaf, with: .color(forest.opacity(0.46)), lineWidth: 1.15)
 
         var rib = Path()
         rib.move(to: CGPoint(x: hub.x - 24, y: hub.y + 26))
         rib.addLine(to: CGPoint(x: hub.x + 22, y: hub.y - 22))
-        context.stroke(rib, with: .color(gold.opacity(0.35)), lineWidth: 0.9)
+        context.stroke(rib, with: .color(gold.opacity(0.40)), lineWidth: 0.9)
 
-        // Lower-left bookbinding corner tooling arc
+        // Lower-left bookbinding arc + Bag End round door engraving
         let lower = CGPoint(x: w * 0.12, y: h * 0.82)
         context.stroke(circlePath(lower, 102), with: .color(gold.opacity(0.28)), lineWidth: 1.0)
         context.stroke(circlePath(lower, 82), with: .color(sepia.opacity(0.22)), lineWidth: 0.8)
+        drawBagEndLineEngraving(
+            context: &context,
+            originX: w * 0.34,
+            baseY: h - 46,
+            width: w * 0.56,
+            gold: gold.opacity(0.36),
+            sepia: sepia.opacity(0.32)
+        )
     }
 
     // MARK: Vector Helpers
 
     private func circlePath(_ center: CGPoint, _ radius: CGFloat) -> Path {
         Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
+    }
+
+    private func drawCompassRose16(
+        context: inout GraphicsContext,
+        center: CGPoint,
+        radius: CGFloat,
+        gold: Color,
+        sepia: Color
+    ) {
+        context.stroke(circlePath(center, radius), with: .color(gold), lineWidth: 0.9)
+        context.stroke(circlePath(center, radius * 0.90), with: .color(sepia), style: StrokeStyle(lineWidth: 0.55, dash: [2, 3]))
+        context.stroke(circlePath(center, radius * 0.36), with: .color(gold), lineWidth: 0.8)
+
+        for i in 0..<16 {
+            let a = CGFloat(i) * (.pi / 8) - .pi / 2
+            let len: CGFloat = i.isMultiple(of: 4) ? radius : (i.isMultiple(of: 2) ? radius * 0.76 : radius * 0.52)
+            let tip = CGPoint(x: center.x + cos(a) * len, y: center.y + sin(a) * len)
+            let baseR: CGFloat = i.isMultiple(of: 2) ? radius * 0.18 : radius * 0.10
+            let left = CGPoint(x: center.x + cos(a - 0.16) * baseR, y: center.y + sin(a - 0.16) * baseR)
+            let right = CGPoint(x: center.x + cos(a + 0.16) * baseR, y: center.y + sin(a + 0.16) * baseR)
+
+            var darkHalf = Path()
+            darkHalf.move(to: center)
+            darkHalf.addLine(to: left)
+            darkHalf.addLine(to: tip)
+            darkHalf.closeSubpath()
+            context.fill(darkHalf, with: .color(gold.opacity(0.55)))
+
+            var openHalf = Path()
+            openHalf.move(to: center)
+            openHalf.addLine(to: right)
+            openHalf.addLine(to: tip)
+            openHalf.closeSubpath()
+            context.stroke(openHalf, with: .color(gold), lineWidth: 0.65)
+        }
+        context.fill(circlePath(center, 2.2), with: .color(gold))
+    }
+
+    private func drawMinasTirithEngraving(
+        context: inout GraphicsContext,
+        originX: CGFloat,
+        baseY: CGFloat,
+        gold: Color,
+        sepia: Color
+    ) {
+        for t in 0..<7 {
+            let tierW: CGFloat = 94 - CGFloat(t) * 11
+            let y = baseY - CGFloat(t) * 8.5
+            let rect = CGRect(x: originX, y: y, width: tierW, height: 7)
+            context.stroke(Path(rect), with: .color(sepia), lineWidth: 0.85)
+            var ticks = Path()
+            var bx = originX + 5
+            while bx < originX + tierW - 4 {
+                ticks.move(to: CGPoint(x: bx, y: y))
+                ticks.addLine(to: CGPoint(x: bx, y: y + 3))
+                bx += 7
+            }
+            context.stroke(ticks, with: .color(sepia.opacity(0.7)), lineWidth: 0.55)
+        }
+        // Bisecting rock prow spur & White Tower of Ecthelion spire
+        var prow = Path()
+        prow.move(to: CGPoint(x: originX + 22, y: baseY + 7))
+        prow.addLine(to: CGPoint(x: originX + 22, y: baseY - 60))
+        context.stroke(prow, with: .color(gold), lineWidth: 1.25)
+
+        var spire = Path()
+        spire.move(to: CGPoint(x: originX + 6, y: baseY - 52))
+        spire.addLine(to: CGPoint(x: originX + 6, y: baseY - 76))
+        spire.addLine(to: CGPoint(x: originX + 10, y: baseY - 86))
+        spire.addLine(to: CGPoint(x: originX + 14, y: baseY - 76))
+        spire.addLine(to: CGPoint(x: originX + 14, y: baseY - 52))
+        context.stroke(spire, with: .color(gold), lineWidth: 1.0)
+    }
+
+    private func drawBagEndLineEngraving(
+        context: inout GraphicsContext,
+        originX: CGFloat,
+        baseY: CGFloat,
+        width: CGFloat,
+        gold: Color,
+        sepia: Color
+    ) {
+        var hill = Path()
+        hill.move(to: CGPoint(x: originX, y: baseY))
+        hill.addQuadCurve(
+            to: CGPoint(x: originX + width * 0.56, y: baseY - 12),
+            control: CGPoint(x: originX + width * 0.28, y: baseY - 38)
+        )
+        hill.addQuadCurve(
+            to: CGPoint(x: originX + width, y: baseY - 4),
+            control: CGPoint(x: originX + width * 0.78, y: baseY + 6)
+        )
+        context.stroke(hill, with: .color(sepia), lineWidth: 1.05)
+
+        let doorCenter = CGPoint(x: originX + width * 0.34, y: baseY + 4)
+        context.stroke(circlePath(doorCenter, 12), with: .color(gold), lineWidth: 1.15)
+        context.stroke(circlePath(doorCenter, 8.5), with: .color(sepia), lineWidth: 0.7)
+
+        var chimney = Path()
+        chimney.move(to: CGPoint(x: originX + width * 0.46, y: baseY - 22))
+        chimney.addLine(to: CGPoint(x: originX + width * 0.46, y: baseY - 31))
+        context.stroke(chimney, with: .color(sepia), lineWidth: 1.8)
+    }
+
+    private func drawEngravedWhiteTree(
+        context: inout GraphicsContext,
+        center: CGPoint,
+        height: CGFloat,
+        gold: Color,
+        sepia: Color
+    ) {
+        var boughs = Path()
+        boughs.move(to: CGPoint(x: center.x, y: center.y + height * 0.44))
+        boughs.addLine(to: CGPoint(x: center.x, y: center.y - height * 0.36))
+
+        let tiers: [(CGFloat, CGFloat, CGFloat)] = [
+            (0.06, 30, -0.20),
+            (-0.04, 24, -0.30),
+            (-0.14, 18, -0.40),
+            (-0.24, 11, -0.48)
+        ]
+        for (yOff, dx, dy) in tiers {
+            for side in [CGFloat(-1), CGFloat(1)] {
+                let start = CGPoint(x: center.x, y: center.y + height * yOff)
+                let end = CGPoint(x: center.x + side * dx, y: center.y + height * dy)
+                boughs.move(to: start)
+                boughs.addQuadCurve(
+                    to: end,
+                    control: CGPoint(x: center.x + side * dx * 0.56, y: start.y - height * 0.04)
+                )
+                context.fill(circlePath(end, 1.3), with: .color(gold))
+            }
+        }
+        context.stroke(boughs, with: .color(sepia), style: StrokeStyle(lineWidth: 1.1, lineCap: .round))
+
+        for i in -3...3 {
+            let a = -.pi / 2 + CGFloat(i) * 0.28
+            let pt = CGPoint(x: center.x + cos(a) * (height * 0.56), y: center.y - height * 0.08 + sin(a) * (height * 0.56))
+            drawElvenStar(context: &context, center: pt, outer: i == 0 ? 3.2 : 2.3, color: gold)
+        }
     }
 
     private func drawDiamond(context: inout GraphicsContext, center: CGPoint, rx: CGFloat, ry: CGFloat, color: Color) {
@@ -1192,22 +1482,38 @@ struct QuenyaSceneBackground: View {
         var shadows = Path()
         for i in 0..<peaks {
             let x0 = originX + CGFloat(i) * step
-            let xMid = x0 + step * 0.5
+            let xMid = x0 + step * (0.46 + CGFloat((i % 3) - 1) * 0.06)
             let x1 = x0 + step
-            let heightFactor: CGFloat = (i % 2 == 0) ? 1.0 : 0.68
-            let peakY = baseY - maxHeight * heightFactor
+            let factors: [CGFloat] = [1.0, 0.72, 0.90, 0.58, 0.82]
+            let h = maxHeight * factors[i % factors.count]
+            let peakY = baseY - h
 
-            ridge.move(to: CGPoint(x: x0 - step * 0.12, y: baseY))
+            ridge.move(to: CGPoint(x: x0 - step * 0.10, y: baseY))
+            ridge.addLine(to: CGPoint(x: x0 + (xMid - x0) * 0.45, y: baseY - h * 0.54))
+            ridge.addLine(to: CGPoint(x: x0 + (xMid - x0) * 0.62, y: baseY - h * 0.48))
             ridge.addLine(to: CGPoint(x: xMid, y: peakY))
-            ridge.addLine(to: CGPoint(x: x1 + step * 0.12, y: baseY))
+            ridge.addLine(to: CGPoint(x: xMid + (x1 - xMid) * 0.35, y: baseY - h * 0.52))
+            ridge.addLine(to: CGPoint(x: xMid + (x1 - xMid) * 0.58, y: baseY - h * 0.40))
+            ridge.addLine(to: CGPoint(x: x1 + step * 0.10, y: baseY))
 
-            // Classic Tolkien right-slope shading hatch
-            shadows.move(to: CGPoint(x: xMid, y: peakY))
-            shadows.addLine(to: CGPoint(x: xMid + step * 0.14, y: baseY))
-            shadows.move(to: CGPoint(x: xMid + step * 0.10, y: peakY + (baseY - peakY) * 0.35))
-            shadows.addLine(to: CGPoint(x: xMid + step * 0.30, y: baseY))
+            ridge.move(to: CGPoint(x: xMid, y: peakY))
+            ridge.addQuadCurve(
+                to: CGPoint(x: xMid - 2, y: baseY),
+                control: CGPoint(x: xMid + 2, y: baseY - h * 0.48)
+            )
+
+            // Dense Tolkien slope hatch lines
+            var t: CGFloat = 0.18
+            while t <= 0.86 {
+                let hx = xMid + (x1 - xMid) * t * 0.56
+                let hy = peakY + h * t
+                let len = (x1 - xMid) * (0.32 - t * 0.16)
+                shadows.move(to: CGPoint(x: hx, y: hy))
+                shadows.addLine(to: CGPoint(x: hx + len, y: hy + len * 0.65))
+                t += 0.16
+            }
         }
         context.stroke(ridge, with: .color(color), style: StrokeStyle(lineWidth: 1.05, lineCap: .round, lineJoin: .round))
-        context.stroke(shadows, with: .color(color.opacity(0.65)), lineWidth: 0.7)
+        context.stroke(shadows, with: .color(color.opacity(0.65)), lineWidth: 0.65)
     }
 }
