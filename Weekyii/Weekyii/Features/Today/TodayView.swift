@@ -2064,12 +2064,21 @@ struct TodayView: View {
         let queueCompactGrouped: Bool
         let isDraftZoneUnlocked: Bool
         let focusReminderArmed: Bool
+        let focusReminderMinutes: Int
         let selectedSection: TodaySection
         let selectedThemeRaw: String
     }
 
     private func currentTerminalSnapshot(for day: DayModel) -> TerminalObservationSnapshot {
-        TerminalObservationSnapshot(
+        let actualReminderMinutes: Int = {
+            if focusReminder.isArmed,
+               let start = focusReminder.startedAt,
+               let end = focusReminder.endsAt {
+                return max(1, Int(round(end.timeIntervalSince(start) / 60.0)))
+            }
+            return focusReminder.minutes
+        }()
+        return TerminalObservationSnapshot(
             dayId: day.dayId,
             status: day.status,
             focusTaskId: day.focusTask?.id,
@@ -2084,6 +2093,7 @@ struct TodayView: View {
             queueCompactGrouped: todayQueueCompactGrouped,
             isDraftZoneUnlocked: day.isDraftZoneUnlocked,
             focusReminderArmed: focusReminder.isArmed,
+            focusReminderMinutes: actualReminderMinutes,
             selectedSection: selectedSection,
             selectedThemeRaw: userSettings.selectedThemeRaw
         )
@@ -2228,10 +2238,11 @@ struct TodayView: View {
             appendTerminalLine("$ draft.lock -> \(current.isDraftZoneUnlocked ? "open" : "locked")", tone: .cmd)
         }
 
-        if current.focusReminderArmed != previous.focusReminderArmed {
+        if current.focusReminderArmed != previous.focusReminderArmed ||
+            (current.focusReminderArmed && current.focusReminderMinutes != previous.focusReminderMinutes) {
             appendTerminalLine(
                 current.focusReminderArmed
-                    ? "$ timer --armed \(userSettings.focusReminderMinutes)m"
+                    ? "$ timer --armed \(current.focusReminderMinutes)m"
                     : "$ timer --off",
                 tone: .cmd
             )
