@@ -9470,7 +9470,7 @@ final class HealthHabitInsightsTests: XCTestCase {
     private static var retainedTryOnSettings: [UserSettings] = []
 
     @MainActor
-    func testUnlimited10MinThemeTryOnDoesNotMutatePersistedThemeAndRevertsOnExpiry() {
+    func testDaily15MinThemeTryOnSwitchesWithoutResettingTimerAndEnforcesDailyLimit() {
         let suiteName = "weekyii.tests.tryOn.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -9481,14 +9481,23 @@ final class HealthHabitInsightsTests: XCTestCase {
         settings.premiumThemeUnlocked = false
         settings.vipAccessResolved = true
 
-        let t0 = Date()
-        settings.startThemeTryOn(.astrolabe, now: t0)
+        XCTAssertEqual(UserSettings.themeTryOnDuration, 15 * 60)
 
-        // Active during the 10-minute window, without polluting selectedThemeRaw
+        let t0 = Date()
+        XCTAssertTrue(settings.canStartOrSwitchThemeTryOn(now: t0))
+        XCTAssertTrue(settings.startThemeTryOn(.astrolabe, now: t0))
+
+        // Active during the 15-minute window, without polluting selectedThemeRaw
         XCTAssertEqual(settings.selectedThemeRaw, WeekTheme.amber.rawValue)
         XCTAssertEqual(settings.activeThemeTryOn(now: t0.addingTimeInterval(300)), .astrolabe)
         XCTAssertEqual(settings.selectedTheme, .astrolabe)
-        XCTAssertEqual(settings.themeTryOnRemainingSeconds(now: t0.addingTimeInterval(300)), 300)
+        XCTAssertEqual(settings.themeTryOnRemainingSeconds(now: t0.addingTimeInterval(300)), 600)
+
+        // Switching to another VIP theme inside the active 15-min window MUST NOT reset the countdown!
+        let tSwitch = t0.addingTimeInterval(300)
+        XCTAssertTrue(settings.startThemeTryOn(.celadon, now: tSwitch))
+        XCTAssertEqual(settings.activeThemeTryOn(now: tSwitch), .celadon)
+        XCTAssertEqual(settings.themeTryOnRemainingSeconds(now: tSwitch), 600)
 
         // Flexible Mode unlocks during active try-on, while VIP/iCloud/Project/Habit caps stay locked
         XCTAssertTrue(settings.hasFlexibleModeAccess)
@@ -9496,16 +9505,24 @@ final class HealthHabitInsightsTests: XCTestCase {
         XCTAssertFalse(VIPQuotaPolicy.canCreateProject(activeProjectCount: 5, hasVIP: settings.hasVIPAccess))
         XCTAssertFalse(VIPQuotaPolicy.canCreateHabit(activeHabitCount: 5, hasVIP: settings.hasVIPAccess))
 
-        // Expires cleanly after 10 minutes
+        // Expires cleanly after 15 minutes
         let afterExpiry = t0.addingTimeInterval(UserSettings.themeTryOnDuration + 1)
         settings.expireThemeTryOnIfNeeded(now: afterExpiry)
         XCTAssertNil(settings.activeThemeTryOn(now: afterExpiry))
         XCTAssertEqual(settings.selectedTheme, .amber)
         XCTAssertFalse(settings.hasFlexibleModeAccess)
 
-        // Unlimited retries: can immediately start another 10-minute try-on
-        settings.startThemeTryOn(.quenya, now: afterExpiry)
-        XCTAssertEqual(settings.activeThemeTryOn(now: afterExpiry.addingTimeInterval(10)), .quenya)
+        // Same-day limit: cannot start a second try-on on the same calendar day
+        XCTAssertTrue(settings.hasUsedThemeTryOnToday(now: afterExpiry))
+        XCTAssertFalse(settings.canStartOrSwitchThemeTryOn(now: afterExpiry))
+        XCTAssertFalse(settings.startThemeTryOn(.quenya, now: afterExpiry))
+        XCTAssertEqual(settings.selectedTheme, .amber)
+
+        // Next calendar day: daily 15-min try-on quota automatically resets
+        let tomorrow = t0.addingDays(1)
+        XCTAssertTrue(settings.canStartOrSwitchThemeTryOn(now: tomorrow))
+        XCTAssertTrue(settings.startThemeTryOn(.quenya, now: tomorrow))
+        XCTAssertEqual(settings.activeThemeTryOn(now: tomorrow.addingTimeInterval(10)), .quenya)
         XCTAssertEqual(settings.selectedThemeRaw, WeekTheme.amber.rawValue)
 
         settings.endThemeTryOn()

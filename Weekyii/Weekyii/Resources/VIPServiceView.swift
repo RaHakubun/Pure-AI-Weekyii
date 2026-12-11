@@ -43,10 +43,13 @@ struct VIPServiceView: View {
             VStack(spacing: 0) {
                 VIPThemeCarousel(
                     palette: palette,
-                    onTryOn: purchases.hasVIP ? nil : { theme in
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        settings.startThemeTryOn(theme)
-                        dismiss()
+                    isTryOnActive: settings.activeThemeTryOn() != nil,
+                    hasUsedTryOnToday: settings.hasUsedThemeTryOnToday(),
+                    onTryOn: (purchases.hasVIP || !settings.canStartOrSwitchThemeTryOn()) ? nil : { theme in
+                        if settings.startThemeTryOn(theme) {
+                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                            dismiss()
+                        }
                     }
                 )
                     .padding(.top, 4)
@@ -301,7 +304,7 @@ struct VIPServiceView: View {
             ),
             (
                 String(localized: "vip.compare.themes", defaultValue: "全套高定动态主题"),
-                String(localized: "vip.compare.tryon", defaultValue: "10 分钟试穿"),
+                String(localized: "vip.compare.tryon", defaultValue: "每日 15 分钟试穿"),
                 String(localized: "vip.compare.full_unlock", defaultValue: "永久解锁")
             ),
             (
@@ -1144,6 +1147,8 @@ private struct VIPBenefitCard: View {
 /// Horizontally paged previews of the VIP themes; the centred card is full size.
 private struct VIPThemeCarousel: View {
     let palette: VIPPagePalette
+    var isTryOnActive: Bool = false
+    var hasUsedTryOnToday: Bool = false
     var onTryOn: ((WeekTheme) -> Void)? = nil
 
     /// Match the VIP theme order shown in Settings.
@@ -1212,10 +1217,11 @@ private struct VIPThemeCarousel: View {
                     HStack(spacing: 5) {
                         Image(systemName: "sparkles")
                             .font(.system(size: 11, weight: .bold))
-                        Text(String(
-                            format: String(localized: "vip.tryon.carousel_cta", defaultValue: "免费试穿「%@」10 分钟"),
-                            theme.displayName
-                        ))
+                        Text(
+                            isTryOnActive
+                                ? String(format: String(localized: "vip.tryon.carousel_switch", defaultValue: "切换试穿「%@」"), theme.displayName)
+                                : String(format: String(localized: "vip.tryon.carousel_cta", defaultValue: "今日免费试穿「%@」15 分钟"), theme.displayName)
+                        )
                         .font(.system(size: 12.5, weight: .bold, design: .rounded))
                     }
                     .foregroundStyle(palette.primaryDark)
@@ -1228,6 +1234,11 @@ private struct VIPThemeCarousel: View {
                 }
                 .buttonStyle(.plain)
                 .padding(.top, 4)
+            } else if hasUsedTryOnToday, !isTryOnActive {
+                Text(String(localized: "vip.tryon.used_today", defaultValue: "今日 15 分钟试穿已使用，明日可再体验"))
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(palette.textSecondary)
+                    .padding(.top, 4)
             }
         }
     }

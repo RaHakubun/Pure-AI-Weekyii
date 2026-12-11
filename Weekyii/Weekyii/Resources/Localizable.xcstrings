@@ -15635,13 +15635,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap any theme to try it free for 10 minutes (unlimited retries). Subscribe to VIP to keep it permanently."
+            "value": "Enjoy one free 15-minute try-on per day (switch themes freely and use Flexible Mode during your window). Subscribe to VIP to keep permanently."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "点击任意主题可免费试穿 10 分钟（不限次数），开通 VIP 即可永久解锁。"
+            "value": "每天可免费试穿 15 分钟（期间可任意切换主题并体验灵动模式），开通 VIP 永久解锁。"
           }
         }
       }
@@ -17288,13 +17288,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "10-Min Try-On"
+            "value": "15 min/day try-on"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "10 分钟试穿"
+            "value": "每日 15 分钟试穿"
           }
         }
       }
@@ -18548,13 +18548,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Try 10 min"
+            "value": "Try 15 min"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "试穿 10 分钟"
+            "value": "试穿 15 分钟"
           }
         }
       }
@@ -18596,13 +18596,29 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Try 10m"
+            "value": "Try 15m"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "试穿 10m"
+            "value": "试穿 15m"
+          }
+        }
+      }
+    },
+    "vip.tryon.badge.switch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换试穿"
           }
         }
       }
@@ -18628,13 +18644,29 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Try \"%@\" Free for 10 min"
+            "value": "Try \"%@\" Free (15 min/day)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "免费试穿「%@」10 分钟"
+            "value": "今日免费试穿「%@」15 分钟"
+          }
+        }
+      }
+    },
+    "vip.tryon.carousel_switch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch Try-On to \"%@\""
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换试穿「%@」"
           }
         }
       }
@@ -18667,6 +18699,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "解锁主题"
+          }
+        }
+      }
+    },
+    "vip.tryon.used_today": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today's 15-min try-on used · refreshes tomorrow"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日 15 分钟试穿已使用，明日可再体验"
           }
         }
       }

@@ -39,7 +39,8 @@ final class UserSettings: ObservableObject {
     static let pastBrowseModeKey = "weekyii.past.browseMode"
     static let hasCompletedOnboardingKey = "weekyii.onboarding.completed"
     static let hasDismissedFirstCompletionVIPNudgeKey = "weekyii.vip.firstCompletionNudgeDismissed"
-    static let themeTryOnDuration: TimeInterval = 10 * 60
+    static let themeTryOnLastUsedDayIdKey = "weekyii.vip.themeTryOnLastUsedDayId"
+    static let themeTryOnDuration: TimeInterval = 15 * 60
 
     // Default Kill Time
     @Published var defaultKillTimeHour: Int {
@@ -651,17 +652,43 @@ final class UserSettings: ObservableObject {
         return max(Int(ceil(expiresAt.timeIntervalSince(now))), 0)
     }
 
-    /// Starts (or restarts) a 10-minute in-memory VIP theme try-on. Unlimited retries.
-    func startThemeTryOn(_ theme: WeekTheme, now: Date = Date()) {
+    func hasUsedThemeTryOnToday(now: Date = Date()) -> Bool {
+        defaults.string(forKey: Self.themeTryOnLastUsedDayIdKey) == now.dayId
+    }
+
+    func canStartOrSwitchThemeTryOn(now: Date = Date()) -> Bool {
+        if hasVIPAccess { return true }
+        if activeThemeTryOn(now: now) != nil { return true }
+        return !hasUsedThemeTryOnToday(now: now)
+    }
+
+    /// Starts a 15-minute daily VIP try-on (theme + Flexible Mode), once per calendar day.
+    /// Switching themes during an active 15-minute window preserves the remaining countdown
+    /// without resetting the timer. Returns `false` if today's daily try-on is already spent.
+    @discardableResult
+    func startThemeTryOn(_ theme: WeekTheme, now: Date = Date()) -> Bool {
         guard theme.requiresVIP, !hasVIPAccess else {
             selectedTheme = theme
-            return
+            return true
+        }
+        if activeThemeTryOn(now: now) != nil {
+            // Switch theme in-place without resetting the countdown timer.
+            themeTryOnTheme = theme
+            if syncsGlobalThemeRuntime {
+                WeekThemeRuntime.sync(theme: theme, appearanceMode: appearanceMode)
+            }
+            return true
+        }
+        guard !hasUsedThemeTryOnToday(now: now) else {
+            return false
         }
         themeTryOnTheme = theme
         themeTryOnExpiresAt = now.addingTimeInterval(Self.themeTryOnDuration)
+        defaults.set(now.dayId, forKey: Self.themeTryOnLastUsedDayIdKey)
         if syncsGlobalThemeRuntime {
             WeekThemeRuntime.sync(theme: theme, appearanceMode: appearanceMode)
         }
+        return true
     }
 
     func endThemeTryOn() {

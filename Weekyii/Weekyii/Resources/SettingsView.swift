@@ -707,15 +707,17 @@ struct SettingsView: View {
                     themes: WeekTheme.vipThemes,
                     selectedTheme: settings.selectedTheme,
                     activeTryOnTheme: settings.activeThemeTryOn(),
+                    canTryOnToday: settings.canStartOrSwitchThemeTryOn(),
                     hasVIPAccess: settings.hasVIPAccess
                 ) { theme in
                     if canSelect(theme) {
                         settings.selectedThemeRaw = theme.rawValue
                     } else if settings.activeThemeTryOn() == theme {
                         paywallFeature = .themes
-                    } else {
+                    } else if settings.startThemeTryOn(theme) {
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        settings.startThemeTryOn(theme)
+                    } else {
+                        paywallFeature = .themes
                     }
                 }
                 .listRowInsets(EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12))
@@ -728,7 +730,7 @@ struct SettingsView: View {
             } footer: {
                 Text(settings.hasVIPAccess
                      ? String(localized: "settings.theme.vip.footer.unlocked", defaultValue: "VIP 主题拥有独立的视觉语言，小组件和灵动岛同步生效。")
-                     : String(localized: "settings.theme.vip.footer.tryon", defaultValue: "点击任意主题可免费试穿 10 分钟（不限次数），开通 VIP 即可永久解锁。"))
+                     : String(localized: "settings.theme.vip.footer.tryon", defaultValue: "每天可免费试穿 15 分钟（期间可任意切换主题并体验灵动模式），开通 VIP 永久解锁。"))
             }
 
             Section {
@@ -3294,6 +3296,7 @@ private struct VIPThemeGalleryGrid: View {
     let themes: [WeekTheme]
     let selectedTheme: WeekTheme
     let activeTryOnTheme: WeekTheme?
+    let canTryOnToday: Bool
     let hasVIPAccess: Bool
     let onSelect: (WeekTheme) -> Void
 
@@ -3309,6 +3312,8 @@ private struct VIPThemeGalleryGrid: View {
                     theme: theme,
                     isSelected: hasVIPAccess && selectedTheme == theme,
                     isTryingOn: !hasVIPAccess && activeTryOnTheme == theme,
+                    isAnyTryOnActive: !hasVIPAccess && activeTryOnTheme != nil,
+                    canTryOnToday: canTryOnToday,
                     hasVIPAccess: hasVIPAccess,
                     onTap: { onSelect(theme) }
                 )
@@ -3321,6 +3326,8 @@ private struct VIPThemeGalleryCard: View {
     let theme: WeekTheme
     let isSelected: Bool
     let isTryingOn: Bool
+    let isAnyTryOnActive: Bool
+    let canTryOnToday: Bool
     let hasVIPAccess: Bool
     let onTap: () -> Void
 
@@ -3372,12 +3379,25 @@ private struct VIPThemeGalleryCard: View {
                             .padding(.vertical, 2.5)
                             .background(primaryColor, in: Capsule())
                     } else if !hasVIPAccess {
-                        Text(String(localized: "vip.tryon.badge.short", defaultValue: "试穿 10m"))
-                            .font(.system(size: 10, weight: .bold, design: .rounded))
-                            .foregroundStyle(primaryColor)
-                            .padding(.horizontal, 6.5)
-                            .padding(.vertical, 2.5)
-                            .background(primaryColor.opacity(0.14), in: Capsule())
+                        if isAnyTryOnActive {
+                            Text(String(localized: "vip.tryon.badge.switch", defaultValue: "切换试穿"))
+                                .font(.system(size: 10, weight: .bold, design: .rounded))
+                                .foregroundStyle(primaryColor)
+                                .padding(.horizontal, 6.5)
+                                .padding(.vertical, 2.5)
+                                .background(primaryColor.opacity(0.14), in: Capsule())
+                        } else if canTryOnToday {
+                            Text(String(localized: "vip.tryon.badge.short", defaultValue: "试穿 15m"))
+                                .font(.system(size: 10, weight: .bold, design: .rounded))
+                                .foregroundStyle(primaryColor)
+                                .padding(.horizontal, 6.5)
+                                .padding(.vertical, 2.5)
+                                .background(primaryColor.opacity(0.14), in: Capsule())
+                        } else {
+                            Image(systemName: "lock.fill")
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(Color(hex: palette.textTertiary))
+                        }
                     }
                 }
             }
