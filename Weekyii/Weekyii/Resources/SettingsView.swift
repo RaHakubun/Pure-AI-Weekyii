@@ -982,87 +982,149 @@ struct SettingsView: View {
     // MARK: - Data & Privacy
     @ViewBuilder
     private var dataPrivacySection: some View {
+        // 1. iCloud Sync Hero Vault Card
         Section {
-            HStack(spacing: 12) {
-                SettingsIcon(icon: cloudSyncStatusSymbol, color: cloudSyncStatusColor)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(String(localized: "settings.icloud.header"))
-                    Text(cloudSyncStatusMessage)
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .center, spacing: 13) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(cloudSyncStatusColor.opacity(0.14))
+                            .frame(width: 44, height: 44)
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(cloudSyncStatusColor.opacity(0.28), lineWidth: 0.85)
+                            .frame(width: 44, height: 44)
+                        if cloudSyncCoordinator.status == .checkingAccount || cloudSyncCoordinator.status == .syncing {
+                            ProgressView()
+                                .controlSize(.small)
+                                .accessibilityLabel(String(localized: "settings.icloud.status.checking"))
+                        } else {
+                            Image(systemName: cloudSyncStatusSymbol)
+                                .font(.system(size: 19, weight: .semibold))
+                                .foregroundStyle(cloudSyncStatusColor)
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Text(String(localized: "settings.icloud.header"))
+                                .font(.system(size: 16, weight: .bold, design: .rounded))
+                                .foregroundStyle(Color.textPrimary)
+                            if !purchaseService.hasVIP {
+                                VIPBadge()
+                            }
+                        }
+                        Text(cloudSyncStatusMessage)
+                            .font(.caption)
+                            .foregroundStyle(Color.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    Spacer(minLength: 6)
+
+                    if cloudSyncCoordinator.diagnosticsSnapshot.accountResolutionRequired {
+                        Button(String(localized: "settings.icloud.banner.account.open")) {
+                            cloudSyncCoordinator.requestAccountResolutionPresentation()
+                        }
+                        .font(.caption.weight(.bold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color.weekyiiPrimary.opacity(0.14), in: Capsule())
+                        .accessibilityIdentifier("settings.icloud.accountResolution")
+                    } else if isInitialCloudSyncDecisionRequired {
+                        Button(String(localized: "settings.icloud.decision.open")) {
+                            showingInitialCloudSyncDecision = true
+                        }
+                        .font(.caption.weight(.bold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color.weekyiiPrimary.opacity(0.14), in: Capsule())
+                        .accessibilityIdentifier("settings.icloud.initialDecision")
+                    } else if cloudSyncCoordinator.diagnosticsSnapshot.manualSyncAllowed {
+                        Button {
+                            Task { await cloudSyncCoordinator.syncNow() }
+                        } label: {
+                            Label(String(localized: "settings.icloud.sync_now"), systemImage: "arrow.triangle.2.circlepath.icloud")
+                                .font(.caption.weight(.bold))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(Color.weekyiiPrimary.opacity(0.14), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(Color.weekyiiPrimary)
+                        .accessibilityIdentifier("settings.icloud.syncNow")
+                    }
+                }
+
+                // Compact 2-column status telemetry wells
+                HStack(spacing: 8) {
+                    dataTelemetryTile(
+                        title: String(localized: "settings.icloud.account"),
+                        value: cloudSyncCoordinator.diagnosticsSnapshot.account.localizedDescription,
+                        accent: cloudSyncStatusColor
+                    )
+                    dataTelemetryTile(
+                        title: String(localized: "settings.icloud.entitlement"),
+                        value: entitlementStatusDescription,
+                        accent: purchaseService.hasVIP ? .accentGreen : .accentOrange
+                    )
+                }
+
+                if let lastSuccessfulSync = cloudSyncCoordinator.diagnosticsSnapshot.lastSuccessfulSync {
+                    HStack(spacing: 6) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.caption2)
+                            .foregroundStyle(Color.accentGreen)
+                        Text(String(localized: "settings.icloud.last_success"))
+                            .font(.caption2)
+                            .foregroundStyle(Color.textSecondary)
+                        Spacer()
+                        Text(lastSuccessfulSync.formatted(date: .abbreviated, time: .shortened))
+                            .font(.caption2.weight(.medium).monospacedDigit())
+                            .foregroundStyle(Color.textSecondary)
+                    }
+                    .padding(.top, 2)
+                }
+
+                if cloudSyncCoordinator.diagnosticsSnapshot.lastConflictCount > 0 {
+                    HStack(spacing: 6) {
+                        Image(systemName: "arrow.triangle.branch")
+                            .font(.caption2)
+                            .foregroundStyle(Color.accentOrange)
+                        Text(String(localized: "settings.icloud.conflicts", defaultValue: "上次同步的冲突"))
+                            .font(.caption2)
+                            .foregroundStyle(Color.textSecondary)
+                        Spacer()
+                        Text(String(
+                            format: String(localized: "settings.icloud.conflicts.value", defaultValue: "%lld 处（已保留本机版本）"),
+                            locale: Locale.current,
+                            Int64(cloudSyncCoordinator.diagnosticsSnapshot.lastConflictCount)
+                        ))
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(Color.textSecondary)
+                    }
+                    .accessibilityIdentifier("settings.icloud.conflicts")
+                }
+
+                if let lastFailure = cloudSyncCoordinator.diagnosticsSnapshot.lastFailure {
+                    HStack(alignment: .top, spacing: 6) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.caption2)
+                            .foregroundStyle(Color.accentOrange)
+                            .padding(.top, 2)
+                        Text("\(String(localized: "settings.icloud.last_failure"))：\(lastFailure.localizedDescription)")
+                            .font(.caption2)
+                            .foregroundStyle(Color.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+
+                if cloudSyncCoordinator.diagnosticsSnapshot.automaticRetrySuppressed {
+                    Label(String(localized: "settings.icloud.retry_paused"), systemImage: "pause.circle")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 8)
-                if cloudSyncCoordinator.diagnosticsSnapshot.accountResolutionRequired {
-                    Button(String(localized: "settings.icloud.banner.account.open")) {
-                        cloudSyncCoordinator.requestAccountResolutionPresentation()
-                    }
-                    .font(.caption)
-                    .accessibilityIdentifier("settings.icloud.accountResolution")
-                } else if isInitialCloudSyncDecisionRequired {
-                    Button(String(localized: "settings.icloud.decision.open")) {
-                        showingInitialCloudSyncDecision = true
-                    }
-                    .font(.caption)
-                    .accessibilityIdentifier("settings.icloud.initialDecision")
-                } else if cloudSyncCoordinator.diagnosticsSnapshot.manualSyncAllowed {
-                    Button {
-                        Task { await cloudSyncCoordinator.syncNow() }
-                    } label: {
-                        Label(String(localized: "settings.icloud.sync_now"), systemImage: "arrow.triangle.2.circlepath.icloud")
-                            .labelStyle(.titleAndIcon)
-                    }
-                    .font(.caption.weight(.semibold))
-                    .accessibilityIdentifier("settings.icloud.syncNow")
-                }
-                if cloudSyncCoordinator.status == .checkingAccount || cloudSyncCoordinator.status == .syncing {
-                    ProgressView()
-                        .controlSize(.small)
-                        .accessibilityLabel(String(localized: "settings.icloud.status.checking"))
+                        .foregroundStyle(Color.textSecondary)
                 }
             }
-
-            LabeledContent(String(localized: "settings.icloud.account")) {
-                Text(cloudSyncCoordinator.diagnosticsSnapshot.account.localizedDescription)
-                    .foregroundStyle(.secondary)
-            }
-
-            LabeledContent(String(localized: "settings.icloud.entitlement")) {
-                Text(entitlementStatusDescription)
-                    .foregroundStyle(.secondary)
-            }
-
-            if let lastSuccessfulSync = cloudSyncCoordinator.diagnosticsSnapshot.lastSuccessfulSync {
-                LabeledContent(String(localized: "settings.icloud.last_success")) {
-                    Text(lastSuccessfulSync.formatted(date: .abbreviated, time: .shortened))
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            if cloudSyncCoordinator.diagnosticsSnapshot.lastConflictCount > 0 {
-                LabeledContent(String(localized: "settings.icloud.conflicts", defaultValue: "上次同步的冲突")) {
-                    Text(String(
-                        format: String(localized: "settings.icloud.conflicts.value", defaultValue: "%lld 处（已保留本机版本）"),
-                        locale: Locale.current,
-                        Int64(cloudSyncCoordinator.diagnosticsSnapshot.lastConflictCount)
-                    ))
-                    .foregroundStyle(.secondary)
-                }
-                .accessibilityIdentifier("settings.icloud.conflicts")
-            }
-
-            if let lastFailure = cloudSyncCoordinator.diagnosticsSnapshot.lastFailure {
-                LabeledContent(String(localized: "settings.icloud.last_failure")) {
-                    Text(lastFailure.localizedDescription)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-
-            if cloudSyncCoordinator.diagnosticsSnapshot.automaticRetrySuppressed {
-                Label(String(localized: "settings.icloud.retry_paused"), systemImage: "pause.circle")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
+            .padding(.vertical, 6)
 
             Toggle(isOn: Binding(
                 get: { settings.cloudSyncRequested },
@@ -1078,6 +1140,7 @@ struct SettingsView: View {
                     SettingsIcon(icon: "arrow.triangle.2.circlepath.icloud", color: .blue)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(String(localized: "settings.icloud.toggle"))
+                            .font(.subheadline.weight(.medium))
                         Text(String(localized: "settings.icloud.subtitle"))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
@@ -1092,11 +1155,90 @@ struct SettingsView: View {
                     HStack(spacing: 12) {
                         SettingsIcon(icon: "crown.fill", color: .orange)
                         Text(String(localized: "settings.icloud.renew", defaultValue: "续订会员以恢复 iCloud 同步"))
+                            .font(.subheadline.weight(.semibold))
                     }
                 }
                 .accessibilityIdentifier("settings.icloud.renew")
             }
+        } header: {
+            SettingsSectionHeader(title: String(localized: "settings.icloud.header"))
+        }
 
+        // 2. Local Archive Export / Import — Tactile 2-Column Vault Actions
+        Section {
+            HStack(spacing: 10) {
+                Button {
+                    exportArchive()
+                } label: {
+                    dataActionTile(
+                        icon: "square.and.arrow.up.fill",
+                        tint: .weekyiiPrimary,
+                        title: String(localized: "settings.data.export.short", defaultValue: "导出归档"),
+                        subtitle: String(localized: "settings.data.export.sub", defaultValue: "任务、项目与设置")
+                    )
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    showingArchiveImporter = true
+                } label: {
+                    dataActionTile(
+                        icon: "square.and.arrow.down.fill",
+                        tint: .accentOrange,
+                        title: String(localized: "settings.data.import.short", defaultValue: "从归档恢复"),
+                        subtitle: String(localized: "settings.data.import.sub", defaultValue: "校验后完整替换")
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+            .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))
+            .listRowBackground(Color.clear)
+        } header: {
+            SettingsSectionHeader(title: String(localized: "settings.data.archive.header", defaultValue: "归档备份"))
+        } footer: {
+            Text(String(localized: "settings.data.archive.footer", defaultValue: "归档采用带版本与 SHA-256 校验的 JSON 格式，导入后将完整替换当前数据。"))
+        }
+
+        // 3. Local Recovery Points & Retention Policy
+        Section {
+            NavigationLink {
+                RecoveryPointsView()
+            } label: {
+                HStack(spacing: 12) {
+                    SettingsIcon(icon: "clock.arrow.circlepath", color: .teal)
+                    Text("本地恢复点")
+                        .font(.subheadline.weight(.medium))
+                }
+            }
+
+            Stepper(value: Binding(
+                get: { settings.recoveryPointRetentionCount },
+                set: { settings.recoveryPointRetentionCount = min(max($0, 1), 50) }
+            ), in: 1...50) {
+                HStack(spacing: 12) {
+                    SettingsIcon(icon: "externaldrive.fill.badge.timemachine", color: .indigo)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(String(localized: "settings.data.retention", defaultValue: "恢复点保留数量"))
+                            .font(.subheadline.weight(.medium))
+                        Text(String(localized: "settings.data.retention.subtitle", defaultValue: "超出后自动清理最旧的恢复点"))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 8)
+                    Text("\(settings.effectiveRecoveryPointRetentionCount)")
+                        .font(.system(size: 13, weight: .bold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(Color.weekyiiPrimary)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Color.weekyiiPrimary.opacity(0.12), in: Capsule())
+                }
+            }
+        } header: {
+            SettingsSectionHeader(title: String(localized: "settings.data.recovery.header", defaultValue: "本机快照"))
+        }
+
+        // 4. Isolated Maintenance / Reset Section
+        Section {
             Button(role: .destructive) {
                 showingResetCloudSyncStateConfirm = true
             } label: {
@@ -1104,6 +1246,7 @@ struct SettingsView: View {
                     SettingsIcon(icon: "arrow.counterclockwise.icloud", color: .red)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(String(localized: "settings.icloud.reset_state", defaultValue: "重置本机同步状态"))
+                            .font(.subheadline.weight(.medium))
                         Text(String(localized: "settings.icloud.reset_state.subtitle", defaultValue: "不删除任何数据；关闭同步并清除本机同步记录"))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
@@ -1123,66 +1266,71 @@ struct SettingsView: View {
             } message: {
                 Text(String(localized: "settings.icloud.reset_state.message", defaultValue: "本机和 iCloud 中的数据都不会被删除。重新开启同步时，会重新检查 iCloud 并让你选择以哪份数据为准。仅在同步长期异常时使用。"))
             }
-
-            Button {
-                exportArchive()
-            } label: {
-                HStack(spacing: 12) {
-                    SettingsIcon(icon: "square.and.arrow.up.fill", color: .indigo)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("导出 Weekyii 数据")
-                        Text("单文件包含任务、项目、标签、图片与设置")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-
-            Button {
-                showingArchiveImporter = true
-            } label: {
-                HStack(spacing: 12) {
-                    SettingsIcon(icon: "square.and.arrow.down.fill", color: .orange)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("从归档恢复")
-                        Text("校验完成后完整替换当前数据")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-
-            NavigationLink {
-                RecoveryPointsView()
-            } label: {
-                HStack(spacing: 12) {
-                    SettingsIcon(icon: "clock.arrow.circlepath", color: .teal)
-                    Text("本地恢复点")
-                }
-            }
-
-            Stepper(value: Binding(
-                get: { settings.recoveryPointRetentionCount },
-                set: { settings.recoveryPointRetentionCount = min(max($0, 1), 50) }
-            ), in: 1...50) {
-                HStack(spacing: 12) {
-                    SettingsIcon(icon: "externaldrive.fill.badge.timemachine", color: .indigo)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(String(localized: "settings.data.retention", defaultValue: "恢复点保留数量"))
-                        Text(String(localized: "settings.data.retention.subtitle", defaultValue: "超出后自动清理最旧的恢复点"))
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: 8)
-                    Text("\(settings.effectiveRecoveryPointRetentionCount)")
-                        .foregroundStyle(.secondary)
-                }
-            }
         } header: {
-            Text(String(localized: "settings.section.data"))
-        } footer: {
-            Text("归档采用带版本与 SHA-256 校验的 JSON 格式。导入不会合并数据。")
+            SettingsSectionHeader(title: String(localized: "settings.data.maintenance.header", defaultValue: "异常维护"))
         }
+    }
+
+    private func dataTelemetryTile(title: String, value: String, accent: Color) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(Color.textSecondary)
+                .lineLimit(1)
+            Text(value)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Color.textPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 11)
+        .padding(.vertical, 9)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(accent.opacity(0.08))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(accent.opacity(0.18), lineWidth: 0.75)
+        )
+    }
+
+    private func dataActionTile(icon: String, tint: Color, title: String, subtitle: String) -> some View {
+        let activeSkin = settings.selectedTheme.skin
+        let radius = min(activeSkin.card?.cornerRadius ?? 14, 16)
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return VStack(alignment: .leading, spacing: 10) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(tint.opacity(0.14))
+                    .frame(width: 34, height: 34)
+                Image(systemName: icon)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(tint)
+            }
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.system(size: 14.5, weight: .bold, design: .rounded))
+                    .foregroundStyle(Color.textPrimary)
+                    .lineLimit(1)
+                Text(subtitle)
+                    .font(.caption2)
+                    .foregroundStyle(Color.textSecondary)
+                    .lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(Color.backgroundSecondary, in: shape)
+        .overlay(
+            shape.strokeBorder(
+                activeSkin.card?.border.color ?? Color.textTertiary.opacity(0.18),
+                lineWidth: activeSkin.card?.borderWidth ?? 0.75
+            )
+        )
+        .contentShape(shape)
     }
 
     private var cloudSyncStatusColor: Color {

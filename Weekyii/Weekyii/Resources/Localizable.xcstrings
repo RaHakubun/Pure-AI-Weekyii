@@ -12125,6 +12125,38 @@
         }
       }
     },
+    "settings.data.archive.footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archives use a versioned, SHA-256 verified JSON format. Restoring replaces all current data."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "归档采用带版本与 SHA-256 校验的 JSON 格式，导入后将完整替换当前数据。"
+          }
+        }
+      }
+    },
+    "settings.data.archive.header": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archive Backup"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "归档备份"
+          }
+        }
+      }
+    },
     "settings.data.export": {
       "extractionState": "stale",
       "localizations": {
@@ -12155,6 +12187,102 @@
           "stringUnit": {
             "state": "translated",
             "value": "即将上线"
+          }
+        }
+      }
+    },
+    "settings.data.export.short": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export Archive"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出归档"
+          }
+        }
+      }
+    },
+    "settings.data.export.sub": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tasks, projects & settings"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任务、项目与设置"
+          }
+        }
+      }
+    },
+    "settings.data.import.short": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore Archive"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从归档恢复"
+          }
+        }
+      }
+    },
+    "settings.data.import.sub": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verify & replace all data"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "校验后完整替换"
+          }
+        }
+      }
+    },
+    "settings.data.maintenance.header": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maintenance"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "异常维护"
+          }
+        }
+      }
+    },
+    "settings.data.recovery.header": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local Snapshots"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本机快照"
           }
         }
       }
