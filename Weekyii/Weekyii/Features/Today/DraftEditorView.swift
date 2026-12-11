@@ -483,35 +483,10 @@ struct QueueReshuffleButton: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        Button {
-            onSelect(strategy.next)
-        } label: {
-            Image(systemName: "arrow.up.arrow.down")
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(isEnabled ? Color.weekyiiOnPrimary : Color.white)
-                .frame(width: 36, height: 36)
-                .background(shape.fill(isEnabled ? Color.weekyiiPrimary : Color.textSecondary.opacity(0.55)))
-                .overlay {
-                    if isAngularSkin, let card = skin.card {
-                        shape.strokeBorder(card.border.color, lineWidth: min(card.borderWidth, 2))
-                    }
-                }
-                .background {
-                    if let hardShadow, isEnabled {
-                        shape.fill(hardShadow.color.color).offset(x: 2, y: 2)
-                    }
-                }
-                .weekSoftShadow(
-                    color: (isEnabled ? Color.weekyiiPrimary : Color.textSecondary).opacity(0.22),
-                    radius: 4,
-                    y: 2
-                )
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(ScaleButtonStyle())
-        .disabled(!isEnabled)
-        .contextMenu {
+        // Use native `Menu(..., primaryAction:)` instead of `Button + .contextMenu`:
+        // tap triggers `primaryAction` immediately, while long-press opens an anchored
+        // menu WITHOUT UIKit lifting and shifting the `⇅` button upward to fit the menu.
+        Menu {
             Section(String(localized: "queue.menu.sort_section", defaultValue: "排序与分区")) {
                 ForEach(QueueSortStrategy.allCases) { item in
                     Button {
@@ -548,7 +523,34 @@ struct QueueReshuffleButton: View {
                     )
                 }
             }
+        } label: {
+            Image(systemName: "arrow.up.arrow.down")
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(isEnabled ? Color.weekyiiOnPrimary : Color.white)
+                .frame(width: 36, height: 36)
+                .background(shape.fill(isEnabled ? Color.weekyiiPrimary : Color.textSecondary.opacity(0.55)))
+                .overlay {
+                    if isAngularSkin, let card = skin.card {
+                        shape.strokeBorder(card.border.color, lineWidth: min(card.borderWidth, 2))
+                    }
+                }
+                .background {
+                    if let hardShadow, isEnabled {
+                        shape.fill(hardShadow.color.color).offset(x: 2, y: 2)
+                    }
+                }
+                .weekSoftShadow(
+                    color: (isEnabled ? Color.weekyiiPrimary : Color.textSecondary).opacity(0.22),
+                    radius: 4,
+                    y: 2
+                )
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        } primaryAction: {
+            onSelect(strategy.next)
         }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
         .accessibilityLabel("整理与重排队列")
         .accessibilityHint("轻按轮流切换排序方式，长按选择排序策略与显示方式")
         .accessibilityIdentifier("queueReshuffleButton")
