@@ -72,7 +72,7 @@ struct KillTimeEditor: View {
         // 左端点 = 手机当前时间 + 1 小时，需要随时间前进；每分钟重算一次，
         // 滑动条下界与火焰使用的区间因此保持实时。拖动中滑动条自己会冻结下界。
         TimelineView(.everyMinute) { context in
-            content(now: context.date)
+            content(now: TimeProvider.uiTestingAnchoredNow(from: context.date) ?? context.date)
         }
     }
 

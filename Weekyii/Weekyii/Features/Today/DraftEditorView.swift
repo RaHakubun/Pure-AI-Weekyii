@@ -809,6 +809,7 @@ struct QueueGroupedSectionList: View {
                         .font(.system(size: 15.5, weight: .semibold, design: .rounded))
                         .foregroundStyle(Color.textPrimary)
                         .lineLimit(1)
+                        .accessibilityIdentifier("draftTaskTitle_\(entry.queuePosition - 1)")
 
                     if !task.taskDescription.isEmpty {
                         Text(task.taskDescription)
@@ -854,6 +855,8 @@ struct QueueGroupedSectionList: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .disabled(!canEdit)
+        .accessibilityIdentifier("draftTaskButton_\(entry.queuePosition - 1)")
         .contextMenu {
             if let onPromoteToFocus {
                 Button("移到专注", systemImage: "scope") {

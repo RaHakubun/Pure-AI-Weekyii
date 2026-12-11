@@ -136,7 +136,6 @@ xcodebuild test \
   -destination 'platform=iOS Simulator,id=<SIMULATOR_UDID>' \
   -derivedDataPath /tmp/weekyii-release-YYYYMMDD-test-derived \
   -resultBundlePath /tmp/weekyii-release-YYYYMMDD-full.xcresult \
-  CODE_SIGNING_ALLOWED=NO \
   > /tmp/weekyii-release-YYYYMMDD-full.log 2>&1
 ```
 

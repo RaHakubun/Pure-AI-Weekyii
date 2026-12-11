@@ -184,6 +184,11 @@ final class TodayViewModel {
         guard let day = fetchOrCreateToday() else { return }
         guard day.status == .draft || day.status == .empty else { return }
 
+        if arguments.contains("-uiTestingKillTimeMidday") {
+            day.killTimeHour = 20
+            day.killTimeMinute = 0
+        }
+
         let currentCount = day.sortedDraftTasks.count
         if currentCount >= 2 { return }
 

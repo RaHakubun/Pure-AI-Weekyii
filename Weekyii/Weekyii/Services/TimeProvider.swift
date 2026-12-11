@@ -17,7 +17,19 @@ final class TimeProvider: TimeProviding {
     // empty deinit for older supported runtimes.
     deinit {}
 
-    var now: Date { Date() }
+    static func uiTestingAnchoredNow(from referenceDate: Date = Date()) -> Date? {
+        let args = ProcessInfo.processInfo.arguments
+        guard args.contains("-uiTesting"), args.contains("-uiTestingKillTimeMidday") else {
+            return nil
+        }
+        var c = Calendar.current.dateComponents([.year, .month, .day], from: referenceDate)
+        c.hour = 14
+        c.minute = 0
+        c.second = 0
+        return Calendar.current.date(from: c) ?? referenceDate
+    }
+
+    var now: Date { Self.uiTestingAnchoredNow() ?? Date() }
 
     var today: Date {
         iso8601Calendar.startOfDay(for: now)

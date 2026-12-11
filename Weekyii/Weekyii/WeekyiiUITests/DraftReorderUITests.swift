@@ -121,7 +121,7 @@ final class ThemePickerScreenshotTests: XCTestCase {
 final class DraftReorderUITests: XCTestCase {
     func testKillTimeFirePreviewTracksDraggingAndCancelRestoresSavedTime() {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTesting", "1", "-uiTestingSeedDraft", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        app.launchArguments = ["-uiTesting", "1", "-uiTestingSeedDraft", "-uiTestingKillTimeMidday", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
         app.launch()
         let slider = app.descendants(matching: .any).matching(identifier: "killTimeSlider").firstMatch
         XCTAssertTrue(slider.waitForExistence(timeout: 8))
@@ -131,8 +131,8 @@ final class DraftReorderUITests: XCTestCase {
         }
         let saved = slider.value as? String
         XCTAssertNotNil(saved)
-        let early = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5))
-        let late = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
+        let early = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.65))
+        let late = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.65))
         late.press(forDuration: 0.1, thenDragTo: early)
         let earlierValue = slider.value as? String
         XCTAssertNotEqual(earlierValue, saved)
@@ -151,7 +151,7 @@ final class DraftReorderUITests: XCTestCase {
 
     func testKillTimeFirePreviewConfirmationCommitsCapturedSnapshot() {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTesting", "1", "-uiTestingSeedDraft", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        app.launchArguments = ["-uiTesting", "1", "-uiTestingSeedDraft", "-uiTestingKillTimeMidday", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
         app.launch()
 
         let slider = app.descendants(matching: .any).matching(identifier: "killTimeSlider").firstMatch
@@ -162,8 +162,8 @@ final class DraftReorderUITests: XCTestCase {
         }
 
         let saved = slider.value as? String
-        let early = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5))
-        let proposed = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
+        let early = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.65))
+        let proposed = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.65))
         early.press(forDuration: 0.1, thenDragTo: proposed)
         let proposedValue = slider.value as? String
         XCTAssertNotEqual(proposedValue, saved)
@@ -475,7 +475,14 @@ final class DraftReorderUITests: XCTestCase {
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         name.tap()
         name.typeText("PreviewProject")
-        app.buttons["创建"].tap()
+        let nextButton = app.buttons["projectWizardNextButton"]
+        for _ in 0..<3 {
+            XCTAssertTrue(nextButton.waitForExistence(timeout: 3))
+            nextButton.tap()
+        }
+        let confirmCreate = app.buttons["创建"]
+        XCTAssertTrue(confirmCreate.waitForExistence(timeout: 3))
+        confirmCreate.tap()
         let modePicker = app.descendants(matching: .any)["projectDisplayModePicker"]
         XCTAssertTrue(modePicker.waitForExistence(timeout: 5))
         app.buttons["轨迹"].tap()

@@ -2910,6 +2910,7 @@ private struct ProjectsFullView: View {
         }
         .padding(.vertical, 11)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
     }
 
     private func filterLabel(_ filter: ProjectFilter) -> String {
