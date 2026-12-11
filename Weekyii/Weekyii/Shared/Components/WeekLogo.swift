@@ -24,6 +24,7 @@ struct WeekLogo: View {
     private var isLotr: Bool { skin.glyphs == .lotr }
     private var isCat: Bool { skin.glyphs == .cat }
     private var isAstrolabe: Bool { skin.glyphs == .astrolabe }
+    private var isCeladon: Bool { skin.glyphs == .celadon }
 
     private var logoGradient: LinearGradient {
         if isLotr || skin.typography.titleDesign == .monospaced || skin.typography.titleWeight == .black {
@@ -38,6 +39,14 @@ struct WeekLogo: View {
             // Prussian lapis to celestial cobalt in light; luminous brass to Polaris gold in dark.
             return LinearGradient(
                 colors: [Color.weekyiiPrimary, Color.weekyiiPrimaryLight],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        }
+        if isCeladon {
+            // Song Ru-ware celadon glaze gradient.
+            return LinearGradient(
+                colors: [Color.weekyiiPrimaryDark, Color.weekyiiPrimary, Color.weekyiiPrimaryLight],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
@@ -71,6 +80,10 @@ struct WeekLogo: View {
             Text("Weekyii")
                 .font(.system(size: size.fontSize * 1.02, weight: .semibold, design: .serif))
                 .tracking(size.fontSize * 0.045)
+        } else if isCeladon {
+            Text("Weekyii")
+                .font(.system(size: size.fontSize * 1.04, weight: .semibold, design: .serif))
+                .tracking(size.fontSize * 0.06)
         } else if isCat {
             // A round, upright wordmark; the ears sit on the W.
             Text("Weekyii")
@@ -93,6 +106,7 @@ struct WeekLogo: View {
             .foregroundStyle(logoGradient)
             .overlay(alignment: .topLeading) { catEars }
             .overlay(alignment: .topLeading) { astrolabeCrest }
+            .overlay(alignment: .topTrailing) { celadonSealCrest }
             .weekSoftShadow(color: Color.weekyiiPrimary.opacity(0.25), radius: 10, x: 0, y: 6)
             .offset(y: animated && isAnimating ? -3 : 3)
             .animation(
@@ -127,6 +141,30 @@ extension WeekLogo {
     fileprivate var astrolabeCrest: some View {
         if isAstrolabe {
             AstrolabeOrbitCrest(fontSize: size.fontSize)
+        }
+    }
+
+    /// 青瓷：宋代朱红「汝」字小窑印轻落字标右上角，零占位叠加。
+    @ViewBuilder
+    fileprivate var celadonSealCrest: some View {
+        if isCeladon {
+            let sealSide = max(12, size.fontSize * 0.42)
+            Text("汝")
+                .font(.system(size: sealSide * 0.62, weight: .bold, design: .serif))
+                .foregroundStyle(Color(hex: "#FBF4E9"))
+                .frame(width: sealSide, height: sealSide)
+                .background(
+                    RoundedRectangle(cornerRadius: max(2, sealSide * 0.18), style: .continuous)
+                        .fill(Color.dynamic(lightHex: "#B54336", darkHex: "#D16254"))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: max(1.5, sealSide * 0.14), style: .continuous)
+                        .strokeBorder(Color(hex: "#FBF4E9").opacity(0.65), lineWidth: 0.6)
+                        .padding(1.5)
+                )
+                .offset(x: sealSide * 0.92, y: -sealSide * 0.12)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
     }
 }

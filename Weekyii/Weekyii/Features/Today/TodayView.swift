@@ -2457,6 +2457,7 @@ private struct StartFlowWarningStepView: View {
         case .paper: return 3
         case .quenya: return 12
         case .astrolabe: return 14
+        case .celadon: return 14
         default: return 99
         }
     }
@@ -3103,6 +3104,7 @@ private struct HoldToStartButton: View {
         case .paper: return 3
         case .quenya: return 12
         case .astrolabe: return 14
+        case .celadon: return 14
         default: return 99
         }
     }
@@ -3133,6 +3135,10 @@ private struct HoldToStartButton: View {
             if didComplete { return "今日已启封" }
             if isPressing { return "印泥浸润中…" }
             return "长按钤印启封"
+        case .celadon:
+            if didComplete { return "窑火已起" }
+            if isPressing { return "温瓷落定中…" }
+            return "长按温瓷启程"
         case .terminal:
             let blocks = Int((progress * 8).rounded())
             let bar = String(repeating: "█", count: min(8, max(0, blocks)))
@@ -3158,6 +3164,12 @@ private struct HoldToStartButton: View {
         case .astrolabe:
             return LinearGradient(
                 colors: [Color(hex: "#163161"), Color(hex: "#285399"), Color(hex: "#B57D28")],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+        case .celadon:
+            return LinearGradient(
+                colors: [Color(hex: "#184246"), Color(hex: "#2B696D"), Color(hex: "#DFB36B")],
                 startPoint: .leading,
                 endPoint: .trailing
             )
@@ -3191,6 +3203,7 @@ private struct HoldToStartButton: View {
         switch theme {
         case .quenya: return Color(hex: "#24160A")
         case .astrolabe: return Color(hex: "#FFFFFF")
+        case .celadon: return Color(hex: "#FFFFFF")
         case .brutal: return Color(hex: "#111111")
         case .neon: return Color(hex: "#04121A")
         default: return Color.weekyiiOnPrimary
@@ -7222,6 +7235,7 @@ enum CelebrationThemeStyle: Equatable {
     case brutal
     case neon
     case paper
+    case celadon
 
     enum ShockwaveKind: Equatable {
         case concentricCircles
@@ -7265,6 +7279,8 @@ enum CelebrationThemeStyle: Equatable {
             self = .neon
         case .paper:
             self = .paper
+        case .celadon:
+            self = .celadon
         default:
             self = .classic
         }
@@ -7278,7 +7294,7 @@ enum CelebrationThemeStyle: Equatable {
         case .terminal: return .sharpTerminalFrames
         case .brutal: return .brutalistSquares
         case .neon: return .neonDualRings
-        case .paper: return .inkBloom
+        case .paper, .celadon: return .inkBloom
         }
     }
 
@@ -7292,12 +7308,13 @@ enum CelebrationThemeStyle: Equatable {
         case .brutal: return .diagonalSheen(Color.white.opacity(0.45))
         case .neon: return .horizontalLaser(Color(hex: "#00F5FF"), Color(hex: "#FF2A85"))
         case .paper: return .none
+        case .celadon: return .diagonalSheen(Color(hex: "#ECCB88").opacity(0.32))
         }
     }
 
     var emblemEntrance: EmblemEntrance {
         switch self {
-        case .classic, .quenya, .neon: return .elasticPop(damping: 0.52)
+        case .classic, .quenya, .neon, .celadon: return .elasticPop(damping: 0.52)
         case .cat: return .elasticPop(damping: 0.45)
         case .astrolabe: return .orbitalLock
         case .terminal: return .elasticPop(damping: 0.78)
@@ -7317,6 +7334,7 @@ enum CelebrationThemeStyle: Equatable {
         switch self {
         case .quenya: return "\u{E02E}\u{E046}\u{E022}\u{E046}\u{E010}"
         case .terminal: return "[OK] DAY_COMPLETED · EXIT 0"
+        case .celadon: return "窑火落定 · 温润如初"
         default: return nil
         }
     }
@@ -7343,6 +7361,13 @@ enum CelebrationThemeStyle: Equatable {
             case 1: return Color(hex: "#9AD8FF")
             case 2: return Color(hex: "#FFF6E5")
             default: return Color(hex: "#C8A055")
+            }
+        case .celadon:
+            switch index % 4 {
+            case 0: return Color(hex: "#ECCB88")
+            case 1: return Color(hex: "#8AD0C8")
+            case 2: return Color(hex: "#F7FBF9")
+            default: return Color(hex: "#C89B54")
             }
         case .cat:
             switch index % 4 {
@@ -7390,7 +7415,7 @@ enum CelebrationThemeStyle: Equatable {
             return [Color(hex: "#4ADE80").opacity(0.55), Color(hex: "#22C55E").opacity(0.25), .clear]
         case .paper:
             return [Color(hex: "#C83E2B").opacity(0.35), Color(hex: "#C83E2B").opacity(0.12), .clear]
-        case .quenya, .astrolabe:
+        case .quenya, .astrolabe, .celadon:
             return [Color(hex: "#FFF6DE").opacity(0.65), Color(hex: "#E5B45B").opacity(0.38), .clear]
         default:
             return [Color.white.opacity(0.65), Color.weekyiiPrimaryLight.opacity(0.35), .clear]
@@ -7801,6 +7826,11 @@ struct TodayCompletedCelebrationCard: View {
                 .frame(width: 64, height: 64)
                 .foregroundStyle(Color(hex: "#E8C97E"))
 
+        case .celadon:
+            CeladonGlyphView(glyph: .lotusBowl)
+                .frame(width: 66, height: 66)
+                .foregroundStyle(Color(hex: "#ECCB88"))
+
         case .cat:
             CatGlyphView(glyph: .paw)
                 .frame(width: 64, height: 64)
@@ -7947,7 +7977,7 @@ struct TodayCompletedCelebrationCard: View {
                     .frame(width: particle.size, height: particle.size)
             }
 
-        case .paper:
+        case .paper, .celadon:
             Circle()
                 .fill(color)
                 .frame(width: particle.size * 0.85, height: particle.size * 0.85)

@@ -633,6 +633,8 @@ struct MindStampListView: View {
             return Color.dynamic(lightHex: "#EFE6D4", darkHex: "#332820")
         case .astrolabe:
             return Color.dynamic(lightHex: "#EEF3FA", darkHex: "#16233D")
+        case .celadon:
+            return Color.dynamic(lightHex: "#E5F1ED", darkHex: "#15292D")
         case .brutal:
             return Color.dynamic(lightHex: "#FFD43B", darkHex: "#222222")
         default:
@@ -647,6 +649,7 @@ struct MindStampListView: View {
         case .neon: return Color.dynamic(lightHex: "#0091A8", darkHex: "#00F0FF").opacity(0.7)
         case .quenya: return Color.dynamic(lightHex: "#A78346", darkHex: "#9D7944").opacity(0.75)
         case .astrolabe: return Color.dynamic(lightHex: "#B57D28", darkHex: "#D8A956").opacity(0.65)
+        case .celadon: return Color.dynamic(lightHex: "#B8893A", darkHex: "#DFB36B").opacity(0.65)
         default: return nil
         }
     }
@@ -664,7 +667,7 @@ struct MindStampListView: View {
             return .system(size: isDeck ? 21 : 17, weight: .semibold, design: .rounded)
         case .paper:
             return .system(size: isDeck ? 22 : 17, weight: .regular, design: .serif)
-        case .quenya, .astrolabe:
+        case .quenya, .astrolabe, .celadon:
             return .system(size: isDeck ? 22 : 17, weight: .medium, design: .serif)
         default:
             return .system(size: size, weight: .medium, design: skin.typography.titleDesign)
@@ -683,6 +686,11 @@ struct MindStampListView: View {
             AstrolabeGlyphView(glyph: .northStar)
                 .foregroundStyle(Color.dynamic(lightHex: "#B57D28", darkHex: "#E5B968").opacity(0.78))
                 .frame(width: size + 2, height: size + 2)
+                .accessibilityHidden(true)
+        case .celadon:
+            CeladonGlyphView(glyph: .lotusBowl)
+                .foregroundStyle(Color.dynamic(lightHex: "#1E5054", darkHex: "#DFB36B").opacity(0.80))
+                .frame(width: size + 3, height: size + 3)
                 .accessibilityHidden(true)
         case .quenya:
             HStack(spacing: 6) {

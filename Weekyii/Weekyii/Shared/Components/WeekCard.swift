@@ -208,8 +208,8 @@ fileprivate func weekCardAccentBar(
     accentColor: Color?,
     surface: ThemeSurfaceSkin
 ) -> some View {
-    if skin.glyphs == .lotr || skin.glyphs == .astrolabe {
-        // The basalt and astrolabe designs keep cards quiet; task type is shown in its chip.
+    if skin.glyphs == .lotr || skin.glyphs == .astrolabe || skin.glyphs == .celadon {
+        // The basalt, astrolabe, and celadon designs keep cards quiet; task type is shown in its chip.
         EmptyView()
     } else if surface.hidesAccentBar && surface.tintsWithAccent {
         // The accent is already the surface wash.

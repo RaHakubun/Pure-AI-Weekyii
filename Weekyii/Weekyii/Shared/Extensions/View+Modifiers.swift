@@ -125,14 +125,34 @@ struct ThemedSurfaceModifier: ViewModifier {
                     .padding(8)
             }
             if let kintsugi = skin.kintsugiCrackle {
-                // Exclusive Focus Hero Kintsugi gold seam anchored delicately along the
-                // lower-right edge (clear of top-right mode switch and bottom CTA text).
+                // Exclusive Focus Hero Song Imperial Indented-Corner (海棠委角) Kintsugi frame
+                // + delicate lower-right gold repaired seam.
                 Canvas { context, size in
                     let w = size.width
                     let h = size.height
                     guard w > 80, h > 60 else { return }
                     let gold = kintsugi.color
+                    let pad: CGFloat = 6.5
+                    let notch: CGFloat = 7.5
 
+                    // Stepped Song indented-corner inner border (委角金框)
+                    var frame = Path()
+                    frame.move(to: CGPoint(x: pad + notch, y: pad))
+                    frame.addLine(to: CGPoint(x: w - pad - notch, y: pad))
+                    frame.addLine(to: CGPoint(x: w - pad - notch, y: pad + notch))
+                    frame.addLine(to: CGPoint(x: w - pad, y: pad + notch))
+                    frame.addLine(to: CGPoint(x: w - pad, y: h - pad - notch))
+                    frame.addLine(to: CGPoint(x: w - pad - notch, y: h - pad - notch))
+                    frame.addLine(to: CGPoint(x: w - pad - notch, y: h - pad))
+                    frame.addLine(to: CGPoint(x: pad + notch, y: h - pad))
+                    frame.addLine(to: CGPoint(x: pad + notch, y: h - pad - notch))
+                    frame.addLine(to: CGPoint(x: pad, y: h - pad - notch))
+                    frame.addLine(to: CGPoint(x: pad, y: pad + notch))
+                    frame.addLine(to: CGPoint(x: pad + notch, y: pad + notch))
+                    frame.closeSubpath()
+                    context.stroke(frame, with: .color(gold.opacity(0.50)), lineWidth: 0.85)
+
+                    // Organic Kintsugi gold seam along the lower-right rim
                     var mainVein = Path()
                     mainVein.move(to: CGPoint(x: w, y: h * 0.44))
                     mainVein.addLine(to: CGPoint(x: w - 18, y: h * 0.54))
@@ -145,17 +165,17 @@ struct ThemedSurfaceModifier: ViewModifier {
 
                     context.stroke(
                         mainVein,
-                        with: .color(gold.opacity(0.22)),
+                        with: .color(gold.opacity(0.24)),
                         style: StrokeStyle(lineWidth: 2.8, lineCap: .round, lineJoin: .round)
                     )
                     context.stroke(
                         mainVein,
-                        with: .color(gold.opacity(0.58)),
+                        with: .color(gold.opacity(0.62)),
                         style: StrokeStyle(lineWidth: 0.95, lineCap: .round, lineJoin: .round)
                     )
                     context.stroke(
                         fineBranch,
-                        with: .color(gold.opacity(0.36)),
+                        with: .color(gold.opacity(0.38)),
                         style: StrokeStyle(lineWidth: 0.75, lineCap: .round, lineJoin: .round)
                     )
                 }

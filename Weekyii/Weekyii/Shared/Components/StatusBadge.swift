@@ -142,6 +142,31 @@ struct StatusBadge: View {
             .padding(.vertical, 3)
             .background(status.color.opacity(colorScheme == .dark ? 0.12 : 0.08), in: Capsule())
             .overlay(Capsule().strokeBorder(brass.opacity(0.45), lineWidth: 0.85))
+        case .celadonSeal:
+            let gold = badge.border?.color ?? Color.accentOrange
+            let plaque = RoundedRectangle(cornerRadius: 7, style: .continuous)
+            HStack(spacing: 5) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(status.color.opacity(colorScheme == .dark ? 0.24 : 0.15))
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .strokeBorder(gold.opacity(0.55), lineWidth: 0.75)
+                    CeladonGlyphView(glyph: CeladonGlyph(status: status))
+                        .frame(width: 11.5, height: 11.5)
+                        .foregroundStyle(status.color)
+                }
+                .frame(width: 18, height: 18)
+
+                Text(status.displayName)
+                    .font(.system(size: 11, weight: .semibold, design: .serif))
+                    .tracking(0.8)
+                    .foregroundStyle(status.color)
+            }
+            .padding(.leading, 4)
+            .padding(.trailing, 9)
+            .padding(.vertical, 3.5)
+            .background(status.color.opacity(colorScheme == .dark ? 0.12 : 0.07), in: plaque)
+            .overlay(plaque.strokeBorder(gold.opacity(0.48), lineWidth: 0.85))
         }
     }
 }

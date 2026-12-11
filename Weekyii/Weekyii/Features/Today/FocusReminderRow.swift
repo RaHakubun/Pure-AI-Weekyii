@@ -455,6 +455,10 @@ struct FocusReminderGlyph: View {
                 quenyaGlyph
             } else if skin.glyphs == .astrolabe {
                 astrolabeGlyph
+            } else if skin.glyphs == .celadon {
+                CeladonGlyphView(glyph: isArmed ? .incenseCenser : .teaCup)
+                    .frame(width: 16, height: 16)
+                    .foregroundStyle(tint)
             } else if skin.glyphs == .cat {
                 catGlyph
             } else if theme == .terminal {

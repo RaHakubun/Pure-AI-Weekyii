@@ -3278,6 +3278,10 @@ private struct VIPThemeGalleryCard: View {
                 AstrolabeGlyphView(glyph: .northStar)
                     .frame(width: 11, height: 11)
                     .foregroundStyle(primaryColor)
+            } else if skin.glyphs == .celadon {
+                CeladonGlyphView(glyph: .lotusBowl)
+                    .frame(width: 12, height: 12)
+                    .foregroundStyle(primaryColor)
             } else {
                 RoundedRectangle(cornerRadius: min(rowRadius, 1.5))
                     .fill(primaryColor)
@@ -3963,6 +3967,10 @@ struct SettingsIcon: View {
                     .foregroundStyle(ink)
             } else if skin.glyphs == .astrolabe, let glyph = AstrolabeGlyph(systemName: icon) {
                 AstrolabeGlyphView(glyph: glyph)
+                    .frame(width: 17, height: 17)
+                    .foregroundStyle(ink)
+            } else if skin.glyphs == .celadon, let glyph = CeladonGlyph(systemName: icon) {
+                CeladonGlyphView(glyph: glyph)
                     .frame(width: 17, height: 17)
                     .foregroundStyle(ink)
             } else {

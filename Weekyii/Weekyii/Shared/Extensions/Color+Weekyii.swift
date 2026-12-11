@@ -641,6 +641,8 @@ enum ThemeBadgeKind: Equatable {
     case legend
     /// Brass-rimmed astronomical dial pill with circular meridian mark (星轨).
     case celestialDial
+    /// Song Ru-ware porcelain medallion with Celadon vessel glyph and Kintsugi rim (青瓷).
+    case celadonSeal
 }
 
 struct ThemeBadgeSkin: Equatable {
@@ -1467,7 +1469,6 @@ extension ThemeSkin {
                         top: ThemeHexPair("#1D474B", "#183B3F"),
                         bottom: ThemeHexPair("#0E2629", "#0A1C1F")
                     ),
-                    tooling: ThemeHexPair("#DFB36B", "#DFB36B"),
                     kintsugiCrackle: ThemeHexPair("#EBC77F", "#F2D28E")
                 ),
                 ink: ThemeHexPair("#F4F8F7"),
@@ -1490,7 +1491,7 @@ extension ThemeSkin {
                     glows: false
                 )
             ),
-            badge: ThemeBadgeSkin(kind: .celestialDial, border: kintsugi),
+            badge: ThemeBadgeSkin(kind: .celadonSeal, border: kintsugi),
             section: ThemeSectionSkin(
                 count: .capsule,
                 rule: glazeBorder,
