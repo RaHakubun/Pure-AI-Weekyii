@@ -1470,46 +1470,60 @@ private struct CatStatusIllustration: View {
     }
 
     private struct Colors {
-        let wallTop, wallBottom, floor, skyTop, skyBottom, windowFrame, beam: Color
-        let cushion, cushionShade, fur, stripe, face, snore: Color
+        let wallTop, wallBottom, floor, skyTop, skyBottom, windowFrame, sill, beam: Color
+        let cushion, cushionShade, cushionStitch: Color
+        let furTop, furBottom, cream, stripe, innerEar, blush, nose, face, snore: Color
+        let pot, leaf, yarn: Color
 
         init(dark: Bool) {
             wallTop = Color(hex: dark ? "#2A211B" : "#FBE9D7")
             wallBottom = Color(hex: dark ? "#221B16" : "#F6DCC4")
-            floor = Color(hex: dark ? "#1E1814" : "#F0D2B8")
-            skyTop = Color(hex: dark ? "#1C2840" : "#CFE6EF")
-            skyBottom = Color(hex: dark ? "#2C3A56" : "#EAF4F2")
+            floor = Color(hex: dark ? "#1C1612" : "#EED0B4")
+            skyTop = Color(hex: dark ? "#1A253D" : "#C9E3EE")
+            skyBottom = Color(hex: dark ? "#2B3A56" : "#EDF6F4")
             windowFrame = Color(hex: dark ? "#685042" : "#FFFDF9")
-            beam = Color(hex: dark ? "#F7E7C6" : "#FFF6E6")
-            cushion = Color(hex: dark ? "#765049" : "#E8B3A1")
-            cushionShade = Color(hex: dark ? "#51362F" : "#DC9D88")
-            fur = Color(hex: dark ? "#D9824A" : "#EE9558")
-            stripe = Color(hex: dark ? "#A85A2C" : "#C96A33")
-            face = Color(hex: "#3A2015")
-            snore = Color(hex: dark ? "#C7B5A4" : "#A99686")
+            sill = Color(hex: dark ? "#543F33" : "#F3E4D5")
+            beam = Color(hex: dark ? "#F7E7C6" : "#FFF7E8")
+            cushion = Color(hex: dark ? "#7A534B" : "#EBB7A4")
+            cushionShade = Color(hex: dark ? "#51352E" : "#D99882")
+            cushionStitch = Color(hex: dark ? "#A87C72" : "#FFF4EC")
+            furTop = Color(hex: dark ? "#E8965A" : "#F7B072")
+            furBottom = Color(hex: dark ? "#C9703B" : "#E68446")
+            cream = Color(hex: dark ? "#EEDAC4" : "#FFF5E8")
+            stripe = Color(hex: dark ? "#9C4E22" : "#C4622B")
+            innerEar = Color(hex: dark ? "#C87D78" : "#F6ACA6")
+            blush = Color(hex: dark ? "#E87F7A" : "#F48A84")
+            nose = Color(hex: dark ? "#D9756E" : "#E37B74")
+            face = Color(hex: "#3E2216")
+            snore = Color(hex: dark ? "#D1BFB0" : "#A68E7B")
+            pot = Color(hex: dark ? "#8A543E" : "#D28666")
+            leaf = Color(hex: dark ? "#699C79" : "#78B288")
+            yarn = Color(hex: dark ? "#C99A7E" : "#F2C6A6")
         }
     }
 
     private func scene(time: TimeInterval) -> some View {
         let dark = colorScheme == .dark
         let colors = Colors(dark: dark)
-        let breath = 1 + 0.03 * CGFloat(sin(time * 1.2))
+        let breath = 1 + 0.032 * CGFloat(sin(time * 1.25))
+        let tailSway = CGFloat(sin(time * 1.5)) * 2.4
         return Canvas { context, size in
             // Aspect fill: the room always covers the frame, centred.
             let scale = max(size.width / 318, size.height / 104)
             context.translateBy(x: (size.width - 318 * scale) / 2, y: (size.height - 104 * scale) / 2)
             context.scaleBy(x: scale, y: scale)
 
-            // Wall and floor.
+            // 1. Wall, baseboard & floor
             let wall = Path(CGRect(x: -40, y: -20, width: 398, height: 104))
             context.fill(wall, with: .linearGradient(
                 Gradient(colors: [colors.wallTop, colors.wallBottom]),
                 startPoint: CGPoint(x: 0, y: 0), endPoint: CGPoint(x: 0, y: 84)
             ))
             context.fill(Path(CGRect(x: -40, y: 84, width: 398, height: 40)), with: .color(colors.floor))
+            context.fill(Path(CGRect(x: -40, y: 83, width: 398, height: 1.5)), with: .color(colors.cushionShade.opacity(0.28)))
 
-            // Window.
-            let window = CGRect(x: 192, y: 10, width: 96, height: 56)
+            // 2. Window & sill
+            let window = CGRect(x: 196, y: 9, width: 96, height: 55)
             let frame = Path(roundedRect: window.insetBy(dx: -4, dy: -4), cornerRadius: 10)
             context.fill(frame, with: .color(colors.windowFrame))
             let pane = Path(roundedRect: window, cornerRadius: 7)
@@ -1520,13 +1534,12 @@ private struct CatStatusIllustration: View {
             var sky = context
             sky.clip(to: pane)
             if dark {
-                // A crescent: a full disc with a second disc cut out of it.
                 sky.drawLayer { layer in
-                    layer.fill(Path(ellipseIn: CGRect(x: 252, y: 18, width: 18, height: 18)), with: .color(Color(hex: "#F7E7C6")))
+                    layer.fill(Path(ellipseIn: CGRect(x: 254, y: 17, width: 18, height: 18)), with: .color(Color(hex: "#F7E7C6")))
                     layer.blendMode = .destinationOut
-                    layer.fill(Path(ellipseIn: CGRect(x: 258, y: 14, width: 17, height: 17)), with: .color(.black))
+                    layer.fill(Path(ellipseIn: CGRect(x: 260, y: 13, width: 17, height: 17)), with: .color(.black))
                 }
-                for (x, y, r) in [(206.0, 22.0, 1.1), (222.0, 46.0, 0.8), (240.0, 16.0, 0.9), (278.0, 50.0, 1.0), (232.0, 30.0, 0.7)] {
+                for (x, y, r) in [(210.0, 21.0, 1.1), (226.0, 45.0, 0.8), (244.0, 15.0, 0.9), (280.0, 48.0, 1.0), (235.0, 29.0, 0.7)] {
                     let twinkle = 0.6 + 0.4 * sin(time * 1.3 + x)
                     sky.fill(
                         Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
@@ -1534,89 +1547,226 @@ private struct CatStatusIllustration: View {
                     )
                 }
             } else {
-                sky.fill(Path(ellipseIn: CGRect(x: 250, y: 18, width: 22, height: 22)), with: .color(Color(hex: "#FFE3A3")))
+                // Warm sun with soft halo
+                let sunC = CGPoint(x: 264, y: 27)
                 sky.fill(
-                    Path(roundedRect: CGRect(x: 204, y: 44, width: 30, height: 7), cornerRadius: 3.5),
-                    with: .color(.white.opacity(0.85))
+                    Path(ellipseIn: CGRect(x: sunC.x - 18, y: sunC.y - 18, width: 36, height: 36)),
+                    with: .radialGradient(Gradient(colors: [Color(hex: "#FFE3A3").opacity(0.65), .clear]), center: sunC, startRadius: 4, endRadius: 18)
                 )
+                sky.fill(Path(ellipseIn: CGRect(x: sunC.x - 10, y: sunC.y - 10, width: 20, height: 20)), with: .color(Color(hex: "#FFE39A")))
+                // Plump storybook cloud
+                let cloud = Color.white.opacity(0.90)
+                sky.fill(Path(roundedRect: CGRect(x: 206, y: 42, width: 30, height: 8), cornerRadius: 4), with: .color(cloud))
+                sky.fill(Path(ellipseIn: CGRect(x: 211, y: 37, width: 12, height: 10)), with: .color(cloud))
+                sky.fill(Path(ellipseIn: CGRect(x: 221, y: 39, width: 10, height: 9)), with: .color(cloud))
             }
-            // Mullions.
+            // Mullions & cozy sill
             var mullions = Path()
             mullions.move(to: CGPoint(x: window.midX, y: window.minY))
             mullions.addLine(to: CGPoint(x: window.midX, y: window.maxY))
             mullions.move(to: CGPoint(x: window.minX, y: window.midY))
             mullions.addLine(to: CGPoint(x: window.maxX, y: window.midY))
             context.stroke(mullions, with: .color(colors.windowFrame), lineWidth: 3)
+            context.fill(Path(roundedRect: CGRect(x: 188, y: 66, width: 112, height: 4.5), cornerRadius: 2.2), with: .color(colors.sill))
 
-            // The beam of light falling from the window onto the cushion.
+            // 3. Sunbeam & floating golden dust motes
             var beam = Path()
-            beam.move(to: CGPoint(x: 192, y: 66))
-            beam.addLine(to: CGPoint(x: 288, y: 66))
-            beam.addLine(to: CGPoint(x: 226, y: 100))
-            beam.addLine(to: CGPoint(x: 96, y: 100))
+            beam.move(to: CGPoint(x: 196, y: 70))
+            beam.addLine(to: CGPoint(x: 292, y: 70))
+            beam.addLine(to: CGPoint(x: 230, y: 104))
+            beam.addLine(to: CGPoint(x: 98, y: 104))
             beam.closeSubpath()
             context.fill(beam, with: .linearGradient(
-                Gradient(colors: [colors.beam.opacity(dark ? 0.10 : 0.70), colors.beam.opacity(0)]),
-                startPoint: CGPoint(x: 240, y: 66), endPoint: CGPoint(x: 160, y: 104)
+                Gradient(colors: [colors.beam.opacity(dark ? 0.11 : 0.72), colors.beam.opacity(0)]),
+                startPoint: CGPoint(x: 244, y: 70), endPoint: CGPoint(x: 164, y: 104)
             ))
+            for (mx, my, phaseOff) in [(214.0, 76.0, 0.0), (242.0, 82.0, 1.4), (192.0, 84.0, 2.7), (260.0, 75.0, 0.8)] {
+                let dy = CGFloat(sin(time * 0.9 + phaseOff)) * 2.2
+                let alpha = (dark ? 0.25 : 0.65) * (0.55 + 0.45 * sin(time * 1.1 + phaseOff))
+                context.fill(
+                    Path(ellipseIn: CGRect(x: mx - 1.2, y: my + dy - 1.2, width: 2.4, height: 2.4)),
+                    with: .color(colors.beam.opacity(alpha))
+                )
+            }
 
-            // Cushion.
-            context.fill(Path(ellipseIn: CGRect(x: 92, y: 78, width: 124, height: 22)), with: .color(colors.cushionShade))
-            context.fill(Path(ellipseIn: CGRect(x: 96, y: 74, width: 116, height: 18)), with: .color(colors.cushion))
+            // 4. Cozy left-side props: tiny potted sprout & yarn ball (balances the room!)
+            // Potted plant
+            context.fill(Path(ellipseIn: CGRect(x: 34, y: 85, width: 24, height: 6)), with: .color(Color.black.opacity(dark ? 0.22 : 0.07)))
+            var pot = Path()
+            pot.move(to: CGPoint(x: 37, y: 72))
+            pot.addLine(to: CGPoint(x: 55, y: 72))
+            pot.addLine(to: CGPoint(x: 52, y: 87))
+            pot.addLine(to: CGPoint(x: 40, y: 87))
+            pot.closeSubpath()
+            context.fill(pot, with: .color(colors.pot))
+            context.fill(Path(roundedRect: CGRect(x: 35.5, y: 69.5, width: 21, height: 4), cornerRadius: 1.8), with: .color(colors.pot))
+            var sprout = Path()
+            sprout.move(to: CGPoint(x: 46, y: 70))
+            sprout.addQuadCurve(to: CGPoint(x: 38, y: 58), control: CGPoint(x: 41, y: 64))
+            sprout.addQuadCurve(to: CGPoint(x: 46, y: 66), control: CGPoint(x: 46, y: 58))
+            sprout.move(to: CGPoint(x: 46, y: 70))
+            sprout.addQuadCurve(to: CGPoint(x: 55, y: 60), control: CGPoint(x: 51, y: 65))
+            sprout.addQuadCurve(to: CGPoint(x: 46, y: 67), control: CGPoint(x: 47, y: 59))
+            context.fill(sprout, with: .color(colors.leaf))
 
-            // The cat, breathing from the cushion up.
+            // Cute yarn ball & curled thread near cushion
+            context.fill(Path(ellipseIn: CGRect(x: 68, y: 84, width: 15, height: 5)), with: .color(Color.black.opacity(dark ? 0.18 : 0.06)))
+            context.fill(Path(ellipseIn: CGRect(x: 69, y: 75, width: 12, height: 12)), with: .color(colors.yarn))
+            var yarnLines = Path()
+            yarnLines.move(to: CGPoint(x: 71, y: 78)); yarnLines.addQuadCurve(to: CGPoint(x: 79, y: 84), control: CGPoint(x: 76, y: 78))
+            yarnLines.move(to: CGPoint(x: 71, y: 83)); yarnLines.addQuadCurve(to: CGPoint(x: 79, y: 78), control: CGPoint(x: 74, y: 83))
+            yarnLines.move(to: CGPoint(x: 78, y: 86)); yarnLines.addCurve(to: CGPoint(x: 91, y: 88), control1: CGPoint(x: 83, y: 90), control2: CGPoint(x: 87, y: 85))
+            context.stroke(yarnLines, with: .color(colors.cushionShade.opacity(0.65)), style: StrokeStyle(lineWidth: 1.0, lineCap: .round))
+
+            // 5. Plush knit cushion with soft floor shadow & stitch rim
+            context.fill(Path(ellipseIn: CGRect(x: 93, y: 83, width: 126, height: 18)), with: .color(Color.black.opacity(dark ? 0.28 : 0.08)))
+            context.fill(Path(ellipseIn: CGRect(x: 96, y: 76, width: 120, height: 22)), with: .color(colors.cushionShade))
+            context.fill(Path(ellipseIn: CGRect(x: 99, y: 72, width: 114, height: 19)), with: .color(colors.cushion))
+            context.stroke(
+                Path(ellipseIn: CGRect(x: 103, y: 74, width: 106, height: 15)),
+                with: .color(colors.cushionStitch.opacity(0.55)),
+                style: StrokeStyle(lineWidth: 1.0, dash: [3, 3])
+            )
+
+            // 6. The plump ginger tabby cat (breathing gently from the cushion up)
             var cat = context
             cat.translateBy(x: 0, y: 82)
             cat.scaleBy(x: 1, y: breath)
             cat.translateBy(x: 0, y: -82)
 
-            // Tail wrapped round the front.
-            var tail = Path()
-            tail.move(to: CGPoint(x: 192, y: 72))
-            tail.addCurve(to: CGPoint(x: 150, y: 84), control1: CGPoint(x: 204, y: 84), control2: CGPoint(x: 176, y: 88))
-            tail.addCurve(to: CGPoint(x: 140, y: 85), control1: CGPoint(x: 146, y: 84), control2: CGPoint(x: 143, y: 86))
-            // Body.
-            cat.fill(Path(ellipseIn: CGRect(x: 120, y: 54, width: 80, height: 30)), with: .color(colors.fur))
-            // Stripes over the back.
-            var stripes = Path()
-            for x in [154.0, 166.0, 178.0] {
-                stripes.move(to: CGPoint(x: x - 3, y: 56))
-                stripes.addQuadCurve(to: CGPoint(x: x + 1, y: 64), control: CGPoint(x: x + 2, y: 58))
-            }
-            cat.stroke(stripes, with: .color(colors.stripe), style: StrokeStyle(lineWidth: 2.6, lineCap: .round))
-            cat.stroke(tail, with: .color(colors.fur), style: StrokeStyle(lineWidth: 7, lineCap: .round))
-            var tailTip = Path()
-            tailTip.move(to: CGPoint(x: 146, y: 85))
-            tailTip.addLine(to: CGPoint(x: 140, y: 85))
-            cat.stroke(tailTip, with: .color(colors.stripe), style: StrokeStyle(lineWidth: 7, lineCap: .round))
-            // Head tucked on the leading end, with two ears.
-            var ears = Path()
-            ears.move(to: CGPoint(x: 113, y: 62))
-            ears.addLine(to: CGPoint(x: 114, y: 47))
-            ears.addLine(to: CGPoint(x: 124, y: 56))
-            ears.closeSubpath()
-            ears.move(to: CGPoint(x: 130, y: 55))
-            ears.addLine(to: CGPoint(x: 140, y: 47))
-            ears.addLine(to: CGPoint(x: 142, y: 62))
-            ears.closeSubpath()
-            cat.fill(ears, with: .color(colors.fur))
-            cat.fill(Path(ellipseIn: CGRect(x: 110, y: 53, width: 34, height: 28)), with: .color(colors.fur))
-            // Closed eyes and a small nose.
-            var eyes = Path()
-            eyes.move(to: CGPoint(x: 116, y: 66))
-            eyes.addQuadCurve(to: CGPoint(x: 123, y: 66), control: CGPoint(x: 119.5, y: 69))
-            eyes.move(to: CGPoint(x: 131, y: 66))
-            eyes.addQuadCurve(to: CGPoint(x: 138, y: 66), control: CGPoint(x: 134.5, y: 69))
-            cat.stroke(eyes, with: .color(colors.face), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
-            cat.fill(Path(ellipseIn: CGRect(x: 125.5, y: 70, width: 3, height: 2.2)), with: .color(colors.face))
+            // Plump gradient body
+            let bodyRect = CGRect(x: 122, y: 51, width: 78, height: 33)
+            cat.fill(
+                Path(ellipseIn: bodyRect),
+                with: .linearGradient(
+                    Gradient(colors: [colors.furTop, colors.furBottom]),
+                    startPoint: CGPoint(x: 150, y: 50),
+                    endPoint: CGPoint(x: 150, y: 85)
+                )
+            )
+            // Soft cream belly patch
+            cat.fill(Path(ellipseIn: CGRect(x: 136, y: 70, width: 42, height: 13)), with: .color(colors.cream.opacity(0.85)))
 
-            // Floating z z z, drifting up and fading out in turn.
+            // Soft tapered tabby stripes curving naturally over the back
+            var stripes = Path()
+            for (sx, len) in [(152.0, 9.0), (163.0, 11.0), (174.0, 9.5), (184.0, 7.0)] {
+                stripes.move(to: CGPoint(x: sx - 2, y: 53))
+                stripes.addQuadCurve(to: CGPoint(x: sx + 1.5, y: 53 + len), control: CGPoint(x: sx + 3.2, y: 53 + len * 0.4))
+            }
+            cat.stroke(stripes, with: .color(colors.stripe.opacity(0.82)), style: StrokeStyle(lineWidth: 2.8, lineCap: .round))
+
+            // Fluffy gently swaying curled tail wrapping gracefully in front
+            var tail = Path()
+            tail.move(to: CGPoint(x: 194, y: 70))
+            tail.addCurve(
+                to: CGPoint(x: 150, y: 84 + tailSway * 0.25),
+                control1: CGPoint(x: 207, y: 82),
+                control2: CGPoint(x: 178, y: 88)
+            )
+            tail.addCurve(
+                to: CGPoint(x: 141, y: 82 + tailSway * 0.55),
+                control1: CGPoint(x: 145, y: 84 + tailSway * 0.35),
+                control2: CGPoint(x: 143, y: 83 + tailSway * 0.45)
+            )
+            cat.stroke(tail, with: .color(colors.furBottom), style: StrokeStyle(lineWidth: 7.5, lineCap: .round))
+            // Cream tail tip & tabby rings
+            var tailTip = Path()
+            tailTip.move(to: CGPoint(x: 145, y: 83.2 + tailSway * 0.42))
+            tailTip.addLine(to: CGPoint(x: 141, y: 82 + tailSway * 0.55))
+            cat.stroke(tailTip, with: .color(colors.cream), style: StrokeStyle(lineWidth: 7.5, lineCap: .round))
+            var tailRings = Path()
+            tailRings.move(to: CGPoint(x: 162, y: 81.5)); tailRings.addLine(to: CGPoint(x: 164, y: 87))
+            tailRings.move(to: CGPoint(x: 174, y: 80.5)); tailRings.addLine(to: CGPoint(x: 176, y: 86))
+            cat.stroke(tailRings, with: .color(colors.stripe.opacity(0.75)), style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
+
+            // Soft rounded ears with blush-pink inner triangles
+            var outerEars = Path()
+            // Left ear
+            outerEars.move(to: CGPoint(x: 111, y: 61))
+            outerEars.addQuadCurve(to: CGPoint(x: 114, y: 44.5), control: CGPoint(x: 109.5, y: 50))
+            outerEars.addQuadCurve(to: CGPoint(x: 124.5, y: 53), control: CGPoint(x: 120.5, y: 45.5))
+            outerEars.closeSubpath()
+            // Right ear
+            outerEars.move(to: CGPoint(x: 130.5, y: 53))
+            outerEars.addQuadCurve(to: CGPoint(x: 141, y: 44.5), control: CGPoint(x: 134.5, y: 45.5))
+            outerEars.addQuadCurve(to: CGPoint(x: 144, y: 61), control: CGPoint(x: 145.5, y: 50))
+            outerEars.closeSubpath()
+            cat.fill(outerEars, with: .color(colors.furTop))
+
+            var innerEars = Path()
+            innerEars.move(to: CGPoint(x: 113.5, y: 57.5))
+            innerEars.addLine(to: CGPoint(x: 115.2, y: 48.5))
+            innerEars.addLine(to: CGPoint(x: 121.5, y: 54))
+            innerEars.closeSubpath()
+            innerEars.move(to: CGPoint(x: 133.5, y: 54))
+            innerEars.addLine(to: CGPoint(x: 139.8, y: 48.5))
+            innerEars.addLine(to: CGPoint(x: 141.5, y: 57.5))
+            innerEars.closeSubpath()
+            cat.fill(innerEars, with: .color(colors.innerEar.opacity(0.82)))
+
+            // Plump round head with warm sunlit fur gradient
+            let headRect = CGRect(x: 108, y: 51, width: 39, height: 30)
+            cat.fill(
+                Path(ellipseIn: headRect),
+                with: .linearGradient(
+                    Gradient(colors: [colors.furTop, colors.furBottom]),
+                    startPoint: CGPoint(x: 127, y: 50),
+                    endPoint: CGPoint(x: 127, y: 82)
+                )
+            )
+            // Forehead tabby ticks
+            var forehead = Path()
+            forehead.move(to: CGPoint(x: 127.5, y: 52.5)); forehead.addLine(to: CGPoint(x: 127.5, y: 57.5))
+            forehead.move(to: CGPoint(x: 123.5, y: 53.5)); forehead.addLine(to: CGPoint(x: 124.2, y: 57.5))
+            forehead.move(to: CGPoint(x: 131.5, y: 53.5)); forehead.addLine(to: CGPoint(x: 130.8, y: 57.5))
+            cat.stroke(forehead, with: .color(colors.stripe.opacity(0.75)), style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+
+            // Soft cream muzzle & cute tucked white-mitten front paws
+            cat.fill(Path(ellipseIn: CGRect(x: 118, y: 67, width: 19, height: 11)), with: .color(colors.cream.opacity(0.92)))
+            cat.fill(Path(ellipseIn: CGRect(x: 115, y: 76, width: 11, height: 6.5)), with: .color(colors.cream))
+            cat.fill(Path(ellipseIn: CGRect(x: 128, y: 76.5, width: 11, height: 6.5)), with: .color(colors.cream))
+
+            // Rosy blush cheeks
+            cat.fill(Path(ellipseIn: CGRect(x: 112.5, y: 66.5, width: 6.5, height: 4)), with: .color(colors.blush.opacity(0.45)))
+            cat.fill(Path(ellipseIn: CGRect(x: 136, y: 66.5, width: 6.5, height: 4)), with: .color(colors.blush.opacity(0.45)))
+
+            // Happy curved sleeping eyes (u u)
+            var eyes = Path()
+            eyes.move(to: CGPoint(x: 115.5, y: 64.5))
+            eyes.addQuadCurve(to: CGPoint(x: 122.5, y: 64.5), control: CGPoint(x: 119, y: 68))
+            eyes.move(to: CGPoint(x: 132.5, y: 64.5))
+            eyes.addQuadCurve(to: CGPoint(x: 139.5, y: 64.5), control: CGPoint(x: 136, y: 68))
+            cat.stroke(eyes, with: .color(colors.face), style: StrokeStyle(lineWidth: 1.55, lineCap: .round))
+
+            // Tiny pink nose + cozy ω smile
+            var nosePath = Path()
+            nosePath.move(to: CGPoint(x: 125.6, y: 68.2))
+            nosePath.addLine(to: CGPoint(x: 129.4, y: 68.2))
+            nosePath.addLine(to: CGPoint(x: 127.5, y: 70.5))
+            nosePath.closeSubpath()
+            cat.fill(nosePath, with: .color(colors.nose))
+
+            var mouth = Path()
+            mouth.move(to: CGPoint(x: 124.2, y: 71.8))
+            mouth.addQuadCurve(to: CGPoint(x: 127.5, y: 71.2), control: CGPoint(x: 125.8, y: 73.6))
+            mouth.addQuadCurve(to: CGPoint(x: 130.8, y: 71.8), control: CGPoint(x: 129.2, y: 73.6))
+            cat.stroke(mouth, with: .color(colors.face.opacity(0.85)), style: StrokeStyle(lineWidth: 1.15, lineCap: .round))
+
+            // Delicate curved whiskers on both sides
+            var whiskers = Path()
+            whiskers.move(to: CGPoint(x: 113, y: 67.5)); whiskers.addQuadCurve(to: CGPoint(x: 103.5, y: 66.2), control: CGPoint(x: 108, y: 66.4))
+            whiskers.move(to: CGPoint(x: 113, y: 70.2)); whiskers.addQuadCurve(to: CGPoint(x: 104, y: 71.5), control: CGPoint(x: 108.5, y: 70.6))
+            whiskers.move(to: CGPoint(x: 142, y: 67.5)); whiskers.addQuadCurve(to: CGPoint(x: 151.5, y: 66.2), control: CGPoint(x: 147, y: 66.4))
+            whiskers.move(to: CGPoint(x: 142, y: 70.2)); whiskers.addQuadCurve(to: CGPoint(x: 151, y: 71.5), control: CGPoint(x: 146.5, y: 70.6))
+            cat.stroke(whiskers, with: .color(colors.face.opacity(0.45)), style: StrokeStyle(lineWidth: 0.9, lineCap: .round))
+
+            // 7. Floating z z z, drifting up and fading out in turn
             for index in 0..<3 {
                 let phase = (time * 0.35 + Double(index) / 3).truncatingRemainder(dividingBy: 1)
                 let rise = CGFloat(phase) * 10
                 let alpha = time == 0 ? 0.85 - Double(index) * 0.2 : sin(phase * .pi)
-                let x = 104 - CGFloat(index) * 9
-                let y = 42 - CGFloat(index) * 9 - rise
+                let x = 101 - CGFloat(index) * 8.5
+                let y = 41 - CGFloat(index) * 8.5 - rise
                 context.draw(
                     Text(verbatim: "z")
                         .font(.system(size: 11 - CGFloat(index) * 1.5, weight: .heavy, design: .rounded))
