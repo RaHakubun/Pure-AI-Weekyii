@@ -5,15 +5,52 @@ enum ThemeStatusArtworkRenderingMode: Equatable {
     case staticImage
 }
 
+/// Visual-only console I/O entry displayed inside `TerminalStatusScene` on the Today screen.
+struct TerminalConsoleEntry: Identifiable, Equatable {
+    enum Tone: Equatable {
+        case cmd
+        case ok
+        case congrats
+        case warn
+    }
+
+    let id: UUID
+    let text: String
+    let tone: Tone
+
+    init(id: UUID = UUID(), text: String, tone: Tone = .cmd) {
+        self.id = id
+        self.text = text
+        self.tone = tone
+    }
+}
+
+/// Pure presentation snapshot driving live Terminal CMD I/O output & completion celebration.
+struct TerminalArtworkState: Equatable {
+    let entries: [TerminalConsoleEntry]
+    let dayStatus: DayStatus
+    let completedCount: Int
+
+    var isCelebration: Bool {
+        dayStatus == .completed
+    }
+}
+
 /// A single entry point for the framed narrative artwork shown in Today status cards.
 /// Business state stays in `TodayView`; this file owns theme-specific visual storytelling only.
 struct ThemeStatusArtwork: View {
     let theme: WeekTheme
     let renderingMode: ThemeStatusArtworkRenderingMode
+    var terminalState: TerminalArtworkState? = nil
 
-    init(theme: WeekTheme, renderingMode: ThemeStatusArtworkRenderingMode = .animated) {
+    init(
+        theme: WeekTheme,
+        renderingMode: ThemeStatusArtworkRenderingMode = .animated,
+        terminalState: TerminalArtworkState? = nil
+    ) {
         self.theme = theme
         self.renderingMode = renderingMode
+        self.terminalState = terminalState
     }
 
     var body: some View {
@@ -32,7 +69,11 @@ struct ThemeStatusArtwork: View {
             case .amber, .ocean, .forest, .rose, .lavender, .graphite, .mint, .midnight:
                 NarrativeThemeStatusIllustration(theme: theme, renderingMode: renderingMode)
             case .brutal, .neon, .paper, .terminal, .blueprint:
-                GeometricStatusIllustration(theme: theme, renderingMode: renderingMode)
+                GeometricStatusIllustration(
+                    theme: theme,
+                    renderingMode: renderingMode,
+                    terminalState: theme == .terminal ? terminalState : nil
+                )
             }
         }
         .accessibilityHidden(true)
@@ -161,6 +202,7 @@ private struct ThemeArtworkPalette {
 private struct GeometricStatusIllustration: View {
     let theme: WeekTheme
     let renderingMode: ThemeStatusArtworkRenderingMode
+    var terminalState: TerminalArtworkState? = nil
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -194,7 +236,13 @@ private struct GeometricStatusIllustration: View {
             case .paper:
                 PaperStatusScene(size: size, time: time, palette: palette)
             case .terminal:
-                TerminalStatusScene(size: size, time: time, palette: palette)
+                TerminalStatusScene(
+                    size: size,
+                    time: time,
+                    palette: palette,
+                    terminalState: terminalState,
+                    isAnimated: shouldAnimate
+                )
             case .blueprint:
                 DraftingStatusScene(size: size, time: time, palette: palette)
             default:
@@ -409,38 +457,146 @@ private struct PaperStatusScene: View {
     }
 }
 
-/// Phosphor console: clean CRT scanlines and a steady prompt cursor without fabricated progress meters.
+/// Phosphor console: live CMD I/O log stream on Today interactions, completion celebration banner,
+/// and a steady prompt fallback for static theme previews.
 private struct TerminalStatusScene: View {
     let size: CGSize
     let time: TimeInterval
     let palette: ThemeArtworkPalette
+    var terminalState: TerminalArtworkState? = nil
+    var isAnimated: Bool = false
+
+    @State private var typedCount: Int = 0
+    @State private var typingTask: Task<Void, Never>?
+
+    private var activeEntries: [TerminalConsoleEntry] {
+        guard let state = terminalState else { return [] }
+        if state.isCelebration {
+            let latestNonCongrats = state.entries.last(where: { $0.tone != .congrats })
+            let summary = TerminalConsoleEntry(
+                id: latestNonCongrats?.id ?? UUID(),
+                text: latestNonCongrats?.text ?? "[OK] done (\(state.completedCount)/\(state.completedCount))",
+                tone: .ok
+            )
+            let congrats = TerminalConsoleEntry(
+                id: UUID(),
+                text: "* EXIT 0 // ALL DONE · CONGRATS!",
+                tone: .congrats
+            )
+            return [
+                TerminalConsoleEntry(text: "$ focus.summary --verify", tone: .cmd),
+                summary,
+                congrats
+            ]
+        }
+        if state.entries.isEmpty {
+            return [
+                TerminalConsoleEntry(text: "> session.active", tone: .cmd),
+                TerminalConsoleEntry(text: "> _ready", tone: .ok)
+            ]
+        }
+        return Array(state.entries.suffix(3))
+    }
+
+    private var latestEntryId: UUID? {
+        terminalState?.entries.last?.id
+    }
 
     var body: some View {
         let grid = ArtworkGrid(size: size)
         let phosphor = Color(hex: "#33FF66")
+        let bright = Color(hex: "#D6FFE1")
         let text = Color(hex: "#8CFFA8")
         let dim = Color(hex: "#699C7A")
-        let fontSize = max(9.5, 11 * grid.s)
-        let cursorOn = (Int(time / 0.6) % 2) == 0
+        let amber = Color(hex: "#FFB000")
+        let fontSize = max(9.5, min(11, 10.5 * grid.s))
+        let cursorOn = (Int(time / 0.55) % 2) == 0
+        let isCelebration = terminalState?.isCelebration == true
+        let entries = activeEntries
 
         ZStack(alignment: .topLeading) {
             Color(hex: "#05100A")
 
-            VStack(alignment: .leading, spacing: fontSize * 0.75) {
-                Text(verbatim: "> session.active")
-                    .foregroundColor(dim)
-                HStack(spacing: 4) {
-                    Text(verbatim: "> _ready")
-                    Rectangle()
-                        .fill(phosphor)
-                        .frame(width: fontSize * 0.62, height: fontSize * 1.15)
-                        .opacity(cursorOn ? 1 : 0)
+            if let _ = terminalState {
+                VStack(alignment: .leading, spacing: fontSize * 0.42) {
+                    ForEach(Array(entries.enumerated()), id: \.offset) { index, entry in
+                        let isLast = index == entries.count - 1
+                        let renderedText: String = {
+                            guard isLast, isAnimated, typedCount > 0, typedCount < entry.text.count else {
+                                return entry.text
+                            }
+                            return String(entry.text.prefix(typedCount))
+                        }()
+
+                        let lineColor: Color = {
+                            if !isLast {
+                                return index == 0 ? dim : text.opacity(0.82)
+                            }
+                            switch entry.tone {
+                            case .cmd: return text
+                            case .ok: return phosphor
+                            case .congrats: return bright
+                            case .warn: return amber
+                            }
+                        }()
+
+                        HStack(spacing: 4) {
+                            Text(verbatim: renderedText)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                                .foregroundColor(lineColor)
+                                .fontWeight(entry.tone == .congrats ? .bold : .medium)
+
+                            if isLast {
+                                Rectangle()
+                                    .fill(entry.tone == .congrats ? bright : phosphor)
+                                    .frame(width: fontSize * 0.58, height: fontSize * 1.1)
+                                    .opacity(cursorOn ? 1 : 0)
+                            }
+                        }
+                    }
                 }
+                .font(.system(size: fontSize, weight: .medium, design: .monospaced))
+                .padding(.horizontal, 12 * grid.s)
+                .padding(.vertical, 10 * grid.s)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+
+                if isCelebration {
+                    let pulse = isAnimated ? (0.45 + 0.35 * sin(time * 2.8)) : 0.65
+                    VStack {
+                        HStack {
+                            Spacer()
+                            Text(verbatim: "[OK]")
+                                .font(.system(size: max(8.5, fontSize - 1), weight: .bold, design: .monospaced))
+                                .foregroundColor(phosphor.opacity(pulse))
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1.5)
+                                .overlay(
+                                    Rectangle()
+                                        .stroke(phosphor.opacity(pulse * 0.8), lineWidth: 0.75)
+                                )
+                        }
+                        Spacer()
+                    }
+                    .padding(8 * grid.s)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: fontSize * 0.75) {
+                    Text(verbatim: "> session.active")
+                        .foregroundColor(dim)
+                    HStack(spacing: 4) {
+                        Text(verbatim: "> _ready")
+                        Rectangle()
+                            .fill(phosphor)
+                            .frame(width: fontSize * 0.62, height: fontSize * 1.15)
+                            .opacity(cursorOn ? 1 : 0)
+                    }
+                }
+                .font(.system(size: fontSize, weight: .medium, design: .monospaced))
+                .foregroundColor(text)
+                .padding(.horizontal, 12 * grid.s)
+                .padding(.vertical, 12 * grid.s)
             }
-            .font(.system(size: fontSize, weight: .medium, design: .monospaced))
-            .foregroundColor(text)
-            .padding(.horizontal, 12 * grid.s)
-            .padding(.vertical, 12 * grid.s)
 
             Canvas { context, canvas in
                 var y: CGFloat = 0
@@ -449,8 +605,44 @@ private struct TerminalStatusScene: View {
                     y += 3
                 }
             }
+
+            if isCelebration {
+                Rectangle()
+                    .strokeBorder(phosphor.opacity(0.45), lineWidth: 1)
+            }
         }
         .frame(width: size.width, height: size.height)
+        .onChange(of: latestEntryId) { _, _ in
+            restartTypingAnimation()
+        }
+        .onDisappear {
+            typingTask?.cancel()
+            typingTask = nil
+        }
+    }
+
+    private func restartTypingAnimation() {
+        typingTask?.cancel()
+        typingTask = nil
+        guard isAnimated, let target = terminalState?.entries.last?.text else {
+            typedCount = 0
+            return
+        }
+        let total = target.count
+        guard total > 1 else {
+            typedCount = total
+            return
+        }
+        typedCount = 1
+        let stepNs: UInt64 = total > 24 ? 12_000_000 : 18_000_000
+        typingTask = Task { @MainActor in
+            for count in 2...total {
+                try? await Task.sleep(nanoseconds: stepNs)
+                guard !Task.isCancelled else { return }
+                typedCount = count
+            }
+            typedCount = 0
+        }
     }
 }
 

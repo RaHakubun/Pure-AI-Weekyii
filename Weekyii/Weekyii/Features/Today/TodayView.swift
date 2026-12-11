@@ -159,9 +159,14 @@ struct TodayView: View {
     @State private var isFocusStepsExpanded = false
     @State private var isFocusAttachmentsExpanded = false
     @AppStorage("todayCompletedZoneCollapsed") private var isCompletedZoneCollapsed = false
+    @AppStorage("weekyii.today.queueCompactGrouped") private var todayQueueCompactGrouped = true
+    @AppStorage("weekyii.today.queueSortStrategy") private var todayQueueSortStrategyRaw = QueueSortStrategy.quadrant.rawValue
     @State private var focusImagePreview: ImagePreviewItem?
     @State private var focusFilePreviewURL: FocusFilePreviewItem?
     @State private var taskForSuspend: TaskItem?
+    @State private var terminalConsoleEntries: [TerminalConsoleEntry] = []
+    @State private var terminalPreviousSnapshot: TerminalObservationSnapshot?
+    @State private var pendingTerminalVerb: (verb: String, at: Date)?
     
 
     var body: some View {
@@ -327,6 +332,7 @@ struct TodayView: View {
                     guard let viewModel else { return }
                     do {
                         try viewModel.moveTaskToSuspendedBox(task, countdownDays: countdownDays)
+                        noteTerminalAction("park \"\(task.title)\"", tone: .cmd)
                         taskForSuspend = nil
                     } catch {
                         taskForSuspend = nil
@@ -377,6 +383,9 @@ struct TodayView: View {
             }
             Button("确认后移") {
                 guard let viewModel else { return }
+                if let pending = pendingPostponeRequest {
+                    noteTerminalAction("postpone \"\(pending.taskTitle)\"", tone: .cmd)
+                }
                 confirmPostponeRequest(viewModel: viewModel)
             }
         } message: {
@@ -388,6 +397,9 @@ struct TodayView: View {
             }
             Button("创建并移动", role: .destructive) {
                 guard let viewModel else { return }
+                if let pending = pendingPostponeRequest {
+                    noteTerminalAction("postpone \"\(pending.taskTitle)\"", tone: .cmd)
+                }
                 confirmPostponeWithWeekCreation(viewModel: viewModel)
             }
         } message: {
@@ -397,12 +409,19 @@ struct TodayView: View {
 
     @ViewBuilder
     private func content(for day: DayModel, viewModel: TodayViewModel) -> some View {
+        let terminalSnapshot = currentTerminalSnapshot(for: day)
         TodayWeekSwitcher(selectedSection: $selectedSection, isPagingEnabled: false) {
             todayContent(day: day, viewModel: viewModel)
         } weekContent: {
             WeekOverviewContentView()
         }
-            .background(Color.clear)
+        .background(Color.clear)
+        .onAppear {
+            syncTerminalTelemetry(with: terminalSnapshot)
+        }
+        .onChange(of: terminalSnapshot) { _, newValue in
+            syncTerminalTelemetry(with: newValue)
+        }
     }
 
     private func todayContent(day: DayModel, viewModel: TodayViewModel) -> some View {
@@ -583,7 +602,14 @@ struct TodayView: View {
 
                 ThemeStatusArtwork(
                     theme: userSettings.selectedTheme,
-                    renderingMode: animationsActive ? .animated : .staticImage
+                    renderingMode: animationsActive ? .animated : .staticImage,
+                    terminalState: userSettings.selectedTheme == .terminal
+                        ? TerminalArtworkState(
+                            entries: terminalConsoleEntries,
+                            dayStatus: day.status,
+                            completedCount: day.completedTasks.count
+                        )
+                        : nil
                 )
                     .frame(maxWidth: .infinity)
                     .frame(height: 88)
@@ -1585,6 +1611,7 @@ struct TodayView: View {
                     if day.executionMode == .flexible {
                         Button {
                             do {
+                                noteTerminalAction("swap", tone: .cmd)
                                 try viewModel.exchangeFocusWithFirstDraft()
                             } catch {
                                 errorMessage = error.localizedDescription
@@ -1679,6 +1706,7 @@ struct TodayView: View {
 
             Button {
                 do {
+                    noteTerminalAction("done \"\(focusTask.title)\"", tone: .ok)
                     try viewModel.doneFocus()
                 } catch {
                     errorMessage = error.localizedDescription
@@ -1966,6 +1994,7 @@ struct TodayView: View {
                                 promoteImmediately: promoteImmediately
                             )
                         }
+                        noteTerminalAction("add \"\(title)\"", tone: .ok)
                         draftTaskEditorMode = nil
                     } catch {
                         errorMessage = error.localizedDescription
@@ -2010,6 +2039,7 @@ struct TodayView: View {
                                 attachments: attachments
                             )
                         }
+                        noteTerminalAction("edit \"\(title)\"", tone: .cmd)
                         draftTaskEditorMode = nil
                     } catch {
                         errorMessage = error.localizedDescription
@@ -2019,6 +2049,199 @@ struct TodayView: View {
         }
     }
     
+    private struct TerminalObservationSnapshot: Equatable {
+        let dayId: String
+        let status: DayStatus
+        let focusTaskId: UUID?
+        let focusTitle: String?
+        let completedCount: Int
+        let frozenCount: Int
+        let draftCount: Int
+        let killTimeHour: Int
+        let killTimeMinute: Int
+        let executionModeRaw: String
+        let queueSortStrategyRaw: String
+        let queueCompactGrouped: Bool
+        let isDraftZoneUnlocked: Bool
+        let focusReminderArmed: Bool
+        let selectedSection: TodaySection
+        let selectedThemeRaw: String
+    }
+
+    private func currentTerminalSnapshot(for day: DayModel) -> TerminalObservationSnapshot {
+        TerminalObservationSnapshot(
+            dayId: day.dayId,
+            status: day.status,
+            focusTaskId: day.focusTask?.id,
+            focusTitle: day.focusTask?.title,
+            completedCount: day.completedTasks.count,
+            frozenCount: day.frozenTasks.count,
+            draftCount: day.sortedDraftTasks.count,
+            killTimeHour: day.killTimeHour,
+            killTimeMinute: day.killTimeMinute,
+            executionModeRaw: day.executionMode.rawValue,
+            queueSortStrategyRaw: todayQueueSortStrategyRaw,
+            queueCompactGrouped: todayQueueCompactGrouped,
+            isDraftZoneUnlocked: day.isDraftZoneUnlocked,
+            focusReminderArmed: focusReminder.isArmed,
+            selectedSection: selectedSection,
+            selectedThemeRaw: userSettings.selectedThemeRaw
+        )
+    }
+
+    private func noteTerminalAction(
+        _ command: String,
+        tone: TerminalConsoleEntry.Tone = .cmd
+    ) {
+        pendingTerminalVerb = (command, Date())
+        appendTerminalLine("$ \(command)", tone: tone)
+    }
+
+    private func appendTerminalLine(_ text: String, tone: TerminalConsoleEntry.Tone) {
+        if terminalConsoleEntries.last?.text == text && terminalConsoleEntries.last?.tone == tone {
+            return
+        }
+        terminalConsoleEntries.append(TerminalConsoleEntry(text: text, tone: tone))
+        if terminalConsoleEntries.count > 6 {
+            terminalConsoleEntries.removeFirst(terminalConsoleEntries.count - 6)
+        }
+    }
+
+    private func syncTerminalTelemetry(with current: TerminalObservationSnapshot) {
+        guard let previous = terminalPreviousSnapshot, previous.dayId == current.dayId else {
+            terminalPreviousSnapshot = current
+            terminalConsoleEntries = []
+            switch current.status {
+            case .completed:
+                appendTerminalLine("$ focus.summary --verify", tone: .cmd)
+                appendTerminalLine("[OK] done (\(current.completedCount)/\(current.completedCount))", tone: .ok)
+                appendTerminalLine("* EXIT 0 // ALL DONE · CONGRATS!", tone: .congrats)
+            case .execute:
+                appendTerminalLine("> session \(current.dayId) [exec]", tone: .cmd)
+                if let focus = current.focusTitle {
+                    appendTerminalLine("> focus: \(focus)", tone: .ok)
+                } else {
+                    appendTerminalLine("> _ready", tone: .ok)
+                }
+            case .draft:
+                appendTerminalLine("> session \(current.dayId) [draft]", tone: .cmd)
+                appendTerminalLine("> queued: \(current.draftCount) items", tone: .ok)
+            case .expired:
+                appendTerminalLine("[ERR] \(current.dayId) · expired", tone: .warn)
+            case .empty:
+                appendTerminalLine("> session.active", tone: .cmd)
+                appendTerminalLine("> _ready", tone: .ok)
+            }
+            return
+        }
+
+        terminalPreviousSnapshot = current
+
+        let hasRecentDirectVerb: Bool = {
+            guard let pending = pendingTerminalVerb else { return false }
+            return Date().timeIntervalSince(pending.at) < 0.75
+        }()
+
+        if previous.selectedThemeRaw != current.selectedThemeRaw,
+           current.selectedThemeRaw == WeekTheme.terminal.rawValue {
+            appendTerminalLine("> attach tty0 // \(current.status.rawValue)", tone: .cmd)
+            if current.status == .completed {
+                appendTerminalLine("[OK] done (\(current.completedCount)/\(current.completedCount))", tone: .ok)
+                appendTerminalLine("* EXIT 0 // ALL DONE · CONGRATS!", tone: .congrats)
+            } else if let focus = current.focusTitle {
+                appendTerminalLine("> focus: \(focus)", tone: .ok)
+            }
+            return
+        }
+
+        if current.status == .completed && previous.status != .completed {
+            if !hasRecentDirectVerb {
+                let title = previous.focusTitle ?? "task"
+                appendTerminalLine("[OK] done \"\(title)\"", tone: .ok)
+            }
+            appendTerminalLine("* EXIT 0 // ALL DONE · CONGRATS!", tone: .congrats)
+            return
+        }
+
+        if current.completedCount > previous.completedCount {
+            if !hasRecentDirectVerb {
+                let title = previous.focusTitle ?? "task"
+                appendTerminalLine("[OK] done \"\(title)\"", tone: .ok)
+            }
+            if let nextFocus = current.focusTitle {
+                appendTerminalLine("> next: \(nextFocus)", tone: .cmd)
+            }
+            return
+        }
+
+        if previous.status == .draft && current.status == .execute {
+            appendTerminalLine("$ exec start", tone: .cmd)
+            if let focus = current.focusTitle {
+                appendTerminalLine("[OK] focus: \(focus)", tone: .ok)
+            }
+            return
+        }
+
+        if current.status == .expired && previous.status != .expired {
+            appendTerminalLine("[ERR] killtime reached · expired", tone: .warn)
+            return
+        }
+
+        if current.focusTaskId != previous.focusTaskId {
+            if let focus = current.focusTitle {
+                appendTerminalLine("> focus -> \(focus)", tone: .ok)
+            } else {
+                appendTerminalLine("> focus cleared", tone: .cmd)
+            }
+            return
+        }
+
+        if current.executionModeRaw != previous.executionModeRaw {
+            let label = current.executionModeRaw == ExecutionMode.flexible.rawValue ? "flex" : "strict"
+            appendTerminalLine("$ mode -> [\(label)]", tone: .ok)
+        }
+
+        if current.killTimeHour != previous.killTimeHour || current.killTimeMinute != previous.killTimeMinute {
+            let formatted = String(format: "%02d:%02d", current.killTimeHour, current.killTimeMinute)
+            appendTerminalLine("$ killtime -> \(formatted)", tone: .ok)
+        }
+
+        if current.draftCount != previous.draftCount || current.frozenCount != previous.frozenCount {
+            if !hasRecentDirectVerb {
+                if current.status == .draft {
+                    appendTerminalLine("$ draft.sync [\(current.draftCount) items]", tone: .cmd)
+                } else {
+                    appendTerminalLine("$ queue [\(current.frozenCount) frozen]", tone: .cmd)
+                }
+            }
+        }
+
+        if current.queueSortStrategyRaw != previous.queueSortStrategyRaw {
+            appendTerminalLine("$ sort -> \(current.queueSortStrategyRaw)", tone: .cmd)
+        }
+
+        if current.queueCompactGrouped != previous.queueCompactGrouped {
+            appendTerminalLine("$ layout -> \(current.queueCompactGrouped ? "grouped" : "flat")", tone: .cmd)
+        }
+
+        if current.isDraftZoneUnlocked != previous.isDraftZoneUnlocked {
+            appendTerminalLine("$ draft.lock -> \(current.isDraftZoneUnlocked ? "open" : "locked")", tone: .cmd)
+        }
+
+        if current.focusReminderArmed != previous.focusReminderArmed {
+            appendTerminalLine(
+                current.focusReminderArmed
+                    ? "$ timer --armed \(userSettings.focusReminderMinutes)m"
+                    : "$ timer --off",
+                tone: .cmd
+            )
+        }
+
+        if current.selectedSection != previous.selectedSection {
+            appendTerminalLine(current.selectedSection == .week ? "$ cd ~/week" : "$ cd ~/today", tone: .cmd)
+        }
+    }
+
     private func formatDate(_ dayId: String) -> String {
         guard let date = Self.dayIDFormatter.date(from: dayId) else { return dayId }
         return Self.longDateFormatter.string(from: date)
