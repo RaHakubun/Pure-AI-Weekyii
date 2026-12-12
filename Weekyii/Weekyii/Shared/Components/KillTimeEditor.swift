@@ -734,12 +734,23 @@ private struct KillTimeFlameLayer: View {
             let _ = paletteIdentity
             let pressure = KillTimeFlameBackground.visualIntensity(deadline: deadline, at: context.date, selectableRange: selectableRange)
             let animationTime = clock.time(at: context.date)
-            KillTimeFireCanvas(
-                intensity: easedPressure(target: pressure, time: animationTime),
-                time: animationTime,
-                ceiling: ceiling,
-                palette: KillTimeFirePalette(theme: WeekTheme.activeTheme, isDark: colorScheme == .dark)
-            )
+            let activeTheme = WeekTheme.activeTheme
+            let currentIntensity = easedPressure(target: pressure, time: animationTime)
+            if activeTheme == .terminal {
+                KillTimeCodeFlameCanvas(
+                    intensity: currentIntensity,
+                    time: animationTime,
+                    ceiling: ceiling,
+                    isDark: colorScheme == .dark
+                )
+            } else {
+                KillTimeFireCanvas(
+                    intensity: currentIntensity,
+                    time: animationTime,
+                    ceiling: ceiling,
+                    palette: KillTimeFirePalette(theme: activeTheme, isDark: colorScheme == .dark)
+                )
+            }
         }
         .onAppear { clock.setRunning(shouldAnimate, at: .now) }
         .onScrollVisibilityChange(threshold: 0.05) { isVisible = $0 }
@@ -920,6 +931,168 @@ struct KillTimeFireCanvas: View {
                 .init(color: .black.opacity(0.60 + 0.40 * urgency), location: 0.36),
                 .init(color: .black,              location: 0.56),
                 .init(color: .black,              location: 1.00)
+            ], startPoint: .top, endPoint: .bottom)
+        }
+        .clipped()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// 终端 VIP 主题专属：复用 `KillTimeFireField` 三层火舌物理场，以绿色等宽 `0`/`1` 字符
+/// 光栅化出向上舔舐跃动的代码火焰与上飘数字火星，紧迫度曲线与真实火焰完全一致。
+struct KillTimeCodeFlameCanvas: View {
+    let intensity: Double
+    let time: TimeInterval
+    let ceiling: KillTimeFlameCeiling?
+    let isDark: Bool
+
+    var body: some View {
+        Canvas { context, size in
+            guard size.width > 0, size.height > 0 else { return }
+            let pressure = min(max(intensity, 0), 1)
+            guard pressure > 0.005 else { return }
+
+            // ── 1. 复用三层真实火焰轮廓 ──────────────────────────────────────
+            func silhouettePath(
+                tongues: [KillTimeFireField.Tongue],
+                bedHeight: CGFloat
+            ) -> Path {
+                var path = Path(CGRect(
+                    x: 0,
+                    y: size.height - bedHeight,
+                    width: size.width,
+                    height: bedHeight + 2
+                ))
+                for tongue in tongues {
+                    path.addPath(KillTimeFireField.flamePath(tongue))
+                }
+                return path
+            }
+
+            let outerTongues = KillTimeFireField.tongues(
+                size: size, time: time, intensity: pressure, ceiling: ceiling, plane: .outer
+            )
+            let middleTongues = KillTimeFireField.tongues(
+                size: size, time: time, intensity: pressure, ceiling: ceiling, plane: .middle
+            )
+            let coreTongues = KillTimeFireField.tongues(
+                size: size, time: time, intensity: pressure, ceiling: ceiling, plane: .core
+            )
+
+            let baseBed = min(size.height * 0.16, 6 + pressure * 12)
+            let outerPath = silhouettePath(tongues: outerTongues, bedHeight: baseBed)
+            let middlePath = silhouettePath(tongues: middleTongues, bedHeight: baseBed * KillTimeFireField.Plane.middle.heightScale)
+            let corePath = silhouettePath(tongues: coreTongues, bedHeight: baseBed * KillTimeFireField.Plane.core.heightScale)
+
+            // ── 2. 柔和的底层荧光热晕（保持清爽明快，不发暗不阴森） ───────────
+            let glowColor = Color(hex: isDark ? "18B84E" : "22B055")
+            context.drawLayer { glowCtx in
+                glowCtx.addFilter(.blur(radius: 12 + 8 * pressure))
+                glowCtx.fill(
+                    outerPath,
+                    with: .color(glowColor.opacity((isDark ? 0.22 : 0.11) * pressure))
+                )
+            }
+
+            // ── 3. 预解析 0/1 等宽字符（三档热力色 + 火星色） ────────────────
+            let coreFont = Font.system(size: 9.5, weight: .bold, design: .monospaced)
+            let bodyFont = Font.system(size: 9.2, weight: .bold, design: .monospaced)
+            let outerFont = Font.system(size: 8.8, weight: .semibold, design: .monospaced)
+            let emberFont = Font.system(size: 8.5, weight: .semibold, design: .monospaced)
+
+            let coreColor = Color(hex: isDark ? "DEFFE8" : "0F5C2A").opacity(isDark ? 0.96 : 0.94)
+            let bodyColor = Color(hex: isDark ? "33FF66" : "1E9948").opacity(isDark ? 0.90 : 0.84)
+            let outerColor = Color(hex: isDark ? "18B84E" : "4AC472").opacity(isDark ? 0.68 : 0.64)
+            let emberColor = Color(hex: isDark ? "6EFF9B" : "1F9447")
+
+            let core0 = context.resolve(Text("0").font(coreFont).foregroundStyle(coreColor))
+            let core1 = context.resolve(Text("1").font(coreFont).foregroundStyle(coreColor))
+            let body0 = context.resolve(Text("0").font(bodyFont).foregroundStyle(bodyColor))
+            let body1 = context.resolve(Text("1").font(bodyFont).foregroundStyle(bodyColor))
+            let outer0 = context.resolve(Text("0").font(outerFont).foregroundStyle(outerColor))
+            let outer1 = context.resolve(Text("1").font(outerFont).foregroundStyle(outerColor))
+            let ember0 = context.resolve(Text("0").font(emberFont).foregroundStyle(emberColor))
+            let ember1 = context.resolve(Text("1").font(emberFont).foregroundStyle(emberColor))
+
+            // ── 4. 等宽网格光栅化：用上升对流的 0/1 构筑火焰实体 ─────────────
+            let cellW: CGFloat = 7.4
+            let cellH: CGFloat = 9.8
+            let cols = max(1, Int(ceil(size.width / cellW)))
+            let rows = max(1, Int(ceil(size.height / cellH)))
+            let outerBounds = outerPath.boundingRect
+            // 热对流上升速率随紧迫度提升
+            let riseSpeed = 4.2 + pressure * 6.0
+
+            for col in 0..<cols {
+                let x = (CGFloat(col) + 0.5) * cellW
+                guard x >= outerBounds.minX - cellW, x <= outerBounds.maxX + cellW else { continue }
+
+                // 每列独立相位与上升偏移，让 0/1 顺着火舌自然向上流动
+                let colPhase = Double((col * 37) % 23) * 0.27
+                let scrollRow = Int(floor(time * riseSpeed + colPhase))
+
+                for row in 0..<rows {
+                    let y = size.height - (CGFloat(row) + 0.5) * cellH
+                    guard y >= outerBounds.minY - cellH else { break }
+
+                    let pt = CGPoint(x: x, y: y)
+                    guard outerPath.contains(pt) else { continue }
+
+                    // 确定性位哈希：字符向上对流，焰心处额外带轻微闪烁翻转
+                    let convectedRow = row - scrollRow
+                    let hash = (col &* 73856093) ^ (convectedRow &* 19349663)
+                    let isOne: Bool
+
+                    if corePath.contains(pt) {
+                        let flicker = Int(floor(time * (6.0 + pressure * 5.0))) &+ col
+                        isOne = ((hash ^ (flicker &* 83492791)) & 1) == 0
+                        context.draw(isOne ? core1 : core0, at: pt, anchor: .center)
+                    } else if middlePath.contains(pt) {
+                        isOne = (hash & 1) == 0
+                        context.draw(isOne ? body1 : body0, at: pt, anchor: .center)
+                    } else {
+                        // 外焰边缘保持少量呼吸空隙，让字符火尖更有层次感
+                        if ((hash >> 2) & 3) == 0 && row > 2 { continue }
+                        isOne = (hash & 1) == 0
+                        context.draw(isOne ? outer1 : outer0, at: pt, anchor: .center)
+                    }
+                }
+            }
+
+            // ── 5. 上飘 0/1 数字火星 ─────────────────────────────────────────
+            let urgency = 0.15 * pressure + 0.85 * KillTimeFireField.urgencyBoost(pressure)
+            let t = time * KillTimeFireField.motionRate
+            for index in 0..<14 {
+                let seed = Double(index)
+                let period = 1.9 + seed * 0.115
+                let cycle = t / period + seed * 0.618034
+                let life = cycle - floor(cycle)
+                let xFraction = CGFloat((sin(seed * 7.3 + 1.1) + 1) / 2)
+                let baseX = size.width * (0.08 + 0.86 * xFraction) + sin(t * 1.3 + seed) * 4
+                let limit = KillTimeFireField.ceiling(at: baseX, size: size, profile: ceiling)
+                let maxRise = limit * (0.28 + urgency * 0.72)
+                let riseY = size.height - maxRise * CGFloat(life)
+                let driftX = baseX + sin(t * 2.0 + seed * 3.7) * 5 * CGFloat(life)
+                let alpha = min(life * 4, 1) * max(0, 1 - (life - 0.58) / 0.42) * urgency * (isDark ? 0.92 : 0.78)
+                guard alpha > 0.04 else { continue }
+
+                let bitIsOne = ((index + Int(floor(cycle))) & 1) == 0
+                context.drawLayer { sparkCtx in
+                    sparkCtx.opacity = alpha
+                    sparkCtx.draw(bitIsOne ? ember1 : ember0, at: CGPoint(x: driftX, y: riseY), anchor: .center)
+                }
+            }
+        }
+        // 与原火焰一致的顶部柔和淡出，避免字符在卡片上沿硬裁切
+        .mask(alignment: .bottom) {
+            let urgency = KillTimeFireField.urgencyBoost(intensity)
+            LinearGradient(stops: [
+                .init(color: .clear, location: 0.00),
+                .init(color: .clear, location: max(0, 0.12 - 0.10 * urgency)),
+                .init(color: .black.opacity(0.65 + 0.35 * urgency), location: 0.36),
+                .init(color: .black, location: 0.56),
+                .init(color: .black, location: 1.00)
             ], startPoint: .top, endPoint: .bottom)
         }
         .clipped()
