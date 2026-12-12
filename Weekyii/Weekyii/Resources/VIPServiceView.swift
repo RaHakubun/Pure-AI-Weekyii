@@ -1079,7 +1079,7 @@ private struct VIPBenefitCard: View {
         case .themes: return String(localized: "vip.feature.themes.title", defaultValue: "VIP 主题")
         case .flexibleMode: return String(localized: "vip.feature.flexible.title", defaultValue: "灵动模式")
         case .cloudSync: return String(localized: "vip.feature.cloud.title", defaultValue: "iCloud 同步")
-        case .unlimitedExtensions: return String(localized: "vip.feature.unlimited.title", defaultValue: "无限项目与习惯")
+        case .unlimitedExtensions: return String(localized: "vip.feature.unlimited.title", defaultValue: "无限扩展容量")
         }
     }
 
@@ -1092,7 +1092,7 @@ private struct VIPBenefitCard: View {
         case .cloudSync:
             return String(localized: "vip.benefit.cloud", defaultValue: "iPhone 与 iPad 无缝同步")
         case .unlimitedExtensions:
-            return String(localized: "vip.benefit.unlimited", defaultValue: "突破各 5 个上限，承载长期目标")
+            return String(localized: "vip.benefit.unlimited", defaultValue: "项目、习惯、悬置箱与呆胶布均不限数量")
         }
     }
 

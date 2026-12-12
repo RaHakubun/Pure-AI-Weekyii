@@ -17223,13 +17223,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Beyond 5 each, built for long-term goals"
+            "value" : "No limits on Projects, Habits, Suspended & Stamps"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "突破各 5 个上限，承载长期目标"
+            "value" : "项目、习惯、悬置箱与呆胶布均不限数量"
           }
         }
       }
@@ -17847,13 +17847,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Unlimited Projects & Habits"
+            "value" : "Unlimited Extensions"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无限项目与习惯"
+            "value" : "无限扩展容量"
           }
         }
       }
