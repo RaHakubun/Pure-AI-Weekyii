@@ -534,6 +534,7 @@ private struct SuspendedTasksFullView: View {
 
     @State private var viewModel: ExtensionsViewModel
     @State private var showingCreateSheet = false
+    @State private var showingQuotaPaywall = false
     @State private var editingTask: SuspendedTaskItem?
     @State private var deletingTask: SuspendedTaskItem?
     @State private var assigningTask: SuspendedTaskItem?
@@ -590,7 +591,7 @@ private struct SuspendedTasksFullView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("新增") {
-                    showingCreateSheet = true
+                    requestCreateSuspendedTask()
                 }
                 .accessibilityIdentifier("suspendedCreateButton")
             }
@@ -617,6 +618,11 @@ private struct SuspendedTasksFullView: View {
                     steps: steps,
                     attachments: attachments
                 )
+            }
+        }
+        .sheet(isPresented: $showingQuotaPaywall) {
+            NavigationStack {
+                VIPServiceView(highlightedFeature: .unlimitedExtensions, showsCloseButton: true)
             }
         }
         .sheet(item: $editingTask, onDismiss: {
@@ -714,7 +720,7 @@ private struct SuspendedTasksFullView: View {
                     .multilineTextAlignment(.center)
 
                 Button("新增悬置任务") {
-                    showingCreateSheet = true
+                    requestCreateSuspendedTask()
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(.suspendedModuleTint)
@@ -725,9 +731,20 @@ private struct SuspendedTasksFullView: View {
         }
     }
 
+    private func requestCreateSuspendedTask() {
+        if VIPQuotaPolicy.canCreateSuspendedTask(
+            suspendedTaskCount: viewModel.suspendedTasks.count,
+            hasVIP: settings.hasVIPAccess
+        ) {
+            showingCreateSheet = true
+        } else {
+            showingQuotaPaywall = true
+        }
+    }
+
     private var footerCreateButton: some View {
         Button("新增悬置任务") {
-            showingCreateSheet = true
+            requestCreateSuspendedTask()
         }
         .font(.system(size: 14, weight: .semibold))
         .foregroundColor(.white)
@@ -4194,6 +4211,7 @@ private struct ProjectTileDropDelegate: DropDelegate {
 private struct MindStampsFullView: View {
     @State var viewModel: MindStampViewModel
     @State private var showingEditor = false
+    @State private var showingQuotaPaywall = false
     @AppStorage("mindStampBrowseMode") private var persistedBrowseModeRaw: String = MindStampBrowseMode.list.rawValue
     @State private var uiTestBrowseModeRaw: String = MindStampBrowseMode.list.rawValue
     @EnvironmentObject private var settings: UserSettings
@@ -4278,7 +4296,7 @@ private struct MindStampsFullView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
-                    showingEditor = true
+                    requestCreateMindStamp()
                 } label: {
                     Image(systemName: "plus.circle.fill")
                         .font(.system(size: 20, weight: .semibold))
@@ -4293,6 +4311,22 @@ private struct MindStampsFullView: View {
             viewModel.refresh()
         }) {
             MindStampEditorSheet(viewModel: viewModel)
+        }
+        .sheet(isPresented: $showingQuotaPaywall) {
+            NavigationStack {
+                VIPServiceView(highlightedFeature: .unlimitedExtensions, showsCloseButton: true)
+            }
+        }
+    }
+
+    private func requestCreateMindStamp() {
+        if VIPQuotaPolicy.canCreateMindStamp(
+            mindStampCount: viewModel.stamps.count,
+            hasVIP: settings.hasVIPAccess
+        ) {
+            showingEditor = true
+        } else {
+            showingQuotaPaywall = true
         }
     }
 

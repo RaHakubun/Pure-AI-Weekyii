@@ -26,7 +26,9 @@ struct ExtensionsView: View {
     @State private var mindStampViewModel: MindStampViewModel?
     @State private var selectedTab: ExtensionTab = .projects
     @State private var showingCreateSheet = false
+    @EnvironmentObject private var settings: UserSettings
     @State private var showingMindStampEditor = false
+    @State private var showingQuotaPaywall = false
     @State private var addingTaskProject: ProjectModel?
     @State private var errorMessage: String?
 
@@ -57,7 +59,12 @@ struct ExtensionsView: View {
                 if selectedTab == .mindStamps {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button {
-                            showingMindStampEditor = true
+                            let count = mindStampViewModel?.stamps.count ?? 0
+                            if VIPQuotaPolicy.canCreateMindStamp(mindStampCount: count, hasVIP: settings.hasVIPAccess) {
+                                showingMindStampEditor = true
+                            } else {
+                                showingQuotaPaywall = true
+                            }
                         } label: {
                             Image(systemName: "plus.circle.fill")
                                 .font(.system(size: 20, weight: .semibold))
@@ -88,6 +95,11 @@ struct ExtensionsView: View {
             }) {
                 if let mindStampViewModel {
                     MindStampEditorSheet(viewModel: mindStampViewModel)
+                }
+            }
+            .sheet(isPresented: $showingQuotaPaywall) {
+                NavigationStack {
+                    VIPServiceView(highlightedFeature: .unlimitedExtensions, showsCloseButton: true)
                 }
             }
         }

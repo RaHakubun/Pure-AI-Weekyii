@@ -562,6 +562,11 @@ final class TodayViewModel {
         task.habit == nil && task.project == nil
     }
 
+    func suspendedTaskCount() -> Int {
+        let descriptor = FetchDescriptor<SuspendedTaskItem>()
+        return (try? modelContext.fetchCount(descriptor)) ?? 0
+    }
+
     /// Moves a flexible-mode focus or unlocked-queue task into the Suspended Box
     /// with an explicit decision countdown (`1...120` days).
     func moveTaskToSuspendedBox(_ task: TaskItem, countdownDays: Int) throws {

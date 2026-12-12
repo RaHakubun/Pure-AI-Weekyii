@@ -164,6 +164,15 @@ struct TodayView: View {
     @State private var focusImagePreview: ImagePreviewItem?
     @State private var focusFilePreviewURL: FocusFilePreviewItem?
     @State private var taskForSuspend: TaskItem?
+
+    private func requestSuspendTask(_ task: TaskItem) {
+        let count = viewModel?.suspendedTaskCount() ?? 0
+        if VIPQuotaPolicy.canCreateSuspendedTask(suspendedTaskCount: count, hasVIP: userSettings.hasVIPAccess) {
+            taskForSuspend = task
+        } else {
+            paywallFeature = .unlimitedExtensions
+        }
+    }
     @State private var terminalConsoleEntries: [TerminalConsoleEntry] = []
     @State private var terminalPreviousSnapshot: TerminalObservationSnapshot?
     @State private var pendingTerminalVerb: (verb: String, at: Date)?
@@ -1421,7 +1430,7 @@ struct TodayView: View {
                                 }
                             },
                             onMoveToSuspendedBox: { task in
-                                taskForSuspend = task
+                                requestSuspendTask(task)
                             }
                         )
                         .transition(
@@ -1643,7 +1652,7 @@ struct TodayView: View {
 
                         if TodayViewModel.isEligibleForSuspendedBox(focusTask) {
                             Button {
-                                taskForSuspend = focusTask
+                                requestSuspendTask(focusTask)
                             } label: {
                                 HStack(spacing: WeekSpacing.xs) {
                                     if showsSecondaryIcons {

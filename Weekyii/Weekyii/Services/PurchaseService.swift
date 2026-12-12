@@ -51,6 +51,8 @@ enum VIPFeature: String, Identifiable, Sendable {
 enum VIPQuotaPolicy {
     static let freeActiveProjectLimit = 5
     static let freeActiveHabitLimit = 5
+    static let freeSuspendedTaskLimit = 3
+    static let freeMindStampLimit = 5
 
     static func canCreateProject(activeProjectCount: Int, hasVIP: Bool) -> Bool {
         hasVIP || activeProjectCount < freeActiveProjectLimit
@@ -58,6 +60,14 @@ enum VIPQuotaPolicy {
 
     static func canCreateHabit(activeHabitCount: Int, hasVIP: Bool) -> Bool {
         hasVIP || activeHabitCount < freeActiveHabitLimit
+    }
+
+    static func canCreateSuspendedTask(suspendedTaskCount: Int, hasVIP: Bool) -> Bool {
+        hasVIP || suspendedTaskCount < freeSuspendedTaskLimit
+    }
+
+    static func canCreateMindStamp(mindStampCount: Int, hasVIP: Bool) -> Bool {
+        hasVIP || mindStampCount < freeMindStampLimit
     }
 }
 

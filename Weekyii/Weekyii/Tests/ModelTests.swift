@@ -9508,8 +9508,10 @@ final class HealthHabitInsightsTests: XCTestCase {
     func testVIPQuotaPolicyEnforces5ProjectsAnd5HabitsSoftCapForFreeUsers() {
         XCTAssertEqual(VIPQuotaPolicy.freeActiveProjectLimit, 5)
         XCTAssertEqual(VIPQuotaPolicy.freeActiveHabitLimit, 5)
+        XCTAssertEqual(VIPQuotaPolicy.freeSuspendedTaskLimit, 3)
+        XCTAssertEqual(VIPQuotaPolicy.freeMindStampLimit, 5)
 
-        // Free user: 0..4 allowed; 5 or more triggers VIP upgrade
+        // Free user: projects (0..4), habits (0..4), suspended (0..2), mind stamps (0..4)
         XCTAssertTrue(VIPQuotaPolicy.canCreateProject(activeProjectCount: 0, hasVIP: false))
         XCTAssertTrue(VIPQuotaPolicy.canCreateProject(activeProjectCount: 4, hasVIP: false))
         XCTAssertFalse(VIPQuotaPolicy.canCreateProject(activeProjectCount: 5, hasVIP: false))
@@ -9518,9 +9520,21 @@ final class HealthHabitInsightsTests: XCTestCase {
         XCTAssertTrue(VIPQuotaPolicy.canCreateHabit(activeHabitCount: 4, hasVIP: false))
         XCTAssertFalse(VIPQuotaPolicy.canCreateHabit(activeHabitCount: 5, hasVIP: false))
 
+        XCTAssertTrue(VIPQuotaPolicy.canCreateSuspendedTask(suspendedTaskCount: 0, hasVIP: false))
+        XCTAssertTrue(VIPQuotaPolicy.canCreateSuspendedTask(suspendedTaskCount: 2, hasVIP: false))
+        XCTAssertFalse(VIPQuotaPolicy.canCreateSuspendedTask(suspendedTaskCount: 3, hasVIP: false))
+        XCTAssertFalse(VIPQuotaPolicy.canCreateSuspendedTask(suspendedTaskCount: 6, hasVIP: false))
+
+        XCTAssertTrue(VIPQuotaPolicy.canCreateMindStamp(mindStampCount: 0, hasVIP: false))
+        XCTAssertTrue(VIPQuotaPolicy.canCreateMindStamp(mindStampCount: 4, hasVIP: false))
+        XCTAssertFalse(VIPQuotaPolicy.canCreateMindStamp(mindStampCount: 5, hasVIP: false))
+        XCTAssertFalse(VIPQuotaPolicy.canCreateMindStamp(mindStampCount: 8, hasVIP: false))
+
         // VIP user: unlimited
         XCTAssertTrue(VIPQuotaPolicy.canCreateProject(activeProjectCount: 25, hasVIP: true))
         XCTAssertTrue(VIPQuotaPolicy.canCreateHabit(activeHabitCount: 25, hasVIP: true))
+        XCTAssertTrue(VIPQuotaPolicy.canCreateSuspendedTask(suspendedTaskCount: 25, hasVIP: true))
+        XCTAssertTrue(VIPQuotaPolicy.canCreateMindStamp(mindStampCount: 25, hasVIP: true))
     }
 
     private static var retainedTryOnSettings: [UserSettings] = []
@@ -9555,11 +9569,13 @@ final class HealthHabitInsightsTests: XCTestCase {
         XCTAssertEqual(settings.activeThemeTryOn(now: tSwitch), .celadon)
         XCTAssertEqual(settings.themeTryOnRemainingSeconds(now: tSwitch), 600)
 
-        // Flexible Mode unlocks during active try-on, while VIP/iCloud/Project/Habit caps stay locked
+        // Flexible Mode unlocks during active try-on, while VIP/iCloud/extension caps stay locked
         XCTAssertTrue(settings.hasFlexibleModeAccess)
         XCTAssertFalse(settings.hasVIPAccess)
         XCTAssertFalse(VIPQuotaPolicy.canCreateProject(activeProjectCount: 5, hasVIP: settings.hasVIPAccess))
         XCTAssertFalse(VIPQuotaPolicy.canCreateHabit(activeHabitCount: 5, hasVIP: settings.hasVIPAccess))
+        XCTAssertFalse(VIPQuotaPolicy.canCreateSuspendedTask(suspendedTaskCount: 3, hasVIP: settings.hasVIPAccess))
+        XCTAssertFalse(VIPQuotaPolicy.canCreateMindStamp(mindStampCount: 5, hasVIP: settings.hasVIPAccess))
 
         // Expires cleanly after 15 minutes
         let afterExpiry = t0.addingTimeInterval(UserSettings.themeTryOnDuration + 1)
