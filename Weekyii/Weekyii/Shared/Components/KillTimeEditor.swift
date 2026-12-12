@@ -980,7 +980,7 @@ struct KillTimeCodeFlameCanvas: View {
                 size: size, time: time, intensity: pressure, ceiling: ceiling, plane: .core
             )
 
-            let baseBed = min(size.height * 0.16, 6 + pressure * 12)
+            let baseBed = min(size.height * 0.20, 10 + pressure * 14)
             let outerPath = silhouettePath(tongues: outerTongues, bedHeight: baseBed)
             let middlePath = silhouettePath(tongues: middleTongues, bedHeight: baseBed * KillTimeFireField.Plane.middle.heightScale)
             let corePath = silhouettePath(tongues: coreTongues, bedHeight: baseBed * KillTimeFireField.Plane.core.heightScale)
@@ -991,20 +991,20 @@ struct KillTimeCodeFlameCanvas: View {
                 glowCtx.addFilter(.blur(radius: 12 + 8 * pressure))
                 glowCtx.fill(
                     outerPath,
-                    with: .color(glowColor.opacity((isDark ? 0.22 : 0.11) * pressure))
+                    with: .color(glowColor.opacity((isDark ? 0.26 : 0.13) * pressure))
                 )
             }
 
             // ── 3. 预解析 0/1 等宽字符（三档热力色 + 火星色） ────────────────
-            let coreFont = Font.system(size: 9.5, weight: .bold, design: .monospaced)
-            let bodyFont = Font.system(size: 9.2, weight: .bold, design: .monospaced)
-            let outerFont = Font.system(size: 8.8, weight: .semibold, design: .monospaced)
-            let emberFont = Font.system(size: 8.5, weight: .semibold, design: .monospaced)
+            let coreFont = Font.system(size: 8.6, weight: .bold, design: .monospaced)
+            let bodyFont = Font.system(size: 8.2, weight: .bold, design: .monospaced)
+            let outerFont = Font.system(size: 7.8, weight: .semibold, design: .monospaced)
+            let emberFont = Font.system(size: 7.5, weight: .semibold, design: .monospaced)
 
-            let coreColor = Color(hex: isDark ? "DEFFE8" : "0F5C2A").opacity(isDark ? 0.96 : 0.94)
-            let bodyColor = Color(hex: isDark ? "33FF66" : "1E9948").opacity(isDark ? 0.90 : 0.84)
-            let outerColor = Color(hex: isDark ? "18B84E" : "4AC472").opacity(isDark ? 0.68 : 0.64)
-            let emberColor = Color(hex: isDark ? "6EFF9B" : "1F9447")
+            let coreColor = Color(hex: isDark ? "E4FFEC" : "0C5224").opacity(isDark ? 0.98 : 0.96)
+            let bodyColor = Color(hex: isDark ? "33FF66" : "1B9444").opacity(isDark ? 0.94 : 0.88)
+            let outerColor = Color(hex: isDark ? "18BF52" : "42BC6B").opacity(isDark ? 0.78 : 0.72)
+            let emberColor = Color(hex: isDark ? "6EFF9B" : "1C8F43")
 
             let core0 = context.resolve(Text("0").font(coreFont).foregroundStyle(coreColor))
             let core1 = context.resolve(Text("1").font(coreFont).foregroundStyle(coreColor))
@@ -1015,14 +1015,14 @@ struct KillTimeCodeFlameCanvas: View {
             let ember0 = context.resolve(Text("0").font(emberFont).foregroundStyle(emberColor))
             let ember1 = context.resolve(Text("1").font(emberFont).foregroundStyle(emberColor))
 
-            // ── 4. 等宽网格光栅化：用上升对流的 0/1 构筑火焰实体 ─────────────
-            let cellW: CGFloat = 7.4
-            let cellH: CGFloat = 9.8
+            // ── 4. 高密度等宽网格光栅化：用上升对流的 0/1 构筑饱满火焰实体 ───
+            let cellW: CGFloat = 5.5
+            let cellH: CGFloat = 7.4
             let cols = max(1, Int(ceil(size.width / cellW)))
             let rows = max(1, Int(ceil(size.height / cellH)))
             let outerBounds = outerPath.boundingRect
             // 热对流上升速率随紧迫度提升
-            let riseSpeed = 4.2 + pressure * 6.0
+            let riseSpeed = 4.6 + pressure * 6.4
 
             for col in 0..<cols {
                 let x = (CGFloat(col) + 0.5) * cellW
@@ -1045,15 +1045,13 @@ struct KillTimeCodeFlameCanvas: View {
                     let isOne: Bool
 
                     if corePath.contains(pt) {
-                        let flicker = Int(floor(time * (6.0 + pressure * 5.0))) &+ col
+                        let flicker = Int(floor(time * (6.5 + pressure * 5.5))) &+ col
                         isOne = ((hash ^ (flicker &* 83492791)) & 1) == 0
                         context.draw(isOne ? core1 : core0, at: pt, anchor: .center)
                     } else if middlePath.contains(pt) {
                         isOne = (hash & 1) == 0
                         context.draw(isOne ? body1 : body0, at: pt, anchor: .center)
                     } else {
-                        // 外焰边缘保持少量呼吸空隙，让字符火尖更有层次感
-                        if ((hash >> 2) & 3) == 0 && row > 2 { continue }
                         isOne = (hash & 1) == 0
                         context.draw(isOne ? outer1 : outer0, at: pt, anchor: .center)
                     }
@@ -1063,7 +1061,7 @@ struct KillTimeCodeFlameCanvas: View {
             // ── 5. 上飘 0/1 数字火星 ─────────────────────────────────────────
             let urgency = 0.15 * pressure + 0.85 * KillTimeFireField.urgencyBoost(pressure)
             let t = time * KillTimeFireField.motionRate
-            for index in 0..<14 {
+            for index in 0..<22 {
                 let seed = Double(index)
                 let period = 1.9 + seed * 0.115
                 let cycle = t / period + seed * 0.618034

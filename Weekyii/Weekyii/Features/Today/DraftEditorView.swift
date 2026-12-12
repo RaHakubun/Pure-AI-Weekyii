@@ -87,6 +87,11 @@ struct DraftEditorView: View {
         .onChange(of: queueSyncToken) { _, _ in
             syncOrderIfGroupedCompact()
         }
+        .onChange(of: isEditing) { _, editing in
+            if !editing {
+                syncOrderIfGroupedCompact()
+            }
+        }
         .onChange(of: canEdit) { _, editable in
             if !editable {
                 localEditMode = .inactive
@@ -378,6 +383,10 @@ struct DraftEditorView: View {
     }
 
     private func moveTasks(from source: IndexSet, to destination: Int) {
+        // 手动拖拽或上下调整顺序后，切回标准列表以保留用户自定义顺序，避免被分区自动重排覆盖。
+        if isGroupedCompactMode {
+            isGroupedCompactMode = false
+        }
         do {
             switch presentationMode {
             case .draft:
@@ -622,6 +631,26 @@ struct QueueGroupedSectionList: View {
                 guard !matched.isEmpty else { return nil }
                 return SubZone(id: "type-\(type.rawValue)", title: title, tint: tint, icon: icon, items: matched)
             }
+        }
+
+        if sortStrategy == .projectFirst {
+            let projectItems = indexed.filter { $0.task.project != nil }
+            let otherItems = indexed.filter { $0.task.project == nil }
+            let projectZone = projectItems.isEmpty ? nil : SubZone(
+                id: "project-first-projects",
+                title: String(localized: "queue.zone.project", defaultValue: "项目推进"),
+                tint: .weekyiiPrimary,
+                icon: "folder.fill",
+                items: projectItems
+            )
+            let otherZone = otherItems.isEmpty ? nil : SubZone(
+                id: "project-first-other",
+                title: String(localized: "queue.zone.other", defaultValue: "其他待办"),
+                tint: .textSecondary,
+                icon: "checklist",
+                items: otherItems
+            )
+            return [projectZone, otherZone].compactMap { $0 }
         }
 
         // Source-based sub-zones: Project / Habit / Regular (respecting strategy priority order)

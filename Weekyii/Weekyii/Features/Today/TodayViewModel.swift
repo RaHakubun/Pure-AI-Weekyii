@@ -85,10 +85,19 @@ enum QueueSortStrategy: String, CaseIterable, Identifiable, Sendable {
             case .regular: return 1
             case .leisure: return 2
             }
-        case .bySource, .projectFirst:
+        case .bySource:
             if task.project != nil { return 0 }
             if task.habit != nil { return 1 }
             return 2
+        case .projectFirst:
+            if task.project != nil {
+                return task.taskType == .ddl ? 0 : 1
+            }
+            switch task.taskType {
+            case .ddl: return 2
+            case .regular: return 3
+            case .leisure: return 4
+            }
         case .habitFirst:
             if task.habit != nil && task.project == nil { return 0 }
             if task.project != nil { return 1 }
@@ -441,7 +450,11 @@ final class TodayViewModel {
             }
         case .execute:
             let reordered = QueueSortStrategy.sorted(day.frozenTasks, by: strategy)
-            let baseOrder = (day.focusTask?.order ?? 1) + 1
+            let maxOccupiedOrder = max(
+                day.focusTask?.order ?? 0,
+                day.completedTasks.map(\.order).max() ?? 0
+            )
+            let baseOrder = maxOccupiedOrder + 1
             for (index, task) in reordered.enumerated() {
                 task.order = baseOrder + index
             }
